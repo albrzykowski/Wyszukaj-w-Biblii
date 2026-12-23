@@ -120,3 +120,23 @@ def test_recreate_collection_drops_then_creates(monkeypatch) -> None:
     store.recreate_collection(client)
     kinds = [c[0] for c in client.calls]
     assert kinds.index("delete_collection") < kinds.index("create_collection")
+
+
+def test_bm25_ascii_vector_in_schema(monkeypatch) -> None:
+    import app.load.store as store
+
+    monkeypatch.setattr(
+        store,
+        "_qm",
+        SimpleNamespace(
+            Distance=SimpleNamespace(COSINE="Cosine"),
+            VectorParams=lambda **kw: ("VectorParams", kw),
+            SparseVectorParams=lambda **kw: ("SparseVectorParams", kw),
+            HnswConfigDiff=lambda **kw: ("HnswConfigDiff", kw),
+            Modifier=SimpleNamespace(IDF="IDF"),
+        ),
+    )
+    client = FakeClient(exists=False)
+    store.ensure_collection(client)
+    call = next(c for c in client.calls if c[0] == "create_collection")
+    assert "bm25_ascii" in call[1]["sparse_vectors_config"]

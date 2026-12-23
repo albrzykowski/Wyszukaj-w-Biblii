@@ -7,6 +7,7 @@ COLLECTION = "bible_snp"
 DENSE_NAME = "dense"
 BM25_RAW = "bm25_raw"
 BM25_LEMMA = "bm25_lemma"
+BM25_ASCII = "bm25_ascii"
 DENSE_DIM = 1024
 
 
@@ -73,6 +74,7 @@ def _create_collection(client: Any, collection: str) -> None:
         sparse_vectors_config={
             BM25_RAW: _qm.SparseVectorParams(modifier=modifier),
             BM25_LEMMA: _qm.SparseVectorParams(modifier=modifier),
+            BM25_ASCII: _qm.SparseVectorParams(modifier=modifier),
         },
     )
 
