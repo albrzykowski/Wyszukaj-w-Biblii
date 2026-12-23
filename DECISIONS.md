@@ -13,6 +13,14 @@ Kolejność ważności źródeł:
 
 Każdy krok w planie pracy musi być zgodny z decyzjami z tego pliku. Aby zmienić decyzję, najpierw dopisujemy nową decyzję na końcu tego pliku.
 
+## ADR-10 | 2026-12-23 | Uproszczenie ASCII w polach tekstowych
+
+**Wybór.** Pole `text_ascii` powstaje przez uproszczenie pola `text` za pomocą funkcji `fold` z modułu `app/load/ascii_fold.py`. Funkcja usuwa znaki diakrytyczne (normalizacja NFD) i jawnie mapuje polskie litery `ł`/`Ł` na `l`/`L`. Trzeci indeks słowny `bm25_ascii` korzysta z tego pola.
+
+**Dlaczego.** Normalizacja NFD wraz z mapowaniem `ł` obejmuje wszystkie polskie znaki i nie wymaga nowej biblioteki. To samo podejście stosujemy do całego korpusu, więc indeks jest spójny.
+
+**Odrzucona alternatywa.** Ręczna lista zamian tylko dla 9 polskich liter. Odrzucamy ją, ponieważ wymaga pilnowania listy przy każdej zmianie, a normalizacja NFD daje ten sam wynik dla polskiego korpusu.
+
 ## ADR-1 | 2026-12-23 | Wektory gęste bez biblioteki torch
 
 **Wybór.** Do wektorów gęstych używamy biblioteki `fastembed` (licencja Apache-2.0, silnik ONNX Runtime) zamiast biblioteki `sentence-transformers` zapisanej w wymaganiu SPEC-LOAD D-6.
