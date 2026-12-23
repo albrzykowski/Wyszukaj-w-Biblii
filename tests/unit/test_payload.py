@@ -27,6 +27,7 @@ def test_build_payload_has_all_d1_fields() -> None:
         "reference": "Rdz 1,1",
         "text": "Na początku było słowo.",
         "text_lemma": "na początek być słowo",
+        "text_ascii": "Na poczatku bylo slowo.",
         "doc_hash": "dochash",
         "verse_hash": "versehash",
     }
@@ -46,3 +47,17 @@ def test_build_payload_new_testament() -> None:
     assert p["testament"] == "Nowy Testament"
     assert p["book_name"] == "Apokalipsa św. Jana"
     assert p["reference"] == "Ap 22,21"
+
+
+def test_build_payload_folds_ascii() -> None:
+    p = build_payload(
+        testament="New",
+        book_number=66,
+        chapter=22,
+        verse=21,
+        text="Łaska i łódź",
+        text_lemma="łaska i łódź",
+        doc_hash="d",
+        verse_hash_value="v",
+    )
+    assert p["text_ascii"] == "Laska i lodz"

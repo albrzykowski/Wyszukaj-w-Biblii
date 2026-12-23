@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.load.ascii_fold import fold
 from app.load.books import get_book
 
 TESTAMENT_MAP = {"Old": "Stary Testament", "New": "Nowy Testament"}
@@ -33,6 +34,7 @@ def build_payload(
         "reference": make_reference(book_abbr, chapter, verse),
         "text": text,
         "text_lemma": text_lemma,
+        "text_ascii": fold(text),
         "doc_hash": doc_hash,
         "verse_hash": verse_hash_value,
     }
