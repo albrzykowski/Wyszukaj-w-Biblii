@@ -23,13 +23,16 @@ def fake_sparse(text: str):
 
 
 class FakeEmbedder:
-    def embed(self, text: str, lemma: str, ascii_texts=None):
-        return {
-            DENSE_NAME: [0.01] * 1024,
-            BM25_RAW: fake_sparse(text),
-            BM25_LEMMA: fake_sparse(lemma),
-            BM25_ASCII: fake_sparse(ascii_texts[0] if ascii_texts else text),
-        }
+    def embed_many(self, texts, lemmas, ascii_texts=None, *, batch_size=128, parallel=None):
+        return [
+            {
+                DENSE_NAME: [0.01] * 1024,
+                BM25_RAW: fake_sparse(text),
+                BM25_LEMMA: fake_sparse(lemma),
+                BM25_ASCII: fake_sparse(ascii_texts[idx] if ascii_texts else text),
+            }
+            for idx, (text, lemma) in enumerate(zip(texts, lemmas, strict=True))
+        ]
 
 
 @pytest.fixture
@@ -98,9 +101,9 @@ def test_w8_log_jsonl_utc(tmp_path: Path, fixtures_dir: Path, qdrant) -> None:
     assert _run(tmp_path, source) == 0
     logs = list((tmp_path / "logs").glob("load-*.jsonl"))
     assert len(logs) == 1
-    rec = json.loads(logs[0].read_text(encoding="utf-8").strip())
-    assert rec["event"] == "loaded"
-    assert rec["timestamp"].endswith("+00:00")
+    events = [json.loads(line) for line in logs[0].read_text(encoding="utf-8").splitlines()]
+    assert events[-1]["event"] == "loaded"
+    assert events[-1]["timestamp"].endswith("+00:00")
 
 
 def test_w9_bad_file_exit1_db_unchanged(tmp_path: Path, qdrant, capsys) -> None:
@@ -109,3 +112,28 @@ def test_w9_bad_file_exit1_db_unchanged(tmp_path: Path, qdrant, capsys) -> None:
     assert _run(tmp_path, bad) == 1
     capsys.readouterr()
     assert not qdrant.collection_exists(COLLECTION)
+
+
+def test_cr2_progress_events_and_determinism(
+    tmp_path: Path, fixtures_dir: Path, qdrant, capsys
+) -> None:
+    source = fixtures_dir / "bible_small.xml"
+    assert _run(tmp_path, source) == 0
+    out = capsys.readouterr().out
+    assert "loaded 4/4 verses (100%)" in out
+    assert "eta_s:" in out
+
+    logs = list((tmp_path / "logs").glob("load-*.jsonl"))
+    events = [json.loads(line) for line in logs[0].read_text(encoding="utf-8").splitlines()]
+    kinds = [e["event"] for e in events]
+    assert "progress" in kinds
+    progress = [e for e in events if e["event"] == "progress"]
+    assert progress[-1]["verses_done"] == 4
+    assert progress[-1]["verses_total"] == 4
+    assert kinds[-1] == "loaded"
+
+    # determinism: same input twice -> identical payloads (Z-4)
+    points1, _ = qdrant.scroll(collection_name=COLLECTION, limit=100)
+    assert _run(tmp_path, source, force=True) == 0
+    points2, _ = qdrant.scroll(collection_name=COLLECTION, limit=100)
+    assert [(p.id, p.payload) for p in points1] == [(p.id, p.payload) for p in points2]
