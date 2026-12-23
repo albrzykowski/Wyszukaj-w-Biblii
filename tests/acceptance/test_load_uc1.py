@@ -1,0 +1,109 @@
+import json
+from pathlib import Path
+
+import pytest
+from qdrant_client import QdrantClient
+from qdrant_client.http import models as rest_models
+
+from app.load.cli import main
+from app.load.store import BM25_LEMMA, BM25_RAW, COLLECTION, DENSE_NAME
+
+pytestmark = pytest.mark.acceptance
+
+QDRANT_URL = "http://localhost:6333"
+
+
+class FakeLemmatizer:
+    def lemmatize(self, text: str) -> str:
+        return text.lower()
+
+
+def fake_sparse(text: str):
+    return rest_models.SparseVector(indices=[1, 2], values=[1.0, 0.5])
+
+
+class FakeEmbedder:
+    def embed(self, text: str, lemma: str):
+        return {
+            DENSE_NAME: [0.01] * 1024,
+            BM25_RAW: fake_sparse(text),
+            BM25_LEMMA: fake_sparse(lemma),
+        }
+
+
+@pytest.fixture
+def qdrant():
+    client = QdrantClient(url=QDRANT_URL)
+    if client.collection_exists(COLLECTION):
+        client.delete_collection(COLLECTION)
+    yield client
+    if client.collection_exists(COLLECTION):
+        client.delete_collection(COLLECTION)
+
+
+def _run(tmp_path: Path, source: Path, *, force: bool = False) -> int:
+    return main(
+        ["--source-file", str(source)] + (["--force"] if force else []),
+        qdrant_url=QDRANT_URL,
+        lemmatizer=FakeLemmatizer(),
+        embedder=FakeEmbedder(),
+        logs_dir=tmp_path / "logs",
+    )
+
+
+def test_uc1_load_golden_case(tmp_path: Path, fixtures_dir: Path, qdrant, capsys) -> None:
+    source = fixtures_dir / "bible_small.xml"
+    assert _run(tmp_path, source) == 0
+    out = capsys.readouterr().out
+    assert "verses: 4" in out
+
+    points, _ = qdrant.scroll(collection_name=COLLECTION, limit=100, with_vectors=True)
+    assert len(points) == 4
+
+    by_ref = {p.payload["reference"]: p for p in points}
+    assert by_ref["Rdz 1,1"].payload["testament"] == "Stary Testament"
+    assert by_ref["Ap 22,21"].payload["testament"] == "Nowy Testament"
+
+    for p in points:
+        assert p.payload["verse_hash"]
+        assert p.payload["doc_hash"]
+        vec = p.vector
+        assert len(vec[DENSE_NAME]) == 1024
+        assert BM25_RAW in vec and BM25_LEMMA in vec
+
+
+def test_uc1_repeat_without_force_skips(tmp_path: Path, fixtures_dir: Path, qdrant, capsys) -> None:
+    source = fixtures_dir / "bible_small.xml"
+    assert _run(tmp_path, source) == 0
+    capsys.readouterr()
+    assert _run(tmp_path, source) == 0
+    out = capsys.readouterr().out
+    assert "pominięto" in out
+    info = qdrant.get_collection(COLLECTION)
+    assert info.points_count == 4
+
+
+def test_uc1_force_rebuilds(tmp_path: Path, fixtures_dir: Path, qdrant) -> None:
+    source = fixtures_dir / "bible_small.xml"
+    assert _run(tmp_path, source) == 0
+    assert _run(tmp_path, source, force=True) == 0
+    info = qdrant.get_collection(COLLECTION)
+    assert info.points_count == 4
+
+
+def test_w8_log_jsonl_utc(tmp_path: Path, fixtures_dir: Path, qdrant) -> None:
+    source = fixtures_dir / "bible_small.xml"
+    assert _run(tmp_path, source) == 0
+    logs = list((tmp_path / "logs").glob("load-*.jsonl"))
+    assert len(logs) == 1
+    rec = json.loads(logs[0].read_text(encoding="utf-8").strip())
+    assert rec["event"] == "loaded"
+    assert rec["timestamp"].endswith("+00:00")
+
+
+def test_w9_bad_file_exit1_db_unchanged(tmp_path: Path, qdrant, capsys) -> None:
+    bad = tmp_path / "bad.xml"
+    bad.write_text("not xml", encoding="utf-8")
+    assert _run(tmp_path, bad) == 1
+    capsys.readouterr()
+    assert not qdrant.collection_exists(COLLECTION)
