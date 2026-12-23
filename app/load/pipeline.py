@@ -89,7 +89,7 @@ def run_load(
         reference = make_reference(abbr, v.chapter, v.verse)
         vhash = verse_hash(reference, v.text)
         text_lemma = lem.lemmatize(v.text)
-        vectors = emb.embed(v.text, text_lemma)
+        vectors = emb.embed(v.text, text_lemma, ascii_texts=[v.text])
         payload = build_payload(
             testament=v.testament,
             book_number=v.book_number,

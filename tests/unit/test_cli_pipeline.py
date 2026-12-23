@@ -51,8 +51,7 @@ class FakeEmbedder:
     def __init__(self):
         self.calls = []
 
-    def embed(self, text, lemma):
-        self.calls.append((text, lemma))
+    def embed(self, text, lemma, ascii_texts=None):
         return {"dense": [0.0] * 1024, "bm25_raw": {"text": text}, "bm25_lemma": {"lemma": lemma}}
 
 
@@ -162,7 +161,7 @@ def test_model_error_no_db_mutation(
     client = FakeClient()
 
     class BoomEmbedder:
-        def embed(self, text, lemma):
+        def embed(self, text, lemma, ascii_texts=None):
             raise RuntimeError("model down")
 
     code = _run(
