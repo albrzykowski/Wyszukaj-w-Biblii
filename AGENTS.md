@@ -25,9 +25,10 @@ Bible search engine (Polish, SNP 2018 translation). **Spec-driven repo: no sourc
 ## Development rules
 
 - KISS/DRY/YAGNI; prefer short, readable code (easy for agents to follow).
-- Workflow: tests/implementation (order flexible) -> run tests -> dialectical code review -> refactor -> run tests.
+- Workflow: tests/implementation (order flexible) -> run static analysis + tests -> dialectical code review -> refactor -> run static analysis + tests.
 - Dialectical code review: for each key implementation decision (thesis), state at least one antithesis; conclude with a synthesis (the decision/action to take), then refactor accordingly.
-- No new dependencies/libraries without explicit permission.
+- Static code analysis is required in the development cycle.
+- No new dependencies/libraries without explicit permission. When asking to add a dependency, include its license. Allowed: MIT, Apache-2.0, MPL, GPL/LGPL/AGPL (and GPL derivatives).
 - Git: Conventional Commits + SemVer; never commit or push without explicit permission.
 
 ## Testing
@@ -37,4 +38,4 @@ Bible search engine (Polish, SNP 2018 translation). **Spec-driven repo: no sourc
 - Unit: Qdrant and all ML models mocked (SPEC-SEARCH D-7).
 - Acceptance (required gate): real entrypoints (`python -m app.load` CLI / Litestar `POST /search`) over a small deterministic fixture corpus (not the full uncommitted XML); real Qdrant (docker-compose), mocked/deterministic ML models. Assert spec outcomes (exit codes, payload/provenance, skip/rebuild/logs, status/scores/sources, determinism).
 - Optional `@pytest.mark.real_e2e` (skip unless available): real Qdrant + real models, may use full `data/Polish2018Bible.xml`.
-- All tests must pass before work is considered done (run after implementation and after refactor).
+- All static analysis checks and tests must pass before work is considered done (run after implementation and after refactor).
