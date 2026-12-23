@@ -85,12 +85,16 @@ def test_ensure_collection_creates_when_missing(monkeypatch) -> None:
     # avoid importing real qdrant models by passing fake constructors via module globals
     import app.load.store as store
 
-    monkeypatch.setattr(store, "_qm", SimpleNamespace(
-        Distance=SimpleNamespace(COSINE="Cosine"),
-        VectorParams=lambda **kw: ("VectorParams", kw),
-        SparseVectorParams=lambda **kw: ("SparseVectorParams", kw),
-        HnswConfigDiff=lambda **kw: ("HnswConfigDiff", kw),
-    ))
+    monkeypatch.setattr(
+        store,
+        "_qm",
+        SimpleNamespace(
+            Distance=SimpleNamespace(COSINE="Cosine"),
+            VectorParams=lambda **kw: ("VectorParams", kw),
+            SparseVectorParams=lambda **kw: ("SparseVectorParams", kw),
+            HnswConfigDiff=lambda **kw: ("HnswConfigDiff", kw),
+        ),
+    )
     client = FakeClient(exists=False)
     ensure_collection(client)
     kinds = [c[0] for c in client.calls]
@@ -101,13 +105,17 @@ def test_ensure_collection_creates_when_missing(monkeypatch) -> None:
 def test_recreate_collection_drops_then_creates(monkeypatch) -> None:
     import app.load.store as store
 
-    monkeypatch.setattr(store, "_qm", SimpleNamespace(
-        Distance=SimpleNamespace(COSINE="Cosine"),
-        VectorParams=lambda **kw: ("VectorParams", kw),
-        SparseVectorParams=lambda **kw: ("SparseVectorParams", kw),
-        HnswConfigDiff=lambda **kw: ("HnswConfigDiff", kw),
-        Modifier=SimpleNamespace(IDF="IDF"),
-    ))
+    monkeypatch.setattr(
+        store,
+        "_qm",
+        SimpleNamespace(
+            Distance=SimpleNamespace(COSINE="Cosine"),
+            VectorParams=lambda **kw: ("VectorParams", kw),
+            SparseVectorParams=lambda **kw: ("SparseVectorParams", kw),
+            HnswConfigDiff=lambda **kw: ("HnswConfigDiff", kw),
+            Modifier=SimpleNamespace(IDF="IDF"),
+        ),
+    )
     client = FakeClient(exists=True)
     store.recreate_collection(client)
     kinds = [c[0] for c in client.calls]

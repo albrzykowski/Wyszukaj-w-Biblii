@@ -1,0 +1,129 @@
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from app.load.books import get_book
+from app.load.embeddings import Embedder
+from app.load.hashing import doc_hash, verse_hash
+from app.load.lemmatize import Lemmatizer
+from app.load.log import new_load_log
+from app.load.payload import build_payload, make_reference
+from app.load.store import (
+    build_point,
+    collection_count,
+    ensure_collection,
+    get_existing_doc_hash,
+    load_decision,
+    recreate_collection,
+    upsert_points,
+)
+from app.load.xml_parser import parse_bible_xml
+
+
+@dataclass
+class LoadResult:
+    status: str  # loaded | skipped
+    verses: int
+    doc_hash: str
+    log_path: Path
+    seconds: float
+    collection_size: int | None = None
+
+
+def _make_client(client: Any = None, *, qdrant_url: str | None = None) -> Any:
+    if client is not None:
+        return client
+    from qdrant_client import QdrantClient
+
+    return QdrantClient(url=qdrant_url) if qdrant_url else QdrantClient()
+
+
+def run_load(
+    source_file: str | Path,
+    *,
+    force: bool = False,
+    client: Any = None,
+    qdrant_url: str | None = None,
+    lemmatizer: Lemmatizer | None = None,
+    embedder: Embedder | None = None,
+    logs_dir: str | Path = "logs",
+    collection: str = "bible_snp",
+) -> LoadResult:
+    source = Path(source_file)
+    started = time.perf_counter()
+    log = new_load_log(logs_dir)
+
+    if not source.exists():
+        raise FileNotFoundError(f"Plik nie istnieje: {source}")
+    dhash = doc_hash(source)
+
+    qdrant = _make_client(client, qdrant_url=qdrant_url)
+    existing = get_existing_doc_hash(qdrant, collection=collection)
+    decision = load_decision(existing_doc_hash=existing, new_doc_hash=dhash, force=force)
+
+    if decision == "skip":
+        size = collection_count(qdrant, collection=collection)
+        log.event(
+            "skipped",
+            doc_hash=dhash,
+            source_file=str(source),
+            reason="doc_hash unchanged",
+            verses=size,
+        )
+        elapsed = time.perf_counter() - started
+        print(f"pominięto: doc_hash bez zmian ({size} wersetów)")
+        print_summary(size, elapsed, size)
+        return LoadResult("skipped", 0, dhash, log.path, elapsed, collection_size=size)
+
+    verses = parse_bible_xml(source)  # W-2/W-9 validation
+
+    lem = lemmatizer or Lemmatizer()
+    emb = embedder or Embedder()
+
+    points: list[Any] = []
+    for v in verses:
+        _, _, abbr = get_book(v.book_number)
+        reference = make_reference(abbr, v.chapter, v.verse)
+        vhash = verse_hash(reference, v.text)
+        text_lemma = lem.lemmatize(v.text)
+        vectors = emb.embed(v.text, text_lemma)
+        payload = build_payload(
+            testament=v.testament,
+            book_number=v.book_number,
+            chapter=v.chapter,
+            verse=v.verse,
+            text=v.text,
+            text_lemma=text_lemma,
+            doc_hash=dhash,
+            verse_hash_value=vhash,
+        )
+        points.append(build_point(verse_hash=vhash, payload=payload, vectors=vectors))
+
+    # DB mutation only after all points built (W-10 / all-or-nothing)
+    if decision == "rebuild":
+        recreate_collection(qdrant, collection=collection)
+    else:
+        ensure_collection(qdrant, collection=collection)
+    upsert_points(qdrant, points, collection=collection)
+
+    elapsed = time.perf_counter() - started
+    size = collection_count(qdrant, collection=collection)
+    log.event(
+        "loaded",
+        doc_hash=dhash,
+        source_file=str(source),
+        verses=len(points),
+        seconds=round(elapsed, 3),
+        collection_size=size,
+    )
+    print_summary(len(points), elapsed, size)
+    return LoadResult("loaded", len(points), dhash, log.path, elapsed, collection_size=size)
+
+
+def print_summary(verses: int, seconds: float, collection_size: int | None) -> None:
+    print(f"wersety: {verses}")
+    print(f"czas_s: {seconds:.3f}")
+    print(f"rozmiar_kolekcji: {collection_size}")

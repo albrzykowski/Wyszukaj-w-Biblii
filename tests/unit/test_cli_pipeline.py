@@ -1,0 +1,180 @@
+from pathlib import Path
+from types import SimpleNamespace
+
+import app.load.store as store
+from app.load.cli import main
+
+
+class FakeClient:
+    def __init__(self):
+        self.exists = False
+        self.deleted = False
+        self.upserts = []
+        self.points_count = 0
+        self.doc_hash = None
+
+    def collection_exists(self, name):
+        return self.exists
+
+    def create_collection(self, **kwargs):
+        self.exists = True
+
+    def delete_collection(self, name):
+        self.deleted = True
+        self.exists = False
+
+    def get_collection(self, name):
+        return type("Info", (), {"points_count": self.points_count})()
+
+    def scroll(self, **kwargs):
+        if not self.exists or self.doc_hash is None:
+            return ([], None)
+        return ([type("P", (), {"payload": {"doc_hash": self.doc_hash}})()], None)
+
+    def upsert(self, **kwargs):
+        self.upserts.append(kwargs)
+        self.points_count = len(kwargs["points"])
+        self.doc_hash = kwargs["points"][0].payload["doc_hash"]
+        self.exists = True
+
+
+class FakeLemmatizer:
+    def __init__(self):
+        self.calls = []
+
+    def lemmatize(self, text):
+        self.calls.append(text)
+        return text.lower()
+
+
+class FakeEmbedder:
+    def __init__(self):
+        self.calls = []
+
+    def embed(self, text, lemma):
+        self.calls.append((text, lemma))
+        return {"dense": [0.0] * 1024, "bm25_raw": {"text": text}, "bm25_lemma": {"lemma": lemma}}
+
+
+def _run(
+    tmp_path: Path,
+    source: Path,
+    *,
+    force=False,
+    client=None,
+    lem=None,
+    emb=None,
+    monkeypatch=None,
+):
+    if monkeypatch:
+        monkeypatch.setattr(
+            store,
+            "_qm",
+            SimpleNamespace(
+                PointStruct=lambda **kw: SimpleNamespace(**kw),
+                Distance=SimpleNamespace(COSINE="Cosine"),
+                VectorParams=lambda **kw: ("VectorParams", kw),
+                SparseVectorParams=lambda **kw: ("SparseVectorParams", kw),
+                HnswConfigDiff=lambda **kw: ("HnswConfigDiff", kw),
+                Modifier=SimpleNamespace(IDF="IDF"),
+            ),
+        )
+    logs = tmp_path / "logs"
+    return main(
+        ["--source-file", str(source)] + (["--force"] if force else []),
+        client=client,
+        lemmatizer=lem,
+        embedder=emb,
+        logs_dir=logs,
+    )
+
+
+def test_cli_missing_file_returns_1(tmp_path: Path, capsys) -> None:
+    code = _run(tmp_path, tmp_path / "missing.xml")
+    assert code == 1
+    err = capsys.readouterr().err
+    assert "błąd" in err.lower()
+
+
+def test_cli_loads_and_skips_without_model_calls_on_repeat(
+    tmp_path: Path, fixtures_dir: Path, capsys, monkeypatch
+) -> None:
+    source = fixtures_dir / "bible_small.xml"
+    client = FakeClient()
+    lem = FakeLemmatizer()
+    emb = FakeEmbedder()
+
+    code = _run(tmp_path, source, client=client, lem=lem, emb=emb, monkeypatch=monkeypatch)
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "wersety: 4" in out
+    assert len(client.upserts) == 1
+    assert len(lem.calls) == 4
+
+    code2 = _run(
+        tmp_path,
+        source,
+        client=client,
+        lem=FakeLemmatizer(),
+        emb=FakeEmbedder(),
+        monkeypatch=monkeypatch,
+    )
+    out2 = capsys.readouterr().out
+    assert code2 == 0
+    assert "pominięto" in out2
+    assert len(client.upserts) == 1  # no new upsert
+
+
+def test_cli_force_rebuilds(tmp_path: Path, fixtures_dir: Path, monkeypatch) -> None:
+    source = fixtures_dir / "bible_small.xml"
+    client = FakeClient()
+    assert (
+        _run(
+            tmp_path,
+            source,
+            client=client,
+            lem=FakeLemmatizer(),
+            emb=FakeEmbedder(),
+            monkeypatch=monkeypatch,
+        )
+        == 0
+    )
+    assert (
+        _run(
+            tmp_path,
+            source,
+            force=True,
+            client=client,
+            lem=FakeLemmatizer(),
+            emb=FakeEmbedder(),
+            monkeypatch=monkeypatch,
+        )
+        == 0
+    )
+    assert client.deleted is True
+    assert len(client.upserts) == 2
+
+
+def test_model_error_no_db_mutation(
+    tmp_path: Path, fixtures_dir: Path, capsys, monkeypatch
+) -> None:
+    source = fixtures_dir / "bible_small.xml"
+    client = FakeClient()
+
+    class BoomEmbedder:
+        def embed(self, text, lemma):
+            raise RuntimeError("model down")
+
+    code = _run(
+        tmp_path,
+        source,
+        client=client,
+        lem=FakeLemmatizer(),
+        emb=BoomEmbedder(),
+        monkeypatch=monkeypatch,
+    )
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "model down" in err
+    assert client.upserts == []
+    assert client.exists is False
