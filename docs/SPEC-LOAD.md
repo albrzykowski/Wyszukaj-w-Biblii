@@ -292,3 +292,25 @@ Powtórka tego samego polecenia: „pominięto", 0 zmian.
   - zapytanie z ogonkami -> pierwszeństwo mają trafienia dokładne;
     zapas z `bm25_ascii` tylko przy małej liczbie trafień: ogonek
     to sygnał precyzji od użytkownika.
+
+### CR-2: Szybkie ładowanie i widoczny postęp (partie, równoległość, postęp)
+
+- **Status:** przyjęty, do wbudowania w wersję 0.7.
+- **Problem:** ładowanie pełnego korpusu trwa wiele godzin, bo każdy werset
+  jest wektoryzowany osobno (pojedyncze wywołanie modelu na werset).
+  Operator czeka bez żadnej informacji: ile wersetów już zapisano,
+  ile zostało i ile to jeszcze potrwa.
+- **Rozwiązanie:**
+  1. Partie (ang. batching): wektoryzujemy w partiach wersetów
+     (domyślnie 128 wersetów na jedno wywołanie modelu).
+  2. Równoległość (ang. parallelism): używamy równoległości wbudowanej
+     w fastembed (praca na kilku wątkach/rdzeniach; bez nowych bibliotek).
+  3. Postęp: po każdej partii wypisujemy na ekranie
+     „załadowano X z N (p%)" oraz czas pozostały (ang. ETA).
+     Dziennik dostaje zdarzenie „progress" po każdej partii.
+- **Wpływ na specyfikację:** W-5/W-6 tworzenie wektorów działa na partiach;
+  W-8 rozszerzamy o zdarzenia „progress"; kolejność i wyniki bez zmian.
+- **Uzasadnienie:** krótszy czas ładowania i kontrola przebiegu
+  (patrz Z-5) zamiast wielogodzinnego oczekiwania bez informacji.
+- **Ryzyko:** wyniki muszą być identyczne niezależnie od wielkości
+  partii i liczby wątków (Z-4) — pilnuje tego test.
