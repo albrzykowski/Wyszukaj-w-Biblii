@@ -1,7 +1,14 @@
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Any
+import os
+
+# onnxruntime validates that external ONNX data lives next to the model file.
+# The HF hub default layout (shared blob store) breaks that check, so pin the
+# repo-local cache layout. Must be set before fastembed downloads anything.
+os.environ.setdefault("HF_HUB_DISABLE_SHARED_BLOBS", "1")
+
+from collections.abc import Callable  # noqa: E402
+from typing import Any  # noqa: E402
 
 DENSE_MODEL = "BAAI/bge-m3"
 DENSE_DIM = 1024
