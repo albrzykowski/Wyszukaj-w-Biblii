@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Wyszukiwarka biblijna (SNP 2018)"
 readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "MIT" }
+license = "MIT"
 dependencies = [
   "qdrant-client>=1.9",
   "fastembed>=0.3",
@@ -21,6 +21,10 @@ dev = [
   "pytest-cov>=5",
   "ruff>=0.6",
 ]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+exclude = ["data*", "tests*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
