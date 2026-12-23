@@ -98,21 +98,37 @@ class Embedder:
         texts: list[str],
         lemmas: list[str],
         ascii_texts: list[str] | None = None,
+        *,
+        batch_size: int = 128,
     ) -> list[dict[str, Any]]:
+        if len(texts) != len(lemmas):
+            raise ValueError("texts and lemmas must have the same length")
+        if ascii_texts is not None and len(ascii_texts) != len(texts):
+            raise ValueError("ascii_texts must have the same length as texts")
+        if batch_size < 1:
+            raise ValueError("batch_size must be at least 1")
+
         ascii_vecs = ascii_texts if ascii_texts is not None else texts
-        dense = list(self._get_dense().embed(texts))
-        raw = list(self._get_sparse_raw().embed(texts))
-        lemma = list(self._get_sparse_lemma().embed(lemmas))
-        ascii_sparse = list(self._get_sparse_raw().embed(ascii_vecs))
-        return [
-            {
-                "dense": d,
-                "bm25_raw": self._to_plain(r),
-                "bm25_lemma": self._to_plain(lemmat),
-                "bm25_ascii": self._to_plain(a),
-            }
-            for d, r, lemmat, a in zip(dense, raw, lemma, ascii_sparse, strict=True)
-        ]
+        results: list[dict[str, Any]] = []
+        for start in range(0, len(texts), batch_size):
+            end = start + batch_size
+            chunk_text = texts[start:end]
+            chunk_lemma = lemmas[start:end]
+            chunk_ascii = ascii_vecs[start:end]
+            dense = list(self._get_dense().embed(chunk_text))
+            raw = list(self._get_sparse_raw().embed(chunk_text))
+            lemma = list(self._get_sparse_lemma().embed(chunk_lemma))
+            ascii_sparse = list(self._get_sparse_raw().embed(chunk_ascii))
+            results.extend(
+                {
+                    "dense": d,
+                    "bm25_raw": self._to_plain(r),
+                    "bm25_lemma": self._to_plain(lemmat),
+                    "bm25_ascii": self._to_plain(a),
+                }
+                for d, r, lemmat, a in zip(dense, raw, lemma, ascii_sparse, strict=True)
+            )
+        return results
 
     @staticmethod
     def _to_plain(sparse: Any) -> dict[str, list]:

@@ -55,6 +55,42 @@ def test_embedder_batch() -> None:
     assert res[1]["bm25_raw"]["indices"] == [2]
 
 
+def test_embedder_batches_in_chunks_preserving_order() -> None:
+    dense = FakeDense()
+    raw = FakeSparse("r")
+    emb = Embedder(dense_model=dense, sparse_raw_model=raw, sparse_lemma_model=FakeSparse("l"))
+
+    texts = [f"t{i}" for i in range(5)]
+    res = emb.embed_many(texts, [t.upper() for t in texts], batch_size=2)
+
+    assert len(res) == 5
+    assert res[4]["bm25_raw"]["indices"] == [1]  # last chunk has 1 item, local numbering restarts
+    assert dense.calls == [["t0", "t1"], ["t2", "t3"], ["t4"]]
+    # raw is called twice per chunk: once for text, once for ascii (defaults to text)
+    assert raw.calls == [
+        ["t0", "t1"],
+        ["t0", "t1"],
+        ["t2", "t3"],
+        ["t2", "t3"],
+        ["t4"],
+        ["t4"],
+    ]
+
+
+def test_embedder_batch_size_validation() -> None:
+    emb = Embedder(
+        dense_model=FakeDense(),
+        sparse_raw_model=FakeSparse("r"),
+        sparse_lemma_model=FakeSparse("l"),
+    )
+    with pytest.raises(ValueError, match="batch_size"):
+        emb.embed_many(["a"], ["a"], batch_size=0)
+    with pytest.raises(ValueError, match="same length"):
+        emb.embed_many(["a", "b"], ["a"])
+    with pytest.raises(ValueError, match="same length"):
+        emb.embed_many(["a"], ["a"], ascii_texts=["x", "y"])
+
+
 def test_embedder_ascii_vector() -> None:
     dense = FakeDense()
     raw = FakeSparse("raw")
