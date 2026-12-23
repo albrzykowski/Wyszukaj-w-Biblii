@@ -1,0 +1,40 @@
+# AGENTS.md
+
+Bible search engine (Polish, SNP 2018 translation). **Spec-driven repo: no source code exists yet — `docs/SPEC-*.md` are the only source of truth and supersede assumptions.** Read both specs before writing any code. Specs, README, and user-facing strings are in Polish; keep them that way. `docs/` is read-only (never modify).
+
+## Status
+
+- Only `docs/SPEC-LOAD.md` (index building) and `docs/SPEC-SEARCH.md` (query API) exist. No `app/` package, no config, no CI yet.
+- Implement one spec at a time. Follow its W-x/Z-x/D-x IDs as acceptance criteria.
+
+## Architecture (from specs, verify when code lands)
+
+- Two independent components: `app.load` (CLI that builds the Qdrant index) and the search API (Litestar, `POST /search`). The index is read-only for search.
+- Storage: single Qdrant collection `bible_snp`. Each point = one verse with three vectors: `dense` (BGE-M3, 1024-dim, cosine, HNSW), `bm25_raw`, `bm25_lemma` (sparse, IDF weights), plus payload fields listed in SPEC-LOAD D-1.
+- Models: `BAAI/bge-m3` (dense), spaCy `pl_core_news_lg` (lemmatization, both load and query side), `BAAI/bge-reranker-v2-m3` (hybrid reranking). Stack: Python 3.12, `qdrant-client`, Docker Compose.
+- Book metadata (66 books: number → Polish name → abbreviation) is hardcoded in `app/load/books.py` (SPEC-LOAD D-4).
+- Corpus: `data/Polish2018Bible.xml` (Beblia SNP 2018); not committed. XML hierarchy: `bible > testament > book > chapter > verse`.
+
+## Non-negotiable invariants (Z-x rules)
+
+- Determinism: same index + same query = same results. All-or-nothing load runs.
+- Provenance on every point: `doc_hash` (SHA-256 of the XML file) and `verse_hash` (SHA-256 of reference + text).
+- `python -m app.load --source-file=data/Polish2018Bible.xml [--force]`: unchanged `doc_hash` without `--force` → skip entirely (no model calls, no DB changes); `--force` → full rebuild. Exit code 0/1 only.
+- Empty search results (`status: "no_matches"`) are a valid state, not an error. Run log goes to `logs/load-<timestamp>.jsonl` (JSON Lines, UTC timestamps).
+
+## Development rules
+
+- KISS/DRY/YAGNI; prefer short, readable code (easy for agents to follow).
+- Workflow: tests/implementation (order flexible) -> run tests -> dialectical code review -> refactor -> run tests.
+- Dialectical code review: for each key implementation decision (thesis), state at least one antithesis; conclude with a synthesis (the decision/action to take), then refactor accordingly.
+- No new dependencies/libraries without explicit permission.
+- Git: Conventional Commits + SemVer; never commit or push without explicit permission.
+
+## Testing
+
+- pytest. Unit + acceptance tests required. Spec "golden cases" / W-Z-UC IDs are the acceptance criteria; name tests after them.
+- Layout: `tests/unit/`, `tests/acceptance/` (mark `@pytest.mark.acceptance`).
+- Unit: Qdrant and all ML models mocked (SPEC-SEARCH D-7).
+- Acceptance (required gate): real entrypoints (`python -m app.load` CLI / Litestar `POST /search`) over a small deterministic fixture corpus (not the full uncommitted XML); real Qdrant (docker-compose), mocked/deterministic ML models. Assert spec outcomes (exit codes, payload/provenance, skip/rebuild/logs, status/scores/sources, determinism).
+- Optional `@pytest.mark.real_e2e` (skip unless available): real Qdrant + real models, may use full `data/Polish2018Bible.xml`.
+- All tests must pass before work is considered done (run after implementation and after refactor).
