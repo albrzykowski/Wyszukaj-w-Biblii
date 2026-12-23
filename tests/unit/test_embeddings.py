@@ -1,4 +1,8 @@
-from app.load.embeddings import Embedder
+import importlib.util
+
+import pytest
+
+from app.load.embeddings import Embedder, _register_bge_m3
 
 
 class FakeDense:
@@ -72,3 +76,18 @@ def test_embedder_ascii_defaults_to_text() -> None:
     emb.embed("abc", "abc")
 
     assert raw.calls == [["abc"], ["abc"]]
+
+
+pytestmark_requires_fastembed = importlib.util.find_spec("fastembed") is not None
+
+
+def test_register_bge_m3_adds_to_catalog() -> None:
+    if not pytestmark_requires_fastembed:
+        pytest.skip("fastembed not installed")
+    from fastembed import TextEmbedding
+
+    _register_bge_m3()
+    registered = {m.model for m in TextEmbedding._list_supported_models()}
+    assert "BAAI/bge-m3" in registered
+
+    _register_bge_m3()  # idempotent, must not raise

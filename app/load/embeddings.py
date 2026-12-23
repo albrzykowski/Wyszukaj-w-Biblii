@@ -7,9 +7,32 @@ DENSE_MODEL = "BAAI/bge-m3"
 DENSE_DIM = 1024
 
 
+def _register_bge_m3() -> None:
+    # fastembed 0.10 does not ship BAAI/bge-m3 in its catalog; register it
+    # from the official ONNX export on Hugging Face (mit license).
+    from fastembed import TextEmbedding
+    from fastembed.common.model_description import ModelSource, PoolingType
+
+    registered = {m.model for m in TextEmbedding._list_supported_models()}
+    if "BAAI/bge-m3" in registered:
+        return
+    TextEmbedding.add_custom_model(
+        model="BAAI/bge-m3",
+        pooling=PoolingType.CLS,
+        normalization=True,
+        sources=ModelSource(hf="BAAI/bge-m3"),
+        dim=DENSE_DIM,
+        model_file="onnx/model.onnx",
+        description="Dense text embeddings, multilingual, 8192 input tokens truncation.",
+        license="mit",
+        size_in_gb=2.27,
+    )
+
+
 def _default_dense_loader(model_name: str) -> Any:
     from fastembed import TextEmbedding
 
+    _register_bge_m3()
     return TextEmbedding(model_name)
 
 
