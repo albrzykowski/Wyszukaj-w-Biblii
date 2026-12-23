@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bible>
+  <testament name="Old">
+    <book number="1">
+      <chapter number="1">
+        <verse number="1">Na początku było słowo.</verse>
+        <verse number="2">A ziemia była pusta.</verse>
+      </chapter>
+    </book>
+  </testament>
+  <testament name="New">
+    <book number="66">
+      <chapter number="22">
+        <verse number="20">Tak, przyjdę niebawem.</verse>
+        <verse number="21">Łaska dla wszystkich.</verse>
+      </chapter>
+    </book>
+  </testament>
+</bible>
