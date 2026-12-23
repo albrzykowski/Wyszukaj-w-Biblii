@@ -50,6 +50,11 @@ def _default_sparse_loader(_: str) -> Any:
     return SparseTextEmbedding(model_name="Qdrant/bm25")
 
 
+def _default_parallel() -> int:
+    # fastembed data-parallel workers: leave one core for the rest of the system.
+    return max(1, (os.cpu_count() or 2) - 1)
+
+
 class Embedder:
     def __init__(
         self,
@@ -59,6 +64,7 @@ class Embedder:
         *,
         dense_name: str = DENSE_MODEL,
         sparse_name: str = "Qdrant/bm25",
+        parallel: int | None = None,
         dense_loader: Callable[[str], Any] = _default_dense_loader,
         sparse_loader: Callable[[str], Any] = _default_sparse_loader,
     ) -> None:
@@ -67,6 +73,7 @@ class Embedder:
         self._sparse_lemma = sparse_lemma_model
         self._dense_name = dense_name
         self._sparse_name = sparse_name
+        self._parallel = parallel if parallel is not None else _default_parallel()
         self._dense_loader = dense_loader
         self._sparse_loader = sparse_loader
 
@@ -115,7 +122,7 @@ class Embedder:
             chunk_text = texts[start:end]
             chunk_lemma = lemmas[start:end]
             chunk_ascii = ascii_vecs[start:end]
-            dense = list(self._get_dense().embed(chunk_text))
+            dense = list(self._get_dense().embed(chunk_text, parallel=self._parallel))
             raw = list(self._get_sparse_raw().embed(chunk_text))
             lemma = list(self._get_sparse_lemma().embed(chunk_lemma))
             ascii_sparse = list(self._get_sparse_raw().embed(chunk_ascii))

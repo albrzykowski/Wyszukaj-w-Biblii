@@ -8,9 +8,11 @@ from app.load.embeddings import Embedder, _register_bge_m3
 class FakeDense:
     def __init__(self):
         self.calls: list[list[str]] = []
+        self.last_parallel = None
 
-    def embed(self, texts):
+    def embed(self, texts, parallel=None):
         self.calls.append(list(texts))
+        self.last_parallel = parallel
         for _ in texts:
             yield [0.1] * 1024
 
@@ -75,6 +77,26 @@ def test_embedder_batches_in_chunks_preserving_order() -> None:
         ["t4"],
         ["t4"],
     ]
+
+
+def test_embedder_forwards_parallel_to_dense_model() -> None:
+    emb = Embedder(
+        dense_model=FakeDense(),
+        sparse_raw_model=FakeSparse("r"),
+        sparse_lemma_model=FakeSparse("l"),
+        parallel=3,
+    )
+    emb.embed_many(["a"], ["a"])
+    assert emb._get_dense().last_parallel == 3
+
+
+def test_embedder_parallel_default() -> None:
+    emb = Embedder(
+        dense_model=FakeDense(),
+        sparse_raw_model=FakeSparse("r"),
+        sparse_lemma_model=FakeSparse("l"),
+    )
+    assert emb._parallel >= 1
 
 
 def test_embedder_batch_size_validation() -> None:
