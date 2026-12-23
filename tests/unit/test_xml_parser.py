@@ -23,7 +23,7 @@ def test_parse_missing_file_raises() -> None:
 def test_parse_empty_file_raises(tmp_path: Path) -> None:
     p = tmp_path / "empty.xml"
     p.write_text("", encoding="utf-8")
-    with pytest.raises(ValueError, match="pusty"):
+    with pytest.raises(ValueError, match="empty"):
         parse_bible_xml(p)
 
 

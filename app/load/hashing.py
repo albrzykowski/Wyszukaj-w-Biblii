@@ -13,5 +13,4 @@ def doc_hash(path: str | Path) -> str:
 
 
 def verse_hash(reference: str, text: str) -> str:
-    # Canonical form: reference + newline + text (UTF-8). Locked by tests.
     return sha256_hex(f"{reference}\n{text}".encode())

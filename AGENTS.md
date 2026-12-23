@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Bible search engine (Polish, SNP 2018 translation). **Spec-driven repo: no source code exists yet — `docs/SPEC-*.md` are the only source of truth and supersede assumptions.** Read both specs before writing any code. Specs, README, and user-facing strings are in Polish; keep them that way. `docs/` is read-only (never modify).
+Bible search engine (Polish, SNP 2018 translation). **Spec-driven repo: no source code exists yet — `docs/SPEC-*.md` are the only source of truth and supersede assumptions.** Read both specs before writing any code. Specs and README are in Polish; keep them that way. `docs/` is read-only (never modify).
 
 ## Status
 
@@ -25,6 +25,8 @@ Bible search engine (Polish, SNP 2018 translation). **Spec-driven repo: no sourc
 ## Development rules
 
 - KISS/DRY/YAGNI; prefer short, readable code (easy for agents to follow).
+- Code is self-documenting; add comments only when needed (for a human or an agent).
+- Code is in English (identifiers, comments, console/log/error messages). When a spec mandates an exact user-visible string/token, keep that string as specified.
 - Workflow: tests/implementation (order flexible) -> run static analysis + tests -> dialectical code review -> refactor -> run static analysis + tests.
 - Dialectical code review: for each key implementation decision (thesis), state at least one antithesis; conclude with a synthesis (the decision/action to take), then refactor accordingly.
 - Static code analysis is required in the development cycle.

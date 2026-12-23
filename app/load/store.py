@@ -11,8 +11,6 @@ DENSE_DIM = 1024
 
 
 class _LazyModels:
-    """Lazy access to qdrant_client.models so unit tests can mock/store logic without import."""
-
     def __getattr__(self, name: str) -> Any:
         from qdrant_client import models
 
@@ -23,7 +21,6 @@ _qm = _LazyModels()
 
 
 def point_id(verse_hash: str) -> str:
-    # Deterministic UUID for Qdrant point id (Z-4).
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"bible-snp:{verse_hash}"))
 
 

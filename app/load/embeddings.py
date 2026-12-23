@@ -16,7 +16,6 @@ def _default_dense_loader(model_name: str) -> Any:
 def _default_sparse_loader(_: str) -> Any:
     from fastembed import SparseTextEmbedding
 
-    # Qdrant/fastembed BM25 sparse model (IDF-weighted).
     return SparseTextEmbedding(model_name="Qdrant/bm25")
 
 
@@ -52,7 +51,7 @@ class Embedder:
 
     def _get_sparse_lemma(self) -> Any:
         if self._sparse_lemma is None:
-            self._sparse_lemma = self._get_sparse_raw()  # same BM25 model, reuse instance
+            self._sparse_lemma = self._get_sparse_raw()
         return self._sparse_lemma
 
     def embed(self, text: str, text_lemma: str) -> dict[str, Any]:

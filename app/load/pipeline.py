@@ -25,7 +25,7 @@ from app.load.xml_parser import parse_bible_xml
 
 @dataclass
 class LoadResult:
-    status: str  # loaded | skipped
+    status: str
     verses: int
     doc_hash: str
     log_path: Path
@@ -57,7 +57,7 @@ def run_load(
     log = new_load_log(logs_dir)
 
     if not source.exists():
-        raise FileNotFoundError(f"Plik nie istnieje: {source}")
+        raise FileNotFoundError(f"File not found: {source}")
     dhash = doc_hash(source)
 
     qdrant = _make_client(client, qdrant_url=qdrant_url)
@@ -74,11 +74,11 @@ def run_load(
             verses=size,
         )
         elapsed = time.perf_counter() - started
-        print(f"pominięto: doc_hash bez zmian ({size} wersetów)")
+        print(f"skipped (pominięto): doc_hash unchanged ({size} verses)")
         print_summary(size, elapsed, size)
         return LoadResult("skipped", 0, dhash, log.path, elapsed, collection_size=size)
 
-    verses = parse_bible_xml(source)  # W-2/W-9 validation
+    verses = parse_bible_xml(source)
 
     lem = lemmatizer or Lemmatizer()
     emb = embedder or Embedder()
@@ -102,7 +102,6 @@ def run_load(
         )
         points.append(build_point(verse_hash=vhash, payload=payload, vectors=vectors))
 
-    # DB mutation only after all points built (W-10 / all-or-nothing)
     if decision == "rebuild":
         recreate_collection(qdrant, collection=collection)
     else:
@@ -124,6 +123,6 @@ def run_load(
 
 
 def print_summary(verses: int, seconds: float, collection_size: int | None) -> None:
-    print(f"wersety: {verses}")
-    print(f"czas_s: {seconds:.3f}")
-    print(f"rozmiar_kolekcji: {collection_size}")
+    print(f"verses: {verses}")
+    print(f"elapsed_s: {seconds:.3f}")
+    print(f"collection_size: {collection_size}")

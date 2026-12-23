@@ -93,7 +93,7 @@ def test_cli_missing_file_returns_1(tmp_path: Path, capsys) -> None:
     code = _run(tmp_path, tmp_path / "missing.xml")
     assert code == 1
     err = capsys.readouterr().err
-    assert "błąd" in err.lower()
+    assert "error:" in err.lower()
 
 
 def test_cli_loads_and_skips_without_model_calls_on_repeat(
@@ -107,7 +107,7 @@ def test_cli_loads_and_skips_without_model_calls_on_repeat(
     code = _run(tmp_path, source, client=client, lem=lem, emb=emb, monkeypatch=monkeypatch)
     out = capsys.readouterr().out
     assert code == 0
-    assert "wersety: 4" in out
+    assert "verses: 4" in out
     assert len(client.upserts) == 1
     assert len(lem.calls) == 4
 
@@ -122,7 +122,7 @@ def test_cli_loads_and_skips_without_model_calls_on_repeat(
     out2 = capsys.readouterr().out
     assert code2 == 0
     assert "pominięto" in out2
-    assert len(client.upserts) == 1  # no new upsert
+    assert len(client.upserts) == 1
 
 
 def test_cli_force_rebuilds(tmp_path: Path, fixtures_dir: Path, monkeypatch) -> None:

@@ -10,7 +10,7 @@ class Book:
     abbr: str
 
 
-# D-4: 66 książek, kolejność stała.
+# D-4: 66 books, fixed order.
 BOOKS: tuple[Book, ...] = (
     Book(1, "Księga Rodzaju", "Rdz"),
     Book(2, "Księga Wyjścia", "Wj"),

@@ -7,7 +7,7 @@ from pathlib import Path
 
 @dataclass(frozen=True, slots=True)
 class VerseRecord:
-    testament: str  # "Old" | "New"
+    testament: str
     book_number: int
     chapter: int
     verse: int
@@ -17,24 +17,24 @@ class VerseRecord:
 def parse_bible_xml(path: str | Path) -> list[VerseRecord]:
     p = Path(path)
     if not p.exists():
-        raise FileNotFoundError(f"Plik nie istnieje: {p}")
+        raise FileNotFoundError(f"File not found: {p}")
     if p.stat().st_size == 0:
-        raise ValueError("Plik jest pusty")
+        raise ValueError("File is empty")
 
     try:
         root = ET.parse(p).getroot()
     except ET.ParseError as e:
-        raise ValueError(f"Plik nie jest poprawnym XML: {e}") from e
+        raise ValueError(f"File is not valid XML: {e}") from e
 
     if root.tag != "bible":
-        raise ValueError("Oczekiwano elementu głównego <bible>")
+        raise ValueError("Expected root element <bible>")
 
     try:
         verses = _parse_root(root)
     except (KeyError, TypeError) as e:
-        raise ValueError(f"Niepoprawna struktura XML: {e}") from e
+        raise ValueError(f"Invalid XML structure: {e}") from e
     if not verses:
-        raise ValueError("Brak wersetów w pliku XML")
+        raise ValueError("No verses found in XML file")
     return verses
 
 
@@ -43,7 +43,7 @@ def _parse_root(root: ET.Element) -> list[VerseRecord]:
     for testament_el in root.findall("testament"):
         testament = testament_el.attrib["name"]
         if testament not in {"Old", "New"}:
-            raise ValueError(f"Nieznany testament: {testament!r}")
+            raise ValueError(f"Unknown testament: {testament!r}")
         for book_el in testament_el.findall("book"):
             book_number = int(book_el.attrib["number"])
             for chapter_el in book_el.findall("chapter"):
