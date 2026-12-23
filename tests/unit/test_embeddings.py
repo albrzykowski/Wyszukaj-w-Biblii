@@ -1,0 +1,51 @@
+from app.load.embeddings import Embedder
+
+
+class FakeDense:
+    def __init__(self):
+        self.calls: list[list[str]] = []
+
+    def embed(self, texts):
+        self.calls.append(list(texts))
+        for _ in texts:
+            yield [0.1] * 1024
+
+
+class FakeSparse:
+    def __init__(self, tag: str):
+        self.tag = tag
+        self.calls: list[list[str]] = []
+
+    def embed(self, texts):
+        self.calls.append(list(texts))
+        for i, _ in enumerate(texts, 1):
+            yield type("SV", (), {"indices": [i], "values": [float(i)]})()
+
+
+def test_embedder_returns_named_vectors() -> None:
+    dense = FakeDense()
+    raw = FakeSparse("raw")
+    lemma = FakeSparse("lemma")
+    emb = Embedder(dense_model=dense, sparse_raw_model=raw, sparse_lemma_model=lemma)
+
+    res = emb.embed("Na początku było słowo.", "na początek być słowo")
+
+    assert list(res["dense"]) == [0.1] * 1024
+    assert res["bm25_raw"].indices == [1]
+    assert res["bm25_raw"].values == [1.0]
+    assert res["bm25_lemma"].indices == [1]
+    assert dense.calls == [["Na początku było słowo."]]
+    assert raw.calls == [["Na początku było słowo."]]
+    assert lemma.calls == [["na początek być słowo"]]
+
+
+def test_embedder_batch() -> None:
+    emb = Embedder(
+        dense_model=FakeDense(),
+        sparse_raw_model=FakeSparse("r"),
+        sparse_lemma_model=FakeSparse("l"),
+    )
+    res = emb.embed_many(["a", "b"], ["a2", "b2"])
+    assert len(res) == 2
+    assert res[1]["dense"][0] == 0.1
+    assert res[1]["bm25_raw"].indices == [2]

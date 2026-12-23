@@ -1,0 +1,68 @@
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+DENSE_MODEL = "BAAI/bge-m3"
+DENSE_DIM = 1024
+
+
+def _default_dense_loader(model_name: str) -> Any:
+    from fastembed import TextEmbedding
+
+    return TextEmbedding(model_name)
+
+
+def _default_sparse_loader(_: str) -> Any:
+    from fastembed import SparseTextEmbedding
+
+    # Qdrant/fastembed BM25 sparse model (IDF-weighted).
+    return SparseTextEmbedding(model_name="Qdrant/bm25")
+
+
+class Embedder:
+    def __init__(
+        self,
+        dense_model: Any | None = None,
+        sparse_raw_model: Any | None = None,
+        sparse_lemma_model: Any | None = None,
+        *,
+        dense_name: str = DENSE_MODEL,
+        sparse_name: str = "Qdrant/bm25",
+        dense_loader: Callable[[str], Any] = _default_dense_loader,
+        sparse_loader: Callable[[str], Any] = _default_sparse_loader,
+    ) -> None:
+        self._dense = dense_model
+        self._sparse_raw = sparse_raw_model
+        self._sparse_lemma = sparse_lemma_model
+        self._dense_name = dense_name
+        self._sparse_name = sparse_name
+        self._dense_loader = dense_loader
+        self._sparse_loader = sparse_loader
+
+    def _get_dense(self) -> Any:
+        if self._dense is None:
+            self._dense = self._dense_loader(self._dense_name)
+        return self._dense
+
+    def _get_sparse_raw(self) -> Any:
+        if self._sparse_raw is None:
+            self._sparse_raw = self._sparse_loader(self._sparse_name)
+        return self._sparse_raw
+
+    def _get_sparse_lemma(self) -> Any:
+        if self._sparse_lemma is None:
+            self._sparse_lemma = self._get_sparse_raw()  # same BM25 model, reuse instance
+        return self._sparse_lemma
+
+    def embed(self, text: str, text_lemma: str) -> dict[str, Any]:
+        return self.embed_many([text], [text_lemma])[0]
+
+    def embed_many(self, texts: list[str], lemmas: list[str]) -> list[dict[str, Any]]:
+        dense = list(self._get_dense().embed(texts))
+        raw = list(self._get_sparse_raw().embed(texts))
+        lemma = list(self._get_sparse_lemma().embed(lemmas))
+        return [
+            {"dense": d, "bm25_raw": r, "bm25_lemma": lemmat}
+            for d, r, lemmat in zip(dense, raw, lemma, strict=True)
+        ]
