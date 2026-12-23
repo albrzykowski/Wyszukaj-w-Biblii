@@ -1,53 +1,91 @@
-# DECISIONS
+# Decyzje
 
-Locked implementation decisions (ADR-style). Append-only; never rewrite history.
-Ephemeral step plans live outside the repo; durable decisions live here.
+Ten plik zawiera decyzje podjęte podczas tworzenia projektu. Każda decyzja ma swój numer, na przykład ADR-1.
 
-**Source-of-truth hierarchy:** `docs/SPEC-*.md` (supreme) > this file (decisions) >
-ephemeral plan files (progress only). A plan step may never contradict a recorded ADR;
-changing a decision requires an explicit append-only amendment here first.
+Zasady dotyczące tego pliku:
+- Nowe decyzje dopisujemy zawsze na końcu pliku. Starych decyzji nie zmieniamy i nie usuwamy.
+- Ten plik zawiera tylko decyzje, które mają zostać w projekcie na dłużej. Plan pracy (lista kroków) jest poza projektem.
 
-## ADR-1 | 2026-12-23 | Dense embeddings without torch
-fastembed (Apache-2.0, ONNX Runtime) instead of SPEC-LOAD D-6's `sentence-transformers`.
-Same model/output (`BAAI/bge-m3`, 1024-dim, cosine). Rationale: no torch (BSD) per project
-constraint; S0-approved deviation from D-6's named library. Alternative rejected: torch
-stack (D-6 literal) — violates no-torch constraint.
+Kolejność ważności źródeł:
+1. Najważniejsze są specyfikacje w folderze `docs/`.
+2. Drugie w kolejności są decyzje z tego pliku.
+3. Ostatni w kolejności jest plan pracy. Opisuje on tylko postęp prac.
 
-## ADR-2 | 2026-12-23 | Hash canonical forms
-`doc_hash` = SHA-256 of entire XML file bytes. `verse_hash` = SHA-256 of
-`reference + "\n" + text` (UTF-8). Locked by `tests/unit/test_hashing.py`. Alternative
-rejected: hashing more fields/raw fragments — less auditable, no spec benefit.
+Każdy krok w planie pracy musi być zgodny z decyzjami z tego pliku. Aby zmienić decyzję, najpierw dopisujemy nową decyzję na końcu tego pliku.
 
-## ADR-3 | 2026-12-23 | BM25 sparse vectors
-`bm25_raw`/`bm25_lemma` via `fastembed.SparseTextEmbedding("Qdrant/bm25")` (IDF),
-Qdrant SparseVectorParams modifier=IDF. No extra dependency. Alternative rejected:
-hand-rolled BM25/IDF — more code, no spec benefit.
+## ADR-1 | 2026-12-23 | Wektory gęste bez biblioteki torch
 
-## ADR-4 | 2026-12-23 | Deterministic point IDs
-Qdrant point id = uuid5(NAMESPACE_URL, "bible-snp:{verse_hash}"). Makes upserts and
-rebuilds idempotent (Z-4). Alternative rejected: random/DB-assigned ids — breaks
-repeat-run determinism.
+**Wybór.** Do wektorów gęstych używamy biblioteki `fastembed` (licencja Apache-2.0, silnik ONNX Runtime) zamiast biblioteki `sentence-transformers` zapisanej w wymaganiu SPEC-LOAD D-6.
 
-## ADR-5 | 2026-12-23 | Skip path guarantees (Z-2/W-7)
-Skip decision uses `doc_hash` before XML parsing and model loading; skip = zero model
-calls, zero DB writes. Alternative rejected: always parse first — wastes work and
-risks violating Z-2.
+**Dlaczego.** Model i wynik są takie same jak w D-6: `BAAI/bge-m3`, 1024 wymiary, miara cosinusowa. Użytkownik zatwierdził to odstępstwo od nazwy biblioteki z D-6 w dniu 2026-12-23. Powód: projekt nie może używać biblioteki torch (licencja BSD).
 
-## ADR-6 | 2026-12-23 | All-or-nothing load (W-10)
-All points (payload+vectors) are built before any DB mutation; collection recreate/ensure
-and upsert happen last. Model/parse failure => exit 1, DB untouched. Alternative
-rejected: streaming upserts — lower memory, but partial-state risk.
+**Odrzucona alternatywa.** Dosłowne użycie `sentence-transformers` z D-6, które wymaga torch. Odrzucamy je, ponieważ łamie zasadę "bez torch".
 
-## ADR-7 | 2026-12-23 | Test tiers
-Unit: Qdrant + all ML models mocked. Acceptance (required gate): real CLI/entrypoints +
-real Qdrant + deterministic fake models + small fixture corpus. Optional `real_e2e`:
-real Qdrant + real models. Rationale: deterministic gates without heavy deps (SPEC D-7).
+## ADR-2 | 2026-12-23 | Sposób obliczania sum kontrolnych
 
-## ADR-8 | 2026-12-23 | Language policy
-Code, comments, console/log/error messages in English. Spec-mandated exact user-visible
-tokens kept verbatim (e.g. "pominięto" in the skip message). Specs/README stay Polish.
+**Wybór.** Obie sumy kontrolne obliczamy za pomocą funkcji SHA-256.
+- Suma kontrolna pliku (`doc_hash`) to SHA-256 całych bajtów pliku XML.
+- Suma kontrolna wersetu (`verse_hash`) to SHA-256 tekstu `reference + "\n" + text` (kodowanie UTF-8). Tekst składa się z trzech części: odniesienia, znaku nowej linii i tekstu wersetu. Przykład: `Rdz 1,1`, potem nowa linia, potem tekst wersetu.
 
-## ADR-9 | 2026-12-23 | CR workflow
-Change Requests are appended as sections at the end of the main spec file by the user.
-Each CR: separate plan, approvals, cycle, and commits tagged with CR ID; never mixed
-with base-spec work.
+**Dlaczego.** Ten sposób obliczania jest prosty i zawsze daje ten sam wynik. Łatwo też sprawdzić, czy wynik jest poprawny. Test `tests/unit/test_hashing.py` pilnuje, że sposób obliczania się nie zmieni.
+
+**Odrzucona alternatywa.** Moglibyśmy uwzględniać więcej pól lub fragmenty pliku XML. Nie wybieramy tego rozwiązania, ponieważ trudniej sprawdzić taki wynik, a specyfikacja tego nie wymaga.
+
+## ADR-3 | 2026-12-23 | Wektory rzadkie BM25
+
+**Wybór.** Wektory rzadkie `bm25_raw` i `bm25_lemma` tworzymy za pomocą `fastembed.SparseTextEmbedding("Qdrant/bm25")` (wagi IDF). W Qdrant oba pola mają ustawiony modyfikator IDF (`SparseVectorParams` z `modifier=IDF`). Nie dodajemy nowej biblioteki.
+
+**Dlaczego.** Specyfikacja (D-1, W-6) wymaga wektorów rzadkich z wagami IDF. To rozwiązanie spełnia wymaganie i nie zwiększa liczby zależności projektu.
+
+**Odrzucona alternatywa.** Własna implementacja BM25/IDF. Odrzucamy ją, ponieważ to więcej kodu bez korzyści wynikającej ze specyfikacji.
+
+## ADR-4 | 2026-12-23 | Stałe identyfikatory wpisów w Qdrant
+
+**Wybór.** Identyfikator wpisu (point id) w Qdrant obliczamy jako uuid5 z przestrzeni `NAMESPACE_URL` i tekstu `bible-snp:{verse_hash}`.
+
+**Dlaczego.** Dzięki temu ten sam werset zawsze ma ten sam identyfikator. Powtórne zapisanie tego samego wersetu nadpisuje wpis zamiast tworzyć duplikat. Przebudowa kolekcji daje ten sam wynik przy każdym uruchomieniu (wymaganie Z-4).
+
+**Odrzucona alternatywa.** Losowe identyfikatory albo identyfikatory nadawane przez bazę. Odrzucamy je, ponieważ wtedy powtórne uruchomienie mogłoby dać inny wynik.
+
+## ADR-5 | 2026-12-23 | Ścieżka pominięcia (Z-2/W-7)
+
+**Wybór.** Decyzję o pominięciu podejmujemy na podstawie `doc_hash`, zanim sparsujemy plik XML i zanim załadujemy jakikolwiek model. Przy pominięciu program nie wywołuje modeli i nie wykonuje żadnych zmian w bazie.
+
+**Dlaczego.** Wymaganie Z-2 mówi, że przy tej samej sumie kontrolnej pliku bez `--force` program pomija całość bez użycia modeli i bez zmian w bazie.
+
+**Odrzucona alternatywa.** Najpierw sparsować plik, a dopiero potem zdecydować o pominięciu. Odrzucamy to, ponieważ marnuje pracę i ryzykuje naruszenie Z-2.
+
+## ADR-6 | 2026-12-23 | Ładowanie: albo pełny sukces, albo nic
+
+**Wybór.** Najpierw przygotowujemy wszystkie wpisy: dane opisowe i wektory. Dopiero potem zmieniamy bazę. Najpierw tworzymy ponownie kolekcję albo sprawdzamy, czy już istnieje. Następnie zapisujemy wszystkie wpisy.
+
+**Dlaczego.** Jeśli model albo plik XML spowoduje błąd, program kończy się kodem wyjścia 1, a baza zostaje bez zmian. W bazie nie ma wtedy częściowo zapisanych danych (wymaganie W-10).
+
+**Odrzucona alternatywa.** Zapisywać wpisy do bazy od razu, werset po wersecie. To rozwiązanie zużywa mniej pamięci. Odrzucamy je jednak, ponieważ po błędzie część wpisów byłaby zapisana, a część nie.
+
+## ADR-7 | 2026-12-23 | Poziomy testów
+
+**Wybór.**
+- Testy jednostkowe: Qdrant i wszystkie modele ML są mockowane.
+- Testy akceptacyjne (wymagane): prawdziwe CLI/wejścia aplikacji, prawdziwy Qdrant, deterministyczne atrapy modeli, mały korpus testowy.
+- Opcjonalne `real_e2e` (pomijane, gdy niedostępne): prawdziwy Qdrant i prawdziwe modele.
+
+**Dlaczego.** Dzięki temu bramka testowa jest deterministyczna i nie wymaga ciężkich modeli (zgodnie z wymaganiem SPEC D-7).
+
+**Odrzucona alternatywa.** Tylko testy z prawdziwymi modelami. Odrzucamy je na etapie bramki, ponieważ są wolne i niedeterministyczne.
+
+## ADR-8 | 2026-12-23 | Język kodu
+
+**Wybór.** Kod, komentarze oraz komunikaty na konsoli, w dzienniku i w błędach są po angielsku. Dokładne teksty wymagane przez specyfikację zostają bez zmian (na przykład słowo "pominięto" w komunikacie o pominięciu). Specyfikacje i README zostają po polsku.
+
+**Dlaczego.** Ujednolicony język kodu ułatwia pracę agentom i ludziom spoza zespołu. Wyjątki wynikają wprost ze specyfikacji.
+
+**Odrzucona alternatywa.** Całość po polsku. Odrzucamy ją, ponieważ kod ma być czytelny także dla osób, które nie znają polskiego.
+
+## ADR-9 | 2026-12-23 | Obsługa wniosków o zmianę (CR)
+
+**Wybór.** Wnioski o zmianę (ang. Change Request, w skrócie CR) dopisuje użytkownik jako nowe sekcje na końcu głównego pliku specyfikacji. Każdy CR planujemy i wdrażamy osobno od specyfikacji bazowej: osobny plan, osobne zatwierdzenia, osobny cykl pracy i osobne commity z identyfikatorem CR (na przykład `feat(cr-1): ...`). Pracy nad CR nie mieszamy z krokami, testami ani commitami specyfikacji bazowej.
+
+**Dlaczego.** Dzięki temu specyfikacja bazowa i jej historia pozostają czyste, a każda zmiana jest widoczna i odwracalna osobno.
+
+**Odrzucona alternatywa.** Wdrażanie CR razem z bieżącą pracą nad specyfikacją. Odrzucamy to, ponieważ zaciera granice między zakresem bazowym a zmianą.
