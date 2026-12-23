@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -53,6 +54,9 @@ class FakeEmbedder:
 
     def embed(self, text, lemma, ascii_texts=None):
         return {"dense": [0.0] * 1024, "bm25_raw": {"text": text}, "bm25_lemma": {"lemma": lemma}}
+
+    def embed_many(self, texts, lemmas, ascii_texts=None, *, batch_size=128):
+        return [self.embed(t, lm, ascii_texts) for t, lm in zip(texts, lemmas, strict=True)]
 
 
 def _run(
@@ -124,6 +128,33 @@ def test_cli_loads_and_skips_without_model_calls_on_repeat(
     assert len(client.upserts) == 1
 
 
+def test_progress_lines_and_events(tmp_path: Path, fixtures_dir: Path, capsys, monkeypatch) -> None:
+    source = fixtures_dir / "bible_small.xml"
+    code = _run(
+        tmp_path,
+        source,
+        client=FakeClient(),
+        lem=FakeLemmatizer(),
+        emb=FakeEmbedder(),
+        monkeypatch=monkeypatch,
+    )
+    out = capsys.readouterr().out
+    assert code == 0
+
+    # stdout progress lines: one per batch (1 batch for 4 verses), before final summary
+    assert "loaded 4/4 verses (100%)" in out
+    assert "eta_s:" in out
+    assert out.index("loaded 4/4") < out.index("verses: 4")
+
+    # JSONL log: progress event then loaded event, with counts
+    logs = list((tmp_path / "logs").glob("load-*.jsonl"))
+    events = [
+        json.loads(line)["event"] for line in logs[0].read_text(encoding="utf-8").splitlines()
+    ]
+    assert "progress" in events
+    assert events[-1] == "loaded"
+
+
 def test_cli_force_rebuilds(tmp_path: Path, fixtures_dir: Path, monkeypatch) -> None:
     source = fixtures_dir / "bible_small.xml"
     client = FakeClient()
@@ -161,7 +192,7 @@ def test_model_error_no_db_mutation(
     client = FakeClient()
 
     class BoomEmbedder:
-        def embed(self, text, lemma, ascii_texts=None):
+        def embed_many(self, texts, lemmas, ascii_texts=None, *, batch_size=128):
             raise RuntimeError("model down")
 
     code = _run(

@@ -83,24 +83,40 @@ def run_load(
     lem = lemmatizer or Lemmatizer()
     emb = embedder or Embedder()
 
+    total = len(verses)
+    batch_size = 128
     points: list[Any] = []
-    for v in verses:
-        _, _, abbr = get_book(v.book_number)
-        reference = make_reference(abbr, v.chapter, v.verse)
-        vhash = verse_hash(reference, v.text)
-        text_lemma = lem.lemmatize(v.text)
-        vectors = emb.embed(v.text, text_lemma, ascii_texts=[v.text])
-        payload = build_payload(
-            testament=v.testament,
-            book_number=v.book_number,
-            chapter=v.chapter,
-            verse=v.verse,
-            text=v.text,
-            text_lemma=text_lemma,
-            doc_hash=dhash,
-            verse_hash_value=vhash,
+    for start in range(0, total, batch_size):
+        batch = verses[start : start + batch_size]
+        texts = [v.text for v in batch]
+        lemmas = [lem.lemmatize(t) for t in texts]
+        vectors_list = emb.embed_many(texts, lemmas, ascii_texts=texts)
+
+        chunk_points: list[Any] = []
+        for v, text_lemma, vectors in zip(batch, lemmas, vectors_list, strict=True):
+            _, _, abbr = get_book(v.book_number)
+            reference = make_reference(abbr, v.chapter, v.verse)
+            vhash = verse_hash(reference, v.text)
+            payload = build_payload(
+                testament=v.testament,
+                book_number=v.book_number,
+                chapter=v.chapter,
+                verse=v.verse,
+                text=v.text,
+                text_lemma=text_lemma,
+                doc_hash=dhash,
+                verse_hash_value=vhash,
+            )
+            chunk_points.append(build_point(verse_hash=vhash, payload=payload, vectors=vectors))
+        points.extend(chunk_points)
+
+        done = len(points)
+        elapsed = time.perf_counter() - started
+        log.event("progress", doc_hash=dhash, verses_done=done, verses_total=total)
+        print(
+            f"loaded {done}/{total} verses ({done / total:.0%}), "
+            f"eta_s: {elapsed / done * (total - done):.0f}"
         )
-        points.append(build_point(verse_hash=vhash, payload=payload, vectors=vectors))
 
     if decision == "rebuild":
         recreate_collection(qdrant, collection=collection)
