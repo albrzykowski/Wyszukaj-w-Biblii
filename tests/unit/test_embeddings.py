@@ -35,9 +35,9 @@ def test_embedder_returns_named_vectors() -> None:
     res = emb.embed("Na początku było słowo.", "na początek być słowo")
 
     assert list(res["dense"]) == [0.1] * 1024
-    assert res["bm25_raw"].indices == [1]
-    assert res["bm25_raw"].values == [1.0]
-    assert res["bm25_lemma"].indices == [1]
+    assert res["bm25_raw"]["indices"] == [1]
+    assert res["bm25_raw"]["values"] == [1.0]
+    assert res["bm25_lemma"]["indices"] == [1]
     assert dense.calls == [["Na początku było słowo."]]
     assert raw.calls == [["Na początku było słowo."], ["Na początku było słowo."]]
     assert lemma.calls == [["na początek być słowo"]]
@@ -52,7 +52,7 @@ def test_embedder_batch() -> None:
     res = emb.embed_many(["a", "b"], ["a2", "b2"])
     assert len(res) == 2
     assert res[1]["dense"][0] == 0.1
-    assert res[1]["bm25_raw"].indices == [2]
+    assert res[1]["bm25_raw"]["indices"] == [2]
 
 
 def test_embedder_ascii_vector() -> None:
@@ -63,7 +63,7 @@ def test_embedder_ascii_vector() -> None:
 
     res = emb.embed("Kraków", "kraków", ascii_texts=["Krakow"])
 
-    assert res["bm25_ascii"].indices == [1]
+    assert res["bm25_ascii"]["indices"] == [1]
     assert raw.calls == [["Kraków"], ["Krakow"]]
 
 

@@ -90,6 +90,6 @@ Testy akceptacyjne wymagają działającej bazy Qdrant (patrz `docker compose up
 
 - Błąd `External data path escapes model directory` przy pierwszym ładowaniu:
   usuń katalog pamięci podręcznej modeli i uruchom ponownie
-  (`rm -rf ~/.cache/fastembed` albo ścieżka `fastembed_cache` z komunikatu błędu).
-  Od wersji 0.6.1 projekt sam ustawia `HF_HUB_DISABLE_SHARED_BLOBS=1`,
-  więc powtórne pobranie modelu naprawia układ plików.
+  (`rm -rf /tmp/fastembed_cache` albo ścieżka `fastembed_cache` z komunikatu błędu).
+  Projekt sam obsługuje układ plików pamięci podręcznej; błąd może zostać
+  tylko po starej, niepełnej pobierance z wcześniejszej wersji.

@@ -33,6 +33,7 @@ def _register_bge_m3() -> None:
         description="Dense text embeddings, multilingual, 8192 input tokens truncation.",
         license="mit",
         size_in_gb=2.27,
+        additional_files=["onnx/model.onnx_data"],
     )
 
 
@@ -104,6 +105,16 @@ class Embedder:
         lemma = list(self._get_sparse_lemma().embed(lemmas))
         ascii_sparse = list(self._get_sparse_raw().embed(ascii_vecs))
         return [
-            {"dense": d, "bm25_raw": r, "bm25_lemma": lemmat, "bm25_ascii": a}
+            {
+                "dense": d,
+                "bm25_raw": self._to_plain(r),
+                "bm25_lemma": self._to_plain(lemmat),
+                "bm25_ascii": self._to_plain(a),
+            }
             for d, r, lemmat, a in zip(dense, raw, lemma, ascii_sparse, strict=True)
         ]
+
+    @staticmethod
+    def _to_plain(sparse: Any) -> dict[str, list]:
+        # fastembed returns SparseEmbedding dataclasses; qdrant wants plain lists.
+        return {"indices": list(sparse.indices), "values": list(sparse.values)}
