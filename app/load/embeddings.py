@@ -54,14 +54,26 @@ class Embedder:
             self._sparse_lemma = self._get_sparse_raw()
         return self._sparse_lemma
 
-    def embed(self, text: str, text_lemma: str) -> dict[str, Any]:
-        return self.embed_many([text], [text_lemma])[0]
+    def embed(
+        self,
+        text: str,
+        text_lemma: str,
+        ascii_texts: list[str] | None = None,
+    ) -> dict[str, Any]:
+        return self.embed_many([text], [text_lemma], ascii_texts)[0]
 
-    def embed_many(self, texts: list[str], lemmas: list[str]) -> list[dict[str, Any]]:
+    def embed_many(
+        self,
+        texts: list[str],
+        lemmas: list[str],
+        ascii_texts: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
+        ascii_vecs = ascii_texts if ascii_texts is not None else texts
         dense = list(self._get_dense().embed(texts))
         raw = list(self._get_sparse_raw().embed(texts))
         lemma = list(self._get_sparse_lemma().embed(lemmas))
+        ascii_sparse = list(self._get_sparse_raw().embed(ascii_vecs))
         return [
-            {"dense": d, "bm25_raw": r, "bm25_lemma": lemmat}
-            for d, r, lemmat in zip(dense, raw, lemma, strict=True)
+            {"dense": d, "bm25_raw": r, "bm25_lemma": lemmat, "bm25_ascii": a}
+            for d, r, lemmat, a in zip(dense, raw, lemma, ascii_sparse, strict=True)
         ]
