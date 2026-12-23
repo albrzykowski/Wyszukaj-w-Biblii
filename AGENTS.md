@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Bible search engine (Polish, SNP 2018 translation). **Spec-driven repo: `docs/SPEC-*.md` are the only source of truth and supersede assumptions.** Read both specs before writing any code. Specs and README are in Polish; keep them that way. `docs/` is read-only for the agent (never modify); Change Requests (CRs) are appended as new sections at the end of a spec file by the user.
+Bible search engine (Polish, SNP 2018 translation). **Spec-driven repo: `docs/SPEC-*.md` are the only source of truth and supersede assumptions.** Read both specs before writing any code. Specs and README are in Polish; keep them that way. `docs/` is read-only for the agent (never modify); Change Requests (CRs) are appended as new sections at the end of a spec file by the user. Locked implementation decisions are recorded in `DECISIONS.md` (append-only); ephemeral step plans live outside the repo.
 
 ## Status
 
