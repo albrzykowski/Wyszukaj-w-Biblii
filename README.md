@@ -26,13 +26,19 @@ Projekt pozwala na przeszukiwanie Pisma Świętego (przekład SNP 2018).
    docker compose up -d
    ```
 
-4. Wczytaj dane do bazy:
+4. Zainstaluj model języka polskiego dla biblioteki spaCy:
+
+   ```bash
+   python -m spacy download pl_core_news_lg
+   ```
+
+5. Wczytaj dane do bazy:
 
    ```bash
    python -m app.load --source-file=data/Polish2018Bible.xml
    ```
 
-   Pierwsze uruchomienie pobiera modele (spaCy, BGE-M3), więc chwilę trwa.
+   Pierwsze uruchomienie pobiera model BGE-M3, więc chwilę trwa.
    O powodzeniu świadczy podsumowanie na ekranie, na przykład:
 
    ```text
