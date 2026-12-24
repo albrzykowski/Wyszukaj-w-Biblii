@@ -63,10 +63,14 @@ i przykładowe wersety sprawdzisz poleceniem `curl`.
    ```bash
    curl -s -X POST http://localhost:6333/collections/bible_snp/points/scroll \
      -H 'Content-Type: application/json' \
-     -d '{"limit": 1, "with_payload": true}' | python -m json.tool
+     -d '{"limit": 1, "with_payload": true}' \
+     | python -c "import json,sys; print(json.dumps(json.load(sys.stdin), ensure_ascii=False, indent=2))"
    ```
 
    W odpowiedzi szukaj pól `text`, `reference` (np. `Rdz 1,1`) i `testament`.
+   Uwaga: surowy JSON z Qdrant ma polskie znaki zapisane jako kody
+   (na przykład `\u0142` = `ł`) — to normalne kodowanie JSON, nie błąd danych.
+   Powyższe polecenie wyświetla je od razu w czytelnej postaci.
 
 3. Wpisy można też podejrzeć w konsoli Qdrant w przeglądarce:
    `http://localhost:6333/dashboard`.
