@@ -225,7 +225,11 @@ function renderChapter(chapter, highlightVerse) {
   var body = $("chapter-body");
   var fragment = document.createDocumentFragment();
   $("chapter-title").textContent = chapter.book_name + " · rozdział " + chapter.chapter;
-  $("chapter-hint").hidden = true;
+  // BUG-1 root cause: this element used to live INSIDE #chapter-body, so the
+  // first render destroyed it and every later render crashed here (stale
+  // chapter). Guard kept for stale cached HTML without the moved element.
+  var hint = $("chapter-hint");
+  if (hint) hint.hidden = true;
 
   chapter.verses.forEach(function (verse) {
     var p = document.createElement("p");

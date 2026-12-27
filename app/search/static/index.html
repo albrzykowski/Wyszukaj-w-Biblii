@@ -75,9 +75,11 @@
           <input type="search" id="find-input" placeholder="szukaj w rozdziale…" aria-label="Szukaj w rozdziale" />
           <span class="find-info" id="find-info"></span>
         </div>
-        <div class="chapter-body" id="chapter-body">
-          <p class="footer-note" id="chapter-hint">Wpisz zapytanie albo odniesienie (np. „J 3,16”).</p>
-        </div>
+        <!-- BUG-1: the hint lives OUTSIDE #chapter-body (that div is wiped
+             on every chapter render; an element inside it would be destroyed
+             and the next render would crash on the missing node). -->
+        <p class="footer-note" id="chapter-hint">Wpisz zapytanie albo odniesienie (np. „J 3,16”).</p>
+        <div class="chapter-body" id="chapter-body"></div>
       </section>
     </div>
   </main>
