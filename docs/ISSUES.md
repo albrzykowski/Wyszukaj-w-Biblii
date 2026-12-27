@@ -25,7 +25,9 @@ i naprawę = decyzja użytkownika + osobny plan.
 
 ## ISSUE-2 | 2026-12-27 | Licznik GUI zawsze w liczbie mnogiej
 
-- **Status:** otwarte — do decyzji.
+- **Status:** naprawione (2026-12-27; odmiana po stronie frontendu —
+  `formatPlural` w `app.js`, zasady identyczne jak w etykietach
+  fragmentów backendu; test jsdom).
 - **Klasa:** drobny / UX / język interfejsu.
 - **Opis:** górny licznik zawsze pisze „znaleziono: N wersetów w M
   fragmentach" — dla 1 trafienia: „znaleziono: 1 wersetów w 1

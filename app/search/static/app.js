@@ -166,13 +166,28 @@ function showingLegendOnly() {
 
 // ---- Results rendering (W-S-7) -------------------------------------------
 
+// Polish plural forms for the counter line (ISSUE-2), same rules as the
+// backend's fragment labels.
+function formatPlural(count, one, few, many) {
+  if (count % 10 === 1 && count % 100 !== 11) return one;
+  if (count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14)) return few;
+  return many;
+}
+
 function renderResults(data) {
   var list = $("results-list");
   var fragment = document.createDocumentFragment();
   var count = data.counts || { verses: 0, fragments: 0 };
   $("results-title").textContent = "WYNIKI · " + count.verses;
   $("result-count").textContent =
-    "znaleziono: " + count.verses + " wersetów w " + count.fragments + " fragmentach";
+    "znaleziono: " +
+    count.verses +
+    " " +
+    formatPlural(count.verses, "werset", "wersety", "wersetów") +
+    " w " +
+    count.fragments +
+    " " +
+    formatPlural(count.fragments, "fragmencie", "fragmentach", "fragmentach");
 
   (data.items || []).forEach(function (item) {
     var group = document.createElement("div");

@@ -287,3 +287,36 @@ test("bug6_find_and_clear_rebuild_verse_text_idempotently", async () => {
   gui.window.runFind("się"); // find again after clear: still clean
   assert.equal(verse.textContent, "1" + original);
 });
+
+// ISSUE-2: the counter line uses correct Polish plural forms.
+test("issue2_counter_uses_polish_plural_forms", async () => {
+  const gui = await loadGui([]);
+  const mk = (pid, v) => shapedVerse(pid, 1, 1, v, "t", "oba");
+
+  gui.window.handleSearchResponse(
+    resultsPayload([resultItem(1, 1, [mk("p1", 1)])], { verses: 1, fragments: 1 })
+  );
+  assert.equal(
+    gui.document.getElementById("result-count").textContent,
+    "znaleziono: 1 werset w 1 fragmencie"
+  );
+
+  gui.window.handleSearchResponse(
+    resultsPayload(
+      [resultItem(1, 1, [mk("p1", 1), mk("p2", 2), mk("p3", 3)])],
+      { verses: 23, fragments: 2 }
+    )
+  );
+  assert.equal(
+    gui.document.getElementById("result-count").textContent,
+    "znaleziono: 23 wersety w 2 fragmentach"
+  );
+
+  gui.window.handleSearchResponse(
+    resultsPayload([resultItem(1, 1, [mk("p1", 1)])], { verses: 112, fragments: 5 })
+  );
+  assert.equal(
+    gui.document.getElementById("result-count").textContent,
+    "znaleziono: 112 wersetów w 5 fragmentach"
+  );
+});
