@@ -25,6 +25,11 @@ class SearchConfig:
     # ISSUE-3: queries longer than this are rejected (HTTP 400) — a huge
     # query would blow the D-S-7 time budget on CPU embedding.
     max_query_length: int = 500
+    # CR-3: dense-only hits with cosine below this threshold are dropped
+    # (BGE-M3 gives >0 cosine for any two texts; without a threshold the
+    # sens/oba modes "match" the whole corpus). Lexical hits are never
+    # thresholded; 0.0 disables the filtering.
+    min_dense_score: float = 0.4
 
 
 _KNOWN_KEYS: dict[str, type] = {
@@ -34,6 +39,7 @@ _KNOWN_KEYS: dict[str, type] = {
     "search_time_target_ms": int,
     "reranker_enabled": bool,
     "max_query_length": int,
+    "min_dense_score": float,
 }
 
 _MIN_VALUES = {
@@ -42,6 +48,7 @@ _MIN_VALUES = {
     "search_time_budget_s": 1,
     "search_time_target_ms": 1,
     "max_query_length": 1,
+    "min_dense_score": 0,
 }
 
 
