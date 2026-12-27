@@ -569,12 +569,25 @@ function bindEvents() {
   document.querySelectorAll(".mode").forEach(function (button) {
     button.addEventListener("click", function () {
       if (button.classList.contains("mode--active")) return;
+      // ISSUE-9 (decision a): the mode is part of the query (W-S-1).
+      // With results on screen but an empty box there is nothing to
+      // re-query — keep the mode that produced them (no silent change).
+      if (!$("query-input").value.trim()) {
+        if (state.query) return;
+        // Fresh page without a query: pre-selecting the mode is safe.
+        document.querySelectorAll(".mode").forEach(function (el) {
+          el.classList.remove("mode--active");
+        });
+        button.classList.add("mode--active");
+        state.mode = button.dataset.mode;
+        return;
+      }
       document.querySelectorAll(".mode").forEach(function (el) {
         el.classList.remove("mode--active");
       });
       button.classList.add("mode--active");
       state.mode = button.dataset.mode;
-      submitSearch(); // mode is part of the query: re-query from page 1 (W-S-1)
+      submitSearch(); // re-query from page 1 (W-S-1)
     });
   });
 

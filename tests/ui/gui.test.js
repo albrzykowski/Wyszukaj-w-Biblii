@@ -335,3 +335,34 @@ test("issue8_successful_chapter_load_clears_stale_error", async () => {
   assert.equal(gui.document.getElementById("chapter-title").textContent.includes("Wyjścia"), true);
   assert.equal(gui.document.getElementById("status").hidden, true); // error gone
 });
+
+// ISSUE-9: mode switch with results on screen but an empty box is a no-op.
+test("issue9_mode_switch_with_empty_query_and_results_is_noop", async () => {
+  const gui = await loadGui([]);
+  gui.window.handleSearchResponse(
+    resultsPayload([resultItem(1, 1, [shapedVerse("p1", 1, 1, 3, "t", "oba")])])
+  );
+  gui.window.state.query = "Bóg"; // results came from this query
+  gui.document.getElementById("query-input").value = "   "; // user cleared it
+
+  const sens = gui.document.querySelectorAll(".mode")[0];
+  sens.dispatchEvent(new gui.window.MouseEvent("click", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  // The mode that produced the results stays active; no request is sent.
+  assert.equal(sens.classList.contains("mode--active"), false);
+  assert.equal(gui.window.state.mode, "oba");
+  assert.equal(gui.calls.filter((c) => c.includes("/api/search")).length, 0);
+});
+
+// ISSUE-9: on a fresh page (no query yet) pre-selecting the mode works.
+test("issue9_mode_preselection_on_fresh_page", async () => {
+  const gui = await loadGui([]);
+
+  const sens = gui.document.querySelectorAll(".mode")[0];
+  sens.dispatchEvent(new gui.window.MouseEvent("click", { bubbles: true }));
+
+  assert.equal(sens.classList.contains("mode--active"), true);
+  assert.equal(gui.window.state.mode, "sens");
+  assert.equal(gui.calls.filter((c) => c.includes("/api/search")).length, 0);
+});

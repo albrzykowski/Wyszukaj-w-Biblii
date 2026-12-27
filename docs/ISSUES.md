@@ -134,7 +134,10 @@ i naprawę = decyzja użytkownika + osobny plan.
 
 ## ISSUE-9 | 2026-12-27 | Zmiana trybu przy pustym polu wyszukiwania — niespójny stan
 
-- **Status:** otwarte — do decyzji.
+- **Status:** naprawione (2026-12-27; decyzja: opcja (a) — przy wynikach
+  na ekranie i pustym polu zmiana trybu jest no-op (tryb, który dał
+  wyniki, pozostaje aktywny); na świeżej stronie (bez zapytania)
+  wyprzedzający wybór trybu działa; testy jsdom).
 - **Klasa:** drobny / UX (duch Z-S-5: widoczny stan ma odpowiadać
   rzeczywistości).
 - **Opis:** przy pustym polu wyszukiwania klik w tryb aktywuje przycisk
