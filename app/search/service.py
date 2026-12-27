@@ -7,7 +7,7 @@ page query, count and global fragment ranking (D-S-9).
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
+import time
 from typing import Any
 
 from app.load.books import BOOKS, chapter_count, get_book
@@ -88,6 +88,8 @@ class SearchService:
         self._embedder = embedder
         self._reranker = reranker
         self._config = config
+        # Per-stage timings of the last search() call, in seconds (D-S-7).
+        self.last_timings: dict[str, float] = {}
 
     def books(self) -> list[dict[str, Any]]:
         return book_list()
@@ -116,6 +118,7 @@ class SearchService:
         page: int | str = 1,
     ) -> dict[str, Any]:
         canonical_mode = normalize_mode(mode)
+        t0 = time.perf_counter()
         parsed = parse_reference(query)  # W-S-2: before models, ignores filters
         if parsed.kind == "invalid_ref":
             return self._invalid_ref()
@@ -130,44 +133,43 @@ class SearchService:
         per_page = self._config.results_per_page
         offset = (p - 1) * per_page
         filters = build_filters(testament, book)
+
+        timings: dict[str, float] = {"normalize": time.perf_counter() - t0}
         qv = self._embedder.embed_query(query)
+        timings["embed"] = time.perf_counter() - t0 - sum(timings.values())
 
         try:
-            with ThreadPoolExecutor(max_workers=3) as pool:
-                f_count = pool.submit(self._repo.count, filters=filters)
-                f_search = pool.submit(
-                    self._repo.search,
-                    query=qv,
-                    mode=canonical_mode,
-                    filters=filters,
-                    limit=per_page,
-                    offset=offset,
-                    ascii_fallback_threshold=self._config.ascii_fallback_threshold,
-                )
-                f_ranking = pool.submit(
-                    self._repo.ranking,
-                    query=qv,
-                    mode=canonical_mode,
-                    filters=filters,
-                    depth=FRAGMENT_COUNT_DEPTH,
-                    ascii_fallback_threshold=self._config.ascii_fallback_threshold,
-                )
-                total_verses = f_count.result()
-                hits = f_search.result()
-                ranking = f_ranking.result()
+            ranking = self._repo.ranking(
+                query=qv,
+                mode=canonical_mode,
+                filters=filters,
+                depth=FRAGMENT_COUNT_DEPTH,
+                ascii_fallback_threshold=self._config.ascii_fallback_threshold,
+            )
         except Exception:
             return {"status": "error", "message": DB_ERROR_MESSAGE}
+        timings["query"] = time.perf_counter() - t0 - sum(timings.values())
 
+        # D-S-9/W-S-7: one stable ranking (depth 10 000) is the single source
+        # for the page slice, the verse counter and the fragment counter, so
+        # the counter always describes the same set as the list and pages
+        # cannot overlap (Qdrant's RRF order is not stable across different
+        # limits, so limit/offset pagination against separate queries can
+        # duplicate or skip hits at page boundaries).
+        total_verses = len(ranking)
+        hits = ranking[offset : offset + per_page]
         if total_verses == 0 or not hits:
+            self._store_timings(timings)
             return self._no_matches()
 
         # W-S-6: rerank only the first page, and never in "słowa" mode.
         if p == 1 and canonical_mode in RERANK_MODES:
             hits = self._reranker.rerank(normalized, hits)
+        timings["rerank"] = time.perf_counter() - t0 - sum(timings.values())
 
         continued_from = None
-        if offset > 0 and offset - 1 < len(ranking):
-            previous = ranking[offset - 1]
+        if offset > 0:
+            previous = ranking[offset - 1].payload
             continued_from = (int(previous["book_number"]), int(previous["chapter"]))
 
         result = shape_page(
@@ -176,10 +178,20 @@ class SearchService:
             page=p,
             results_per_page=per_page,
             total_verses=total_verses,
-            total_fragments=fragment_count(ranking),
+            total_fragments=fragment_count(
+                (hit.payload["book_number"], hit.payload["chapter"]) for hit in ranking
+            ),
             continued_from=continued_from,
         )
+        timings["shape"] = time.perf_counter() - t0 - sum(timings.values())
+        self._store_timings(timings)
         return {"status": "ok", "type": "results", **result}
+
+    def _store_timings(self, timings: dict[str, float]) -> None:
+        # Per-stage durations in seconds (D-S-7); read by tests/monitoring.
+        rounded = {stage: round(seconds, 6) for stage, seconds in timings.items()}
+        rounded["total"] = round(sum(rounded.values()), 6)
+        self.last_timings = rounded
 
     def _chapter_payload(self, book_number: int, chapter: int) -> dict[str, Any]:
         number, name, abbr = get_book(book_number)

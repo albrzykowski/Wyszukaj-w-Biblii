@@ -2,7 +2,13 @@
 
 Builds query_points requests with Prefetch + RRF fusion per mode/diacritics.
 with_prefetch_scores gives exact per-hit source sets without extra queries.
-Filters are attached to every prefetch/query and to count(). No write methods.
+
+One fused query per search request returns the full ranking up to `depth`
+with the fields the UI needs; the service slices pages from it. Qdrant's
+RRF ordering is not prefix-stable across different limits, so limit/offset
+pagination against separate queries can duplicate or skip hits at page
+boundaries — slicing one stable ranking cannot. Filters are attached to
+every prefetch/query. No write methods.
 """
 
 from __future__ import annotations
@@ -23,6 +29,8 @@ from app.load.store import (
 from app.search.embedding import QueryVectors
 
 MODES = frozenset({"sens", "słowa", "oba"})
+# Payload fields needed by the UI (W-S-7/W-S-8); keeps big rankings light.
+HIT_PAYLOAD_FIELDS = ["book_number", "chapter", "verse", "reference", "text"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,38 +98,6 @@ class SearchRepository:
         rows.sort(key=lambda row: int(row.get("verse", 0)))
         return rows
 
-    def count(self, *, filters: SearchFilters | None = None) -> int:
-        result = self._client.count(
-            collection_name=self._collection,
-            count_filter=_build_filter(filters),
-            exact=True,
-        )
-        return int(result.count)
-
-    def search(
-        self,
-        *,
-        query: QueryVectors,
-        mode: str,
-        filters: SearchFilters | None = None,
-        limit: int,
-        offset: int = 0,
-        ascii_fallback_threshold: int,
-    ) -> list[SearchHit]:
-        if limit < 0 or offset < 0:
-            raise ValueError("limit and offset must be non-negative")
-        if limit == 0:
-            return []
-        # Fetch enough candidates to support pagination and post-merge offset.
-        hits = self._execute(
-            query,
-            mode,
-            _build_filter(filters),
-            limit=limit + offset,
-            ascii_fallback_threshold=ascii_fallback_threshold,
-        )
-        return hits[offset : offset + limit]
-
     def ranking(
         self,
         *,
@@ -130,20 +106,21 @@ class SearchRepository:
         filters: SearchFilters | None = None,
         depth: int = 10_000,
         ascii_fallback_threshold: int,
-    ) -> list[dict[str, Any]]:
-        """Payload-light global ranking for fragment count and cd. context (W-S-7)."""
+    ) -> list[SearchHit]:
+        """Full ranking up to `depth`: one stable order for pages and counts.
+
+        The service slices pages from this list, counts matched verses and
+        fragments (W-S-7) and reads the previous hit for the "cd." marker.
+        """
         if depth < 0:
             raise ValueError("depth must be non-negative")
-        hits = self._execute(
+        return self._execute(
             query,
             mode,
             _build_filter(filters),
             limit=depth,
-            payload_fields=["book_number", "chapter"],
-            collect_sources=False,
             ascii_fallback_threshold=ascii_fallback_threshold,
         )
-        return [hit.payload for hit in hits]
 
     def _execute(
         self,
@@ -152,8 +129,6 @@ class SearchRepository:
         qfilter: models.Filter | None,
         *,
         limit: int,
-        payload_fields: bool | list[str] = True,
-        collect_sources: bool = True,
         ascii_fallback_threshold: int,
     ) -> list[SearchHit]:
         if mode not in MODES:
@@ -161,30 +136,16 @@ class SearchRepository:
         if limit == 0:
             return []
         if mode == "sens":
-            return self._query_dense(
-                query, limit=limit, qfilter=qfilter, payload_fields=payload_fields
-            )
+            return self._query_dense(query, limit=limit, qfilter=qfilter)
 
         names = self._lexical_names(include_ascii=not query.has_diacritics)
         hits = self._fused_search(
-            query,
-            names,
-            include_dense=(mode == "oba"),
-            limit=limit,
-            qfilter=qfilter,
-            payload_fields=payload_fields,
-            collect_sources=collect_sources,
+            query, names, include_dense=(mode == "oba"), limit=limit, qfilter=qfilter
         )
         if query.has_diacritics and len(hits) < ascii_fallback_threshold:
             names = self._lexical_names(include_ascii=True)
             hits = self._fused_search(
-                query,
-                names,
-                include_dense=(mode == "oba"),
-                limit=limit,
-                qfilter=qfilter,
-                payload_fields=payload_fields,
-                collect_sources=collect_sources,
+                query, names, include_dense=(mode == "oba"), limit=limit, qfilter=qfilter
             )
         return hits
 
@@ -205,12 +166,7 @@ class SearchRepository:
         }[name]
 
     def _query_dense(
-        self,
-        query: QueryVectors,
-        *,
-        limit: int,
-        qfilter: models.Filter | None,
-        payload_fields: bool | list[str] = True,
+        self, query: QueryVectors, *, limit: int, qfilter: models.Filter | None
     ) -> list[SearchHit]:
         response = self._client.query_points(
             collection_name=self._collection,
@@ -218,7 +174,7 @@ class SearchRepository:
             using=DENSE_NAME,
             query_filter=qfilter,
             limit=limit,
-            with_payload=payload_fields,
+            with_payload=HIT_PAYLOAD_FIELDS,
             with_vectors=False,
         )
         # Cosine 0 means no semantic relation; drop Qdrant's zero-score fillers.
@@ -232,8 +188,6 @@ class SearchRepository:
         include_dense: bool,
         limit: int,
         qfilter: models.Filter | None,
-        payload_fields: bool | list[str] = True,
-        collect_sources: bool = True,
     ) -> list[SearchHit]:
         # Dense first, then lexical, matching W-S-5 index order.
         used = ([DENSE_NAME] if include_dense else []) + names
@@ -252,7 +206,7 @@ class SearchRepository:
             query=models.FusionQuery(fusion=models.Fusion.RRF),
             query_filter=qfilter,
             limit=limit,
-            with_payload=payload_fields,
+            with_payload=HIT_PAYLOAD_FIELDS,
             with_vectors=False,
             with_prefetch_scores=True,
         )
@@ -266,6 +220,5 @@ class SearchRepository:
             ]
             if not positive:
                 continue
-            sources = {used[i] for i in positive} if collect_sources else set()
-            hits.append(_hit(p, sources))
+            hits.append(_hit(p, {used[i] for i in positive}))
         return hits

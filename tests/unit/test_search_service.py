@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from threading import Event, current_thread
 from typing import Any
 
 import pytest
 
 from app.search.config import SearchConfig
 from app.search.embedding import QueryVectors
+from app.search.repository import SearchHit
 from app.search.service import (
     VERSE_OUT_OF_RANGE_NOTICE,
     SearchService,
@@ -20,44 +20,25 @@ from app.search.shaping import FRAGMENT_COUNT_DEPTH
 
 @dataclass
 class _FakeRepo:
-    total: int = 3
-    hits: list[Any] | None = None
-    ranking_rows: list[dict[str, Any]] | None = None
-    chapter_rows: list[dict[str, Any]] | None = None
+    """Fake SearchRepository: `ranking` returns the full ranked hit list."""
+
+    ranking_hits: list[SearchHit] = field(default_factory=list)
+    chapter_rows: list[dict[str, Any]] = field(default_factory=list)
     fail: bool = False
     calls: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
-    threads: set[str] = field(default_factory=set)
-    parallel_gate: bool = False
-    _gate_event: Event = field(default_factory=Event)
-    _arrived: int = 0
 
     def _record(self, name: str, **kwargs: Any) -> None:
         self.calls.append((name, kwargs))
-        self.threads.add(current_thread().name)
-        if self.parallel_gate:
-            self._arrived += 1
-            if self._arrived == 1:
-                self._gate_event.wait(0.5)
-            else:
-                self._gate_event.set()
         if self.fail:
             raise RuntimeError("qdrant down")
 
-    def count(self, *, filters: Any = None) -> int:
-        self._record("count", filters=filters)
-        return self.total
-
-    def search(self, **kwargs: Any) -> list[Any]:
-        self._record("search", **kwargs)
-        return self.hits if self.hits is not None else []
-
-    def ranking(self, **kwargs: Any) -> list[dict[str, Any]]:
+    def ranking(self, **kwargs: Any) -> list[SearchHit]:
         self._record("ranking", **kwargs)
-        return self.ranking_rows if self.ranking_rows is not None else []
+        return list(self.ranking_hits)
 
     def chapter(self, *, book_number: int, chapter: int) -> list[dict[str, Any]]:
         self._record("chapter", book_number=book_number, chapter=chapter)
-        return self.chapter_rows if self.chapter_rows is not None else []
+        return self.chapter_rows
 
 
 @dataclass
@@ -87,10 +68,8 @@ class _FakeReranker:
 
 
 def _hit(verse: int = 1, chapter: int = 1, book: int = 1, sources: set[str] | None = None):
-    from app.search.repository import SearchHit
-
     return SearchHit(
-        point_id=f"p{verse}",
+        point_id=f"p{book}-{chapter}-{verse}",
         score=1.0,
         payload={
             "book_number": book,
@@ -169,8 +148,7 @@ def test_ws2_invalid_chapter_returns_invalid_ref_without_db_or_models() -> None:
 
 def test_ws2_unknown_book_falls_through_to_text_search() -> None:
     svc, repo, embedder, _ = _service()
-    repo.hits = [_hit()]
-    repo.ranking_rows = [{"book_number": 1, "chapter": 1}]
+    repo.ranking_hits = [_hit()]
 
     result = svc.search(query="Abc 4,12")
 
@@ -196,8 +174,7 @@ def test_zs6_default_and_mode_aliases(raw: str | None, expected: str) -> None:
 
 def test_ws6_rerank_first_page_sens_and_oba_only_never_slowa() -> None:
     svc, repo, _, reranker = _service()
-    repo.hits = [_hit(1), _hit(2)]
-    repo.ranking_rows = [{"book_number": 1, "chapter": 1}] * 2
+    repo.ranking_hits = [_hit(1), _hit(2)]
 
     svc.search(query="światło", mode="słowa", page=1)
     assert reranker.calls == []
@@ -210,22 +187,30 @@ def test_ws6_rerank_first_page_sens_and_oba_only_never_slowa() -> None:
     assert len(reranker.calls) == 2  # no rerank on later pages
 
 
-def test_ws10_filter_parity_across_count_search_and_ranking() -> None:
-    svc, repo, _, _ = _service(repo=_FakeRepo(parallel_gate=True))
-    repo.hits = [_hit()]
-    repo.ranking_rows = [{"book_number": 1, "chapter": 1}]
+def test_ds9_one_ranking_query_is_the_single_source_for_pages_and_counts() -> None:
+    # D-S-9: the counter describes the same set as the list; pages are slices
+    # of one stable ranking (Qdrant RRF order is not stable across limits).
+    svc, repo, _, _ = _service()
+    repo.ranking_hits = [_hit(i) for i in range(1, 8)]
+
+    result = svc.search(query="światło", mode="słowa")
+
+    assert result["counts"] == {"verses": 7, "fragments": 1}
+    assert [name for name, _ in repo.calls] == ["ranking"]  # exactly one query
+    ranking_call = repo.calls[0][1]
+    assert ranking_call["depth"] == FRAGMENT_COUNT_DEPTH
+    assert ranking_call["mode"] == "słowa"
+
+
+def test_ws10_filters_passed_to_the_ranking_query() -> None:
+    svc, repo, _, _ = _service()
+    repo.ranking_hits = [_hit()]
 
     svc.search(query="światło", mode="słowa", testament="Stary Testament", book="1", page=1)
 
-    by_name = {name: kwargs for name, kwargs in repo.calls}
-    assert set(by_name) == {"count", "search", "ranking"}
-    assert (
-        by_name["count"]["filters"] == by_name["search"]["filters"] == by_name["ranking"]["filters"]
-    )
-    assert by_name["search"]["filters"].testament == "Stary Testament"
-    assert by_name["search"]["filters"].book_number == 1
-    assert by_name["ranking"]["depth"] == FRAGMENT_COUNT_DEPTH
-    assert len(repo.threads) >= 2  # D-S-7: parallel Qdrant requests
+    filters = repo.calls[0][1]["filters"]
+    assert filters.testament == "Stary Testament"
+    assert filters.book_number == 1
 
 
 def test_ws10_invalid_filter_values_are_ignored() -> None:
@@ -235,9 +220,7 @@ def test_ws10_invalid_filter_values_are_ignored() -> None:
 
 def test_ds1_results_payload_and_ws7_continuation_on_page_two() -> None:
     svc, repo, _, _ = _service(config=SearchConfig(results_per_page=2))
-    repo.total = 5
-    repo.hits = [_hit(3), _hit(4)]
-    repo.ranking_rows = [{"book_number": 1, "chapter": 1}] * 5
+    repo.ranking_hits = [_hit(i) for i in range(1, 6)]
 
     result = svc.search(query="światło", mode="słowa", page=2)
 
@@ -248,14 +231,12 @@ def test_ds1_results_payload_and_ws7_continuation_on_page_two() -> None:
     assert len(result["items"]) == 1
     assert result["items"][0]["continued"] is True
     assert result["items"][0]["label"] == "Rdz 1 · cd. · 2 trafienia"
-    search_call = next(k for n, k in repo.calls if n == "search")
-    assert search_call["limit"] == 2
-    assert search_call["offset"] == 2
+    # The page is a slice of the ranking: verses 3 and 4, in rank order.
+    assert [v["verse"] for v in result["items"][0]["verses"]] == [3, 4]
 
 
 def test_ws11_no_matches_and_empty_query() -> None:
     svc, repo, embedder, _ = _service()
-    repo.total = 0
 
     assert svc.search(query="światło") == {
         "status": "no_matches",
@@ -265,14 +246,34 @@ def test_ws11_no_matches_and_empty_query() -> None:
     assert embedder.calls == ["światło"]
 
 
+def test_ws11_page_past_the_end_is_no_matches() -> None:
+    svc, repo, _, _ = _service(config=SearchConfig(results_per_page=2))
+    repo.ranking_hits = [_hit(1)]
+
+    assert svc.search(query="światło", page=2)["status"] == "no_matches"
+
+
 def test_ws12_db_failure_returns_error_status() -> None:
-    svc, repo, _, _ = _service(repo=_FakeRepo(total=1, hits=[_hit()], fail=True))
+    svc, repo, _, _ = _service(repo=_FakeRepo(fail=True))
 
     result = svc.search(query="światło")
 
     assert result["status"] == "error"
     assert result["message"]
     assert svc.chapter(book=1, chapter=1)["status"] == "error"
+
+
+def test_ds7_per_stage_timings_recorded_for_every_search() -> None:
+    svc, repo, _, _ = _service()
+    repo.ranking_hits = [_hit()]
+
+    svc.search(query="światło", mode="oba")
+    assert set(svc.last_timings) == {"normalize", "embed", "query", "rerank", "shape", "total"}
+    assert all(v >= 0 for v in svc.last_timings.values())
+    assert svc.last_timings["total"] < 2.0  # SEARCH_TIME_BUDGET_S (D-S-10)
+
+    svc.search(query="światło", mode="słowa")
+    assert "rerank" in svc.last_timings  # timings refreshed on every call
 
 
 def test_ds1_chapter_endpoint_valid_and_invalid() -> None:

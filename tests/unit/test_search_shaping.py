@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
 
 from app.load.store import BM25_ASCII, BM25_LEMMA, BM25_RAW, DENSE_NAME
@@ -156,16 +154,11 @@ def test_ws7_polish_pluralization(count: int, expected: str) -> None:
 
 
 def test_ws7_global_fragment_count_and_depth_cap() -> None:
-    ranking: list[dict[str, Any]] = [
-        {"book_number": 1, "chapter": 1},
-        {"book_number": 1, "chapter": 1},
-        {"book_number": 1, "chapter": 2},
-        {"book_number": 40, "chapter": 1},
-    ]
+    ranking = [(1, 1), (1, 1), (1, 2), (40, 1)]
     assert fragment_count(ranking) == 3
     assert FRAGMENT_COUNT_DEPTH == 10_000
 
-    many = [{"book_number": 1, "chapter": i} for i in range(12)]
+    many = [(1, i) for i in range(12)]
     assert fragment_count(many, max_depth=5) == 5
 
 

@@ -48,26 +48,19 @@ class _Response:
     points: list[_Point]
 
 
-@dataclass
-class _CountResult:
-    count: int
-
-
 class FakeQdrantClient:
     def __init__(self, responses: list[list[_Point]] | None = None):
         self.responses = list(responses or [])
         self.calls: list[dict[str, Any]] = []
-        self.count_calls: list[dict[str, Any]] = []
         self.scroll_calls: list[dict[str, Any]] = []
 
     def query_points(self, **kwargs):
         self.calls.append(kwargs)
         points = self.responses.pop(0) if self.responses else []
+        limit = kwargs.get("limit")
+        if limit is not None:
+            points = points[:limit]
         return _Response(points=points)
-
-    def count(self, **kwargs):
-        self.count_calls.append(kwargs)
-        return _CountResult(count=7)
 
     def scroll(self, **kwargs):
         self.scroll_calls.append(kwargs)
@@ -106,12 +99,8 @@ def test_ws5_sens_mode_queries_dense_only_no_fusion() -> None:
     )
     repo = SearchRepository(client)
 
-    hits = repo.search(
-        query=_qv(diacritic=True),
-        mode="sens",
-        filters=_filters(),
-        limit=10,
-        ascii_fallback_threshold=10,
+    hits = repo.ranking(
+        query=_qv(diacritic=True), mode="sens", filters=_filters(), ascii_fallback_threshold=10
     )
 
     assert [h.point_id for h in hits] == ["p1"]
@@ -134,12 +123,8 @@ def test_ws5_slowa_diacritic_uses_raw_lemma_then_fallback_ascii() -> None:
     )
     repo = SearchRepository(client)
 
-    hits = repo.search(
-        query=_qv(diacritic=True),
-        mode="słowa",
-        filters=None,
-        limit=25,
-        ascii_fallback_threshold=2,
+    hits = repo.ranking(
+        query=_qv(diacritic=True), mode="słowa", filters=None, ascii_fallback_threshold=2
     )
 
     assert [h.point_id for h in hits] == ["a", "b"]
@@ -163,12 +148,8 @@ def test_ws5_slowa_diacritic_no_fallback_when_hits_at_threshold() -> None:
     )
     repo = SearchRepository(client)
 
-    hits = repo.search(
-        query=_qv(diacritic=True),
-        mode="słowa",
-        filters=None,
-        limit=25,
-        ascii_fallback_threshold=2,
+    hits = repo.ranking(
+        query=_qv(diacritic=True), mode="słowa", filters=None, ascii_fallback_threshold=2
     )
 
     assert len(hits) == 2
@@ -180,12 +161,8 @@ def test_ws5_slowa_no_diacritic_includes_ascii_from_start() -> None:
     client = FakeQdrantClient(responses=[[_fused_point("a", 0.8, True, False, True)]])
     repo = SearchRepository(client)
 
-    hits = repo.search(
-        query=_qv(diacritic=False),
-        mode="słowa",
-        filters=None,
-        limit=10,
-        ascii_fallback_threshold=10,
+    hits = repo.ranking(
+        query=_qv(diacritic=False), mode="słowa", filters=None, ascii_fallback_threshold=10
     )
 
     assert [h.point_id for h in hits] == ["a"]
@@ -206,8 +183,8 @@ def test_ws5_oba_includes_dense_and_lexical() -> None:
     )
     repo = SearchRepository(client)
 
-    hits = repo.search(
-        query=_qv(diacritic=False), mode="oba", filters=None, limit=10, ascii_fallback_threshold=10
+    hits = repo.ranking(
+        query=_qv(diacritic=False), mode="oba", filters=None, ascii_fallback_threshold=10
     )
 
     assert [h.point_id for h in hits] == ["a", "b"]
@@ -221,27 +198,54 @@ def test_ws5_oba_includes_dense_and_lexical() -> None:
     ]
 
 
-def test_filters_are_applied_to_search_and_count_identically() -> None:
+def test_ws5_zero_score_filler_points_are_dropped() -> None:
+    # Dense cosine 0 / empty prefetch slots mean "no match", not a hit.
+    # The diacritic query with 1 hit also triggers the ASCII fallback (W-S-5).
+    client = FakeQdrantClient(
+        responses=[
+            [
+                _Point(id="zero", score=0.0, payload={"reference": "z"}, prefetch=None),
+                _fused_point("a", 0.8, True, True),
+            ],
+            [_fused_point("a", 0.8, True, True)],
+        ]
+    )
+    repo = SearchRepository(client)
+
+    hits = repo.ranking(
+        query=_qv(diacritic=True), mode="słowa", filters=None, ascii_fallback_threshold=10
+    )
+
+    assert [h.point_id for h in hits] == ["a"]
+
+
+def test_filters_are_attached_to_every_prefetch_and_the_query() -> None:
     client = FakeQdrantClient(responses=[[_fused_point("a", 0.8, True, True)]])
     repo = SearchRepository(client)
-    filters = _filters()
 
-    repo.search(
-        query=_qv(diacritic=True),
-        mode="słowa",
-        filters=filters,
-        limit=10,
-        ascii_fallback_threshold=10,
+    repo.ranking(
+        query=_qv(diacritic=True), mode="słowa", filters=_filters(), ascii_fallback_threshold=10
     )
-    count = repo.count(filters=filters)
 
-    assert count == 7
     search_filter = client.calls[0]["query_filter"]
-    count_filter = client.count_calls[0]["count_filter"]
-    assert search_filter == count_filter
     keys = {(c.key, c.match.value) for c in search_filter.must}
     assert keys == {("testament", "Stary Testament"), ("book_number", 1)}
     assert all(p.filter == search_filter for p in client.calls[0]["prefetch"])
+
+
+def test_ranking_depth_caps_the_fetched_list() -> None:
+    client = FakeQdrantClient(
+        responses=[[_fused_point(f"p{i}", 1.0 - i / 100, True, True) for i in range(5)]]
+    )
+    repo = SearchRepository(client)
+
+    hits = repo.ranking(
+        query=_qv(diacritic=True), mode="słowa", filters=None, depth=3, ascii_fallback_threshold=0
+    )
+
+    assert [h.point_id for h in hits] == ["p0", "p1", "p2"]
+    assert client.calls[0]["limit"] == 3
+    assert client.calls[0]["prefetch"][0].limit == 3
 
 
 def test_read_only_repository_has_no_write_methods() -> None:
@@ -264,27 +268,8 @@ def test_chapter_fetch_uses_scroll_and_sorts_by_verse() -> None:
     assert call["with_vectors"] is False
 
 
-def test_pagination_limit_and_offset() -> None:
-    client = FakeQdrantClient(
-        responses=[[_fused_point(f"p{i}", 1.0 - i / 100, True, True) for i in range(5)]]
-    )
-    repo = SearchRepository(client)
-
-    hits = repo.search(
-        query=_qv(diacritic=True),
-        mode="słowa",
-        limit=2,
-        offset=2,
-        ascii_fallback_threshold=0,
-    )
-
-    assert [h.point_id for h in hits] == ["p2", "p3"]
-    assert client.calls[0]["limit"] == 4
-    assert client.calls[0]["prefetch"][0].limit == 4
-
-
 @pytest.mark.parametrize("mode", ["invalid", "", "SENS"])
 def test_unknown_mode_is_rejected(mode: str) -> None:
     repo = SearchRepository(FakeQdrantClient())
     with pytest.raises(ValueError, match="unknown search mode"):
-        repo.search(query=_qv(diacritic=True), mode=mode, limit=10, ascii_fallback_threshold=10)
+        repo.ranking(query=_qv(diacritic=True), mode=mode, ascii_fallback_threshold=10)

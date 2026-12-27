@@ -145,14 +145,14 @@ def group_fragments(
 
 
 def fragment_count(
-    ranking: Iterable[dict[str, Any]], *, max_depth: int = FRAGMENT_COUNT_DEPTH
+    chapters: Iterable[tuple[int, int]], *, max_depth: int = FRAGMENT_COUNT_DEPTH
 ) -> int:
-    """Distinct (book_number, chapter) in the global ranking up to max_depth (W-S-7)."""
+    """Distinct chapters in the global ranking up to max_depth (W-S-7)."""
     seen: set[tuple[int, int]] = set()
-    for index, payload in enumerate(ranking):
+    for index, chapter in enumerate(chapters):
         if index >= max_depth:
             break
-        seen.add((int(payload["book_number"]), int(payload["chapter"])))
+        seen.add(chapter)
     return len(seen)
 
 
