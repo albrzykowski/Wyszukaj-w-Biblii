@@ -105,7 +105,9 @@ status aktualizujemy w miejscu (nowe / w naprawie / naprawiony w commit X).
 
 ## BUG-6 | 2026-12-27 | „Szukaj w rozdziale" niszczy tekst wersetu
 
-- **Status:** otwarte (plan: `pentest-bug6-find-text-corruption.md`).
+- **Status:** NAPRAWIONY (2026-12-27; `setVerseText` odtwarza całą
+  zawartość tekstową z `dataset.text` idempotentnie, wdrożone
+  w kontenerze, test jsdom odtwarza scenariusz krok po kroku).
 - **Objaw:** po wpisaniu frazy w „szukaj w rozdziale" i jej ZMIANIE (każdy
   klawisz = ponowne szukanie) tekst wersetów się dubluje/trói; po
   zamknięciu paska szukania tekst pozostaje zepsuty. Zmierzono

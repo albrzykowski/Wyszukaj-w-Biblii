@@ -337,12 +337,16 @@ function clearSelection() {
 
 // ---- Find in chapter (W-S-9, client-side, ASCII-normalized) --------------
 
-// Rebuild a verse's text node from its stored original text.
+// Rebuild a verse's text content from its stored original text (BUG-6):
+// drop EVERYTHING after the leading <sup> number and append the freshly
+// built node — idempotent, so repeated find/clear cycles cannot
+// duplicate text.
 function setVerseText(verse, build) {
-  var text = verse.dataset.text;
-  var textNode = verse.lastChild; // text node after the <sup> number
-  var replacement = build(text);
-  verse.replaceChild(replacement, textNode);
+  var replacement = build(verse.dataset.text);
+  while (verse.childNodes.length > 1) {
+    verse.removeChild(verse.lastChild);
+  }
+  verse.appendChild(replacement);
 }
 
 function clearFindMarks() {
