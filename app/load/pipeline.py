@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -39,7 +40,10 @@ def _make_client(client: Any = None, *, qdrant_url: str | None = None) -> Any:
         return client
     from qdrant_client import QdrantClient
 
-    return QdrantClient(url=qdrant_url) if qdrant_url else QdrantClient()
+    # QDRANT_URL keeps the CLI usable inside Docker (ADR-15); None keeps
+    # the qdrant-client default (localhost) for host runs.
+    url = qdrant_url or os.environ.get("QDRANT_URL")
+    return QdrantClient(url=url) if url else QdrantClient()
 
 
 def run_load(

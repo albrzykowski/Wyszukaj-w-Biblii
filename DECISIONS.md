@@ -147,3 +147,29 @@ wymaga dwóch zapytań o różnej głębokości, których kolejności nie da si�
 pogodzić (punkty znikają i pojawiają się między stronami), a licznik
 i tak by kłamał. Odchylenie od litery D-S-9 przy zachowaniu jego celu;
 potwierdzone testami akceptacyjnymi (kryterium 7: brak luk i powtórzeń).
+
+## ADR-15 | 2026-12-27 | Konteneryzacja: serwer wyszukiwania i ładowanie w Dockerze
+
+**Wybór.** Obraz `python:3.12-slim` (zaakceptowany przez użytkownika; zasada
+braku zależności BSD dotyczyła dotąd pakietów pip, a bazę obrazu zatwierdzono
+osobno). W obrazie jest kod i model spaCy `pl_core_news_lg` (612 MB, stały
+składnik). Modele fastembed (BGE-M3, reranker, razem ~4,5 GB) NIE są w obrazie:
+pobierają się przy pierwszym użyciu do nazwanych wolumenów
+(`/var/cache/fastembed`, `HF_HOME=/var/cache/huggingface`) i przetrwają
+ponowne uruchomienia. `docker-compose.yml` dostaje usługę `search`
+(pobieranie z `QDRANT_URL=http://qdrant:6333`, port 8000) i jednorazową
+usługę `load` (profil `load`, katalog `data/` podmontowany tylko do odczytu,
+logi do `./logs`). W kontenerze zostaje serwer `wsgiref` (bez `gunicorn`).
+Kontener działa jako root (użycie lokalne; świadome uproszczenie).
+
+**Dlaczego.** Ta sama paczka `pip install .` obsługuje oba wciażenia
+(`ENTRYPOINT ["python", "-m"]` + `CMD`), bez nowych zależności pip.
+Mały obraz z wolumenami na modele skraca budowanie i nie duplikuje 4,5 GB
+w warstwach; wspólny wolumen między `search` i `load` oznacza pojedyncze
+pobranie modeli. `wsgiref` wystarcza dla jednego użytkownika lokalnie
+(KISS); `gunicorn` można dodać później osobną decyzją.
+
+**Odrzucona alternatywa.** Wypieczenie modeli w obrazie (obraz ~7 GB,
+deterministyczny, ale wolny w budowie i dystrybucji) oraz `gunicorn`
+(MIT) — nowa zależność bez obecnej potrzeby. Woleliśmy też nie budować
+osobnego obrazu dla ładowania — ten sam obraz, inny `CMD` (DRY).

@@ -101,6 +101,39 @@ i rozstrzygnięciem w polu `status`.
 Parametry strojenia (liczba wyników na stronę, próg zapasu ASCII,
 włączenie rerankera) można zmienić w pliku `config/search.toml`.
 
+## Wyszukiwanie w Dockerze
+
+Zamiast uruchamiać serwer na hoście można wszystko trzymać w Dockerze.
+
+1. Zbuduj obraz aplikacji:
+
+   ```bash
+   docker compose build
+   ```
+
+2. Wczytaj dane do bazy (jednorazowa usługa `load`; pierwszy start
+   pobiera modele fastembed do wolumenów, więc chwilę trwa):
+
+   ```bash
+   docker compose run --rm load
+   ```
+
+   Dla szybkiej próby na małej bazie (103 wersety) wskaż plik próbki:
+
+   ```bash
+   docker compose run --rm load app.load --source-file=data/Polish2018Bible-book1-2-ch1-2.xml
+   ```
+
+3. Uruchom serwer wyszukiwania:
+
+   ```bash
+   docker compose up -d search
+   ```
+
+   Interfejs jest wtedy pod adresem `http://localhost:8000/`.
+   Modele pobierają się przy pierwszym wyszukiwaniu (zapisują się
+   w wolumenach, więc kolejne uruchomienia są szybkie).
+
 ## Testy
 
 ```bash
@@ -109,6 +142,8 @@ pytest
 ```
 
 Testy akceptacyjne wymagają działającej bazy Qdrant (patrz `docker compose up -d`).
+Uruchamiają się na własnej kolekcji testowej (`bible_snp_test`) i nie zmieniają
+kolekcji `bible_snp` z danymi do wyszukiwania.
 
 ## Rozwiązywanie problemów
 

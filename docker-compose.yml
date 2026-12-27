@@ -7,5 +7,43 @@ services:
     volumes:
       - qdrant_data:/qdrant/storage
 
+  # Search server: GUI at http://localhost:8080/ + JSON API under /api.
+  # (Host port 8080 -> container 8000; port 8000 is often taken on hosts.)
+  # Models (BGE-M3, reranker) download on first request into the cache
+  # volumes and persist across restarts.
+  search:
+    build: .
+    ports:
+      - "8080:8000"
+    environment:
+      QDRANT_URL: http://qdrant:6333
+    volumes:
+      - ./config:/app/config:ro
+      - fastembed_cache:/var/cache/fastembed
+      - hf_cache:/var/cache/huggingface
+    depends_on:
+      - qdrant
+
+  # One-shot index builder:
+  #   docker compose run --rm load
+  # Override the source file, e.g. the small sample:
+  #   docker compose run --rm load app.load --source-file=data/Polish2018Bible-book1-2-ch1-2.xml
+  load:
+    build: .
+    command: ["app.load", "--source-file=data/Polish2018Bible.xml"]
+    environment:
+      QDRANT_URL: http://qdrant:6333
+    volumes:
+      - ./data:/app/data:ro
+      - ./logs:/app/logs
+      - fastembed_cache:/var/cache/fastembed
+      - hf_cache:/var/cache/huggingface
+    depends_on:
+      - qdrant
+    profiles:
+      - load
+
 volumes:
   qdrant_data:
+  fastembed_cache:
+  hf_cache:

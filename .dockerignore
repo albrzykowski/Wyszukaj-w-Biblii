@@ -1,0 +1,15 @@
+# Keep the build context small; data/ and caches are mounted at runtime.
+.venv/
+.git/
+.gitignore
+data/
+logs/
+tests/
+docs/
+*.md
+!README.md
+shell.nix
+**/__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/

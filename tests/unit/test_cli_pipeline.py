@@ -241,3 +241,32 @@ def test_cr1_ascii_texts_are_folded_for_bm25_ascii(
     )
     assert emb.calls == [("Łaska i światłość", "Laska i swiatlosc")]
     assert client.upserts[0]["points"][0].payload["text_ascii"] == "Laska i swiatlosc"
+
+
+def test_qdrant_url_env_is_honored_for_docker(monkeypatch) -> None:
+    # ADR-15: inside Docker the CLI must reach Qdrant via QDRANT_URL.
+    import sys
+    import types
+
+    import app.load.pipeline as pipeline
+
+    calls = {}
+
+    class FakeQdrantClient:
+        def __init__(self, url=None):
+            calls["url"] = url
+
+    monkeypatch.setitem(
+        sys.modules, "qdrant_client", types.SimpleNamespace(QdrantClient=FakeQdrantClient)
+    )
+
+    monkeypatch.setenv("QDRANT_URL", "http://qdrant:6333")
+    pipeline._make_client()
+    assert calls["url"] == "http://qdrant:6333"
+
+    monkeypatch.delenv("QDRANT_URL")
+    pipeline._make_client()
+    assert calls["url"] is None  # host default (qdrant-client localhost)
+
+    pipeline._make_client(qdrant_url="http://explicit:6333")
+    assert calls["url"] == "http://explicit:6333"  # explicit argument wins

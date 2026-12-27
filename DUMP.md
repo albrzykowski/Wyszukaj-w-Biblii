@@ -29,7 +29,9 @@ słowne BM25), a także otworzyć miejsce w Biblii po odniesieniu
    porządkuje je ponownie modelem BGE (tylko w trybach „sens"
    i „oba"), grupuje w fragmenty rozdziałów i oznacza powód
    trafienia (plakietki: „oba", „sens", „słowa"). Rozpoznaje też
-   odniesienia (np. „J 3,16") i otwiera rozdział.
+   odniesienia (np. „J 3,16") i otwiera rozdział. Serwer i ładowanie
+   są też dostępne jako usługi Dockera (`docker compose up search`,
+   `docker compose run --rm load`; ADR-15).
 3. **Interfejs użytkownika** (`app/search/static/`, gotowe) —
    czysty JavaScript bez bibliotek, według wzorca
    `docs/szablon-gui-wyszukiwarki-html.html`. Dwie kolumny: wyniki
