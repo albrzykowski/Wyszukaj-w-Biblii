@@ -69,3 +69,34 @@ nad sekcją podajemy tylko metadane: plik źródłowy i stan wdrożenia.
 - **Uzasadnienie:** krótszy czas ładowania i kontrola przebiegu
   (patrz Z-5) zamiast wielogodzinnego oczekiwania bez informacji.
 - **Ryzyko:** wyniki muszą być identyczne niezależnie od wielkości
+
+### CR-3 | 2026-12-27 | Próg podobieństwa dla trafień gęstych (tryby `sens`/`oba`)
+
+*(szkic zgłoszenia; do decyzji użytkownika — bez zmian w kodzie do czasu
+przyjęcia; znalezisko pentestu z 2026-12-27)*
+
+- **Status:** proponowany — treść do decyzji użytkownika; wartość progu
+  do strojenia.
+- **Problem:** kosinus podobieństwa BGE-M3 jest > 0 dla dowolnej pary
+  polskich tekstów, więc w trybach `sens`/`oba` TRAFIA WSZYSTKO:
+  bezsensowne zapytanie `zxqjvkw` dało 103/103 „trafienia" na bazie
+  testowej; licznik pokazuje cały korpus (na pełnym: 31 102 trafienia /
+  1245 stron). D-S-9 nie jest tu złamany (licznik i lista są spójne), ale
+  licznik kłamie semantycznie — „trafienie" („werset pasujący do
+  zapytania") traci znaczenie. Dodatkowo ryzyko wydajnościowe D-S-7
+  (głębokie zapytanie rankingowe, wielostronicowe wyniki).
+- **Proponowane rozwiązanie:** stała `MIN_DENSE_SCORE` w konfiguracji
+  (D-S-10; domyślnie 0.4, do strojenia na bazie testowej). Trafienia,
+  których JEDYNYM źródłem jest `dense` z oceną poniżej progu, są
+  odrzucane; trafienia słowne (`bm25_*`) pozostają bez progu; plakietki
+  i licznik liczone po odrzuceniu (jedna listy rankingowa — spójność
+  D-S-9 zachowana).
+- **Wpływ na specyfikację:** W-S-5 (filtr ocen), W-S-7 (liczniki),
+  D-S-10 (nowa stała), D-S-9 (bez zmian semantyki).
+- **Uzasadnienie:** bez progu wyszukiwanie po sensie zwraca całą Biblię
+  uporządkowaną wg podobieństwa — licznik i stronicowanie przestają
+  mieć sens dla użytkownika.
+- **Ryzyko:** za wysoki próg utnie słabe, ale trafne wyniki po sensie;
+  strojenie na bazie testowej; asymetria ASCII z CR-1 bez zmian.
+- **Alternatywa odrzucona (wstępnie):** brak progu + tylko uporządkowanie
+  (obecny stan) — odrzucona, bo licznik i pager wprowadzają w błąd.

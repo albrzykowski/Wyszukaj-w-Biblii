@@ -37,3 +37,87 @@ status aktualizujemy w miejscu (nowe / w naprawie / naprawiony w commit X).
     (znacznik żądania); obrona przed `NaN` z `dataset`;
     `Cache-Control: no-cache` na `/` i `/static/*` (stary `app.js` nigdy
     więcej nie zostanie w cache).
+
+## BUG-2 | 2026-12-27 | Odniesienie z separatorem spacji nie jest rozpoznawane
+
+- **Status:** otwarte (plan: `pentest-bug2-space-reference.md`).
+- **Objaw:** wyszukanie `rdz 1 3` daje listę wyników (tekst), a ma otworzyć
+  Rdz 1 z podświetlonym wersem 3. `Rdz 1,3` działa poprawnie.
+- **Oczekiwanie:** W-S-2 krok 3 — „jeśli po niej stoi kolejna liczba
+  (po przecinku albo spacji), to werset".
+- **Reprodukcja:** wyszukaj `rdz 1 3` → status „results" zamiast
+  „chapter_view".
+- **Przyczyna:** zachłanny regex grupy księgi w `app/search/reference.py`
+  dopasowuje „rdz 1" jako nazwę księgi; wyszukanie w tabeli ksiąg zawodzi;
+  parser spada do wyszukiwania tekstu bez próby krótszych prefiksów
+  (brak backtrackingu po nieudanym dopasowaniu księgi).
+- **Naprawa:** po nieudanym wyszukaniu księgi ponawiać z krótszymi
+  prefiksami (3 → 2 → 1 część) przed spadnięciem do wyszukiwania tekstu.
+
+## BUG-3 | 2026-12-27 | Brak tooltipa na podkreśleniach
+
+- **Status:** otwarte (plan: `pentest-bug3-tooltip.md`).
+- **Objaw:** podkreślenia (`<mark class="full|dotted">`) nie mają etykiety
+  po najechaniu kursorem.
+- **Oczekiwanie:** W-S-8 — „Etykieta po najechaniu kursorem (tooltip)
+  wyjaśnia różnicę stylów jednym zdaniem".
+- **Reprodukcja:** najechanie kursorem na podkreślone słowo w wyniku —
+  brak etykiety.
+- **Przyczyna:** `renderUnderlined` w `app.js` nie ustawia atrybutu
+  `title`.
+- **Naprawa:** `title = "dopasowanie dokładne"` (pełne) / „dopasowanie po
+  uproszczeniu (mniej pewne)" (kropkowane) — słowa jak w legendzie W-S-8.
+
+## BUG-4 | 2026-12-27 | Puste części zapytania psują rozpoznanie odniesienia
+
+- **Status:** otwarte (plan: `pentest-bug4-empty-parts.md`).
+- **Objaw:** `Rdz 1,` (przecinek na końcu) oraz `rdz 1  3` (podwójna
+  spacja) → wyszukiwanie tekstu zamiast otwarcia rozdziału.
+- **Oczekiwanie:** W-S-2 krok 1 — podział po odstępach i przecinkach;
+  puste fragmenty nie są „częściami"; `Rdz 1,` = odniesienie do rozdziału 1.
+- **Reprodukcja:** wyszukaj `Rdz 1,` → status „results" zamiast
+  „chapter_view".
+- **Przyczyna:** parser nie odrzuca pustych elementów po podziale.
+- **Naprawa:** odrzucanie pustych części po podziale, przed dopasowaniem
+  prefiksu księgi.
+
+## BUG-5 | 2026-12-27 | Legenda podkreśleń znika po kliknięciu wyniku
+
+- **Status:** otwarte (plan: `pentest-bug5-legend.md`).
+- **Objaw:** wyniki z kropkowanymi podkreśleniami pokazują legendę; klik
+  w wynik z innej księgi przeładowuje rozdział i CHOWA legendę, choć
+  kropkowane trafienia wciąż są na liście.
+- **Oczekiwanie:** W-S-8 — legenda widoczna zawsze, „gdy w wynikach
+  występują podkreślenia kropkowane" (dopóki takie wyniki są wyświetlane).
+- **Reprodukcja:** wyszukaj `swiatlo` (tryb `oba`) → legenda widoczna →
+  klik w wynik z innej księgi → legenda znika.
+- **Przyczyna:** `ensureChapter()` po sukcesie wywołuje
+  `hideStatusIfTransient()`, który chowa obszar statusów, gdy nie ma
+  w nim błędu/podpowiedzi — legenda (status bez komunikatu) ginie.
+  Potwierdzone testem jsdom na prawdziwym kodzie GUI.
+- **Naprawa:** po sukcesie chować statusy tylko wtedy, gdy lista wyników
+  nie zawiera kropkowanych podkreśleń.
+
+## BUG-6 | 2026-12-27 | „Szukaj w rozdziale" niszczy tekst wersetu
+
+- **Status:** otwarte (plan: `pentest-bug6-find-text-corruption.md`).
+- **Objaw:** po wpisaniu frazy w „szukaj w rozdziale" i jej ZMIANIE (każdy
+  klawisz = ponowne szukanie) tekst wersetów się dubluje/trói; po
+  zamknięciu paska szukania tekst pozostaje zepsuty. Zmierzono
+  (jsdom, prawdziwy kod GUI):
+  `0. „Niech się stanie światło."` → po ponownym szukaniu
+  `„Niech się stanie Niech się stanie światło."` → po wyczyszczeniu
+  `„Niech się stanie NiechNiech się stanie światło."`.
+- **Oczekiwanie:** podkreślenia „szukaj w rozdziale" są tymczasowe
+  (W-S-9); czyszczenie/ponowne szukanie ma odtwarzać oryginalny tekst.
+- **Reprodukcja:** rozdział → „szukaj w rozdziale" → wpisz `światło.`
+  (trafienie na końcu tekstu) → zmień frazę na `niech` → tekst zdublowany.
+- **Przyczyna:** `clearFindMarks()` podmienia tylko OSTATNI węzeł
+  (`verse.lastChild`) na pełny oryginalny tekst, zostawiając wcześniejsze
+  fragmenty (tekst-przed / `mark.find-hit` / tekst-po); każde czyszczenie
+  DODAJE tekst. Ten sam wzorzec co BUG-1 (funkcja renderująca zależna od
+  węzłów, które sama rozwaliła), ale w pasku szukania.
+- **Naprawa:** `setVerseText` odtwarza CAŁĄ zawartość tekstową wersetu
+  z `dataset.text` idempotentnie (usunięcie wszystkiego po `<sup>`,
+  wstawienie świeżego węzła); `runFind` i `clearFindMarks` startują
+  z czystej karty przy każdym wywołaniu.
