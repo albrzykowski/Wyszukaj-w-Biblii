@@ -197,3 +197,18 @@ test("click_with_missing_dataset_is_ignored", async () => {
   assert.equal(gui.calls.length, 0);
   assert.equal(broken.classList.contains("result--selected"), false);
 });
+
+// BUG-3: underlines carry a tooltip explaining the style (W-S-8).
+test("bug3_underline_marks_have_title_tooltips", async () => {
+  const gui = await loadGui([]);
+  const text = "Bóg stworzył światłość";
+  const verse = shapedVerse("p1", 1, 1, 3, text, "oba", [
+    { start: 0, length: 3, style: "dotted" },
+    { start: 13, length: 9, style: "full" },
+  ]);
+  gui.window.handleSearchResponse(resultsPayload([resultItem(1, 1, [verse])]));
+
+  const marks = gui.document.querySelectorAll(".result mark");
+  assert.equal(marks[0].title, "dopasowanie po uproszczeniu (mniej pewne)");
+  assert.equal(marks[1].title, "dopasowanie dokładne");
+});

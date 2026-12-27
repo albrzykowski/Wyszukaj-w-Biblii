@@ -57,7 +57,8 @@ status aktualizujemy w miejscu (nowe / w naprawie / naprawiony w commit X).
 
 ## BUG-3 | 2026-12-27 | Brak tooltipa na podkreśleniach
 
-- **Status:** otwarte (plan: `pentest-bug3-tooltip.md`).
+- **Status:** NAPRAWIONY (2026-12-27; `mark.title` ustawiane w
+  `renderUnderlined`, wdrożone w kontenerze, test jsdom w `tests/ui`).
 - **Objaw:** podkreślenia (`<mark class="full|dotted">`) nie mają etykiety
   po najechaniu kursorem.
 - **Oczekiwanie:** W-S-8 — „Etykieta po najechaniu kursorem (tooltip)

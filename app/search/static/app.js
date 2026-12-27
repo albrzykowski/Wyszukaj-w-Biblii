@@ -104,6 +104,8 @@ function renderUnderlined(text, underlines) {
       var mark = document.createElement("mark");
       mark.className = u.style === "dotted" ? "dotted" : "full";
       mark.textContent = text.slice(start, end);
+      // W-S-8 (BUG-3): the tooltip explains the style in one sentence.
+      mark.title = u.style === "dotted" ? "dopasowanie po uproszczeniu (mniej pewne)" : "dopasowanie dokładne";
       fragment.appendChild(mark);
       cursor = end;
     });
