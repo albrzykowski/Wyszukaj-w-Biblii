@@ -69,9 +69,10 @@ def _normalize(text: str) -> str:
 
 def parse_reference(query: str) -> ParsedQuery:
     """Classify the query: a valid reference, an invalid one, or plain text."""
-    parts = re.split(r"[,\s]+", _normalize(query))
-    if not parts or any(part == "" for part in parts):
-        # Empty parts are not valid parts (BUG-4 tracks dropping them).
+    # W-S-2 step 1: parts are separated by spaces and commas; empty parts
+    # (trailing comma, double separators) are not parts at all (BUG-4).
+    parts = [part for part in re.split(r"[,\s]+", _normalize(query)) if part]
+    if not parts:
         return ParsedQuery(kind="text")
 
     # W-S-2 steps 2-3: the book name is 1-3 leading parts; try longest

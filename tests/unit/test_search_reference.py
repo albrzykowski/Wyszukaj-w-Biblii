@@ -36,6 +36,11 @@ from app.search.reference import Reference, parse_reference
         ("rdz 1 3", Reference(1, 1, 3)),
         ("1 J 3 16", Reference(62, 3, 16)),
         ("Księga Rodzaju 1 3", Reference(1, 1, 3)),
+        # Empty parts are dropped (W-S-2 step 1; BUG-4 regression).
+        ("Rdz 1,", Reference(1, 1, None)),
+        (",Rdz 1", Reference(1, 1, None)),
+        ("Rdz ,1,3,", Reference(1, 1, 3)),
+        ("rdz 1  3", Reference(1, 1, 3)),
         # Single-chapter books.
         ("Jud 1", Reference(65, 1, None)),
         ("3 J 1", Reference(64, 1, None)),

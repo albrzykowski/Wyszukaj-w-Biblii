@@ -71,7 +71,8 @@ status aktualizujemy w miejscu (nowe / w naprawie / naprawiony w commit X).
 
 ## BUG-4 | 2026-12-27 | Puste części zapytania psują rozpoznanie odniesienia
 
-- **Status:** otwarte (plan: `pentest-bug4-empty-parts.md`).
+- **Status:** NAPRAWIONY (2026-12-27; puste części odrzucane, wdrożone
+  w kontenerze, zweryfikowane: `Rdz 1,` → rozdział 1).
 - **Objaw:** `Rdz 1,` (przecinek na końcu) oraz `rdz 1  3` (podwójna
   spacja) → wyszukiwanie tekstu zamiast otwarcia rozdziału.
 - **Oczekiwanie:** W-S-2 krok 1 — podział po odstępach i przecinkach;
