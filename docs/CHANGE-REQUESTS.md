@@ -229,9 +229,9 @@ w specyfikację przy jej następnej rewizji)*
 
 ### CR-12 | 2026-12-28 | Trzeci styl podkreślenia dla trafień lematycznych
 
-*(szkic — do decyzji użytkownika; bez wdrożenia)*
+*(przyjęty przez użytkownika 2026-12-28; do wdrożenia)*
 
-- **Status:** szkic — do decyzji.
+- **Status:** przyjęty — do wdrożenia (plan powstaje przy wykonywaniu).
 - **Problem:** trafienia pasujące TYLKO przez lemat (np. zapytanie „co"
   trafia „czego"/„czym": lemat „co") mają plakietkę „słowa", ale PUSTE
   podkreślenia — W-S-8 zna tylko style: pełne (dokładne) i kropkowane
@@ -247,9 +247,9 @@ w specyfikację przy jej następnej rewizji)*
 
 ### CR-13 | 2026-12-28 | Zapytanie bez znaków słownych → „no_matches"
 
-*(szkic — do decyzji użytkownika; bez wdrożenia)*
+*(przyjęty przez użytkownika 2026-12-28; do wdrożenia)*
 
-- **Status:** szkic — do decyzji.
+- **Status:** przyjęty — do wdrożenia (plan powstaje przy wykonywaniu).
 - **Problem:** zapytanie złożone wyłącznie z interpunkcji („  ,,  ")
   przechodzi przez cały proces (normalizacja daje niepusty tekst) i realny
   BGE-M3 daje kosinus ≥ progu (CR-3) dla kilkunastu wersetów — użytkownik
@@ -260,3 +260,85 @@ w specyfikację przy jej następnej rewizji)*
   znaków, W-S-11).
 - **Wpływ na specyfikację:** W-S-3 (normalizacja), W-S-11.
 - **Ryzyko:** brak — zapytanie bez liter/cyfr nie ma czego wyszukiwać.
+
+### CR-14 | 2026-12-28 | Wektor gęsty z oryginalnego zapytania; próg decyduje o plakietkach
+
+*(przyjęty przez użytkownika 2026-12-28 (próg 0.45); do wdrożenia —
+plan: `cr14-implementation.md`)*
+
+- **Status:** przyjęty — do wdrożenia (wartość progu: 0.45).
+- **Problem (zmierzone, realny BGE-M3, korpus testowy):**
+  1. W-S-3/W-S-4 każe liczyć wektor gęsty ze ZNORMALIZOWANEGO zapytania
+     (małe litery): „Bóg" → „bóg". Model jest wrażliwy na wielkość liter
+     i wielka litera (nazwa własna, jak w korpusie) daje znacznie mocniejsze
+     dopasowanie: kosinus „Bóg" = 0.558, „bóg" = **0.349**. Po normalizacji
+     sygnał semantyczny się rozpada.
+  2. Próg CR-3 (0.4) wybrano na podstawie pomiarów na atrapach testowych;
+     na realnych danych najwyższy kosinus znormalizowanego zapytania
+     „bóg" (0.349) jest PONIŻEJ progu → tryb „sens" zwraca 0 wyników dla
+     słowa obecnego w tekście — wyszukiwanie po sensie jest martwe.
+  3. Rozkłady zachodzą na siebie odwróconie: ściernisko „zxqjvkw" (0.401)
+     ocenia się WYŻEJ niż „bóg" (0.349) — sam próg nie rozdzieli trafienia
+     od ścierniska, dopóki zapytanie jest lowercowane.
+  4. Plakietki kłamią: w trybie „oba" każdy traf leksykalny z dowolnym
+     dodatnim gęstym prefetchem dostaje „oba" — tryb „sens" mówi wtedy
+     „nic nie pasuje po sensie", a „oba" twierdzi „trafiono i sensem"
+     (W-S-8 nie definiuje progu dla atrybucji źródeł — luka).
+- **Proponowane rozwiązanie (trzy zmiany):**
+  1. W-S-3/W-S-4: wektor gęsty liczony z ORYGINALNEGO tekstu zapytania
+     (bez lowercase; zapytanie nie jest odmieniane). BM25 bez zmian —
+     tokenizator fastembed sam zapisuje małymi literami (ADR-11), więc
+     lowercowanie po stronie zapytania jest dla indeksów słownych
+     zbędne.
+  2. W-S-8/CR-3: próg `MIN_DENSE_SCORE` decyduje także o ATRYBUCJI
+     ŹRÓDEŁ — „dense" liczy się do plakietki (i do scalania RRF jako
+     pełnoprawne źródło) tylko, gdy gęsta ocena ≥ progu; trafienie
+     wyłącznie gęste poniżej progu odrzucane (bez zmiany względem CR-3).
+     Efekt spójności: „sens" puste ⇒ „oba" nie twierdzi „trafiono
+     sensem".
+  3. CR-3 — korekta wartości: próg do przestrojenia na realnych
+     pomiarach po zmianie 1 (kandydat: 0.45; rozkład: realne słowa
+     0.42–0.58, ściernisko 0.33–0.40, „,," 0.48 — patrz CR-13 dla
+     bezsłownych zapytań).
+- **Wpływ na specyfikację:** W-S-3 (normalizacja: małe litery tylko dla
+  indeksów słownych), W-S-4 (wektor gęsty z oryginalnego tekstu), W-S-8
+  (atrybucja źródeł pod progiem), CR-3 (korekta wartości).
+- **Uzasadnienie:** wyszukiwanie po sensie musi znajdować słowa obecne
+  w tekście; plakietki muszą być spójne między trybami („oba" nie może
+  twierdzić trafienia sensem, którego „sens" nie potwierdza).
+- **Ryzyko:** większa różnorodność wektorów zapytania (oryginalna
+  wielkość liter) — wymaga ponownych pomiarów progu na pełnym korpusie;
+  ściernisko z literami („zxqjvkw") pozostaje blisko progu — akceptowane
+  (deterministyczne, strojenie na pełnym korpusie).
+- **Alternatywa odrzucona:** samo obniżenie progu do 0.3 (sens działa,
+  ale ścierniska przeciekają masowo: 0.401 > 0.349 — odwrócony rozkład
+  zostaje); usunięcie progu (powrót do „trafia wszystko").
+
+### CR-15 | 2026-12-28 | Usunięcie „szukaj w rozdziale"
+
+*(przyjęty przez użytkownika 2026-12-28; do wdrożenia)*
+
+- **Status:** przyjęty — do wdrożenia (plan: `cr15-remove-find-in-chapter.md`).
+- **Problem:** „szukaj w rozdziale" (W-S-9) daje mało wartości (dubluje
+  możliwości listy wyników), a komplikuje system — sprowadził dwa błędy
+  (BUG-6: korupcja tekstu wersetu przy czyszczeniu podkreśleń; klasa
+  renderująca z BUG-1). Zasada Occama: funkcja do usunięcia.
+- **Rozwiązanie:** usunięcie funkcji całkowicie:
+  - `index.html`: przycisk `#find-toggle`, pasek `#find-bar` (input +
+    licznik);
+  - `app.js`: `setVerseText`, `clearFindMarks`, `runFind`,
+    `jumpToNextFind`, `state.findState`, bindowania find-*, ponawianie
+    szukania w `renderChapter`, atrybut `dataset.text` (używany tylko
+    przez find);
+  - `styles.css`: `.find-bar`, `.find-bar input`, `.find-info`,
+    `mark.find-hit`;
+  - testy: usunięcie testu regresyjnego BUG-6 (funkcja znika);
+  - `tests/manual/gui-checklist.md`: sekcja 4;
+  - `docs/BUGS.md`: BUG-6 → „naprawiony przez usunięcie funkcji (CR-15)".
+- **Wpływ na specyfikację:** W-S-9 (akapit „Szukaj w rozdziale" znika;
+  reszta W-S-9 bez zmian: klik → podświetlenie wersetu, widok
+  jednokolumnowy), D-S-6 (szablon: przycisk w nagłówku rozdziału).
+- **Uzasadnienie:** mniej kodu, mniej stanu, mniej błędów; wartość
+  wyszukiwania w rozdziale pokrywa lista wyników.
+- **Ryzyko:** użytkownik traci możliwość wyszukiwania w otwartym
+  rozdziale — akceptowane (decyzja użytkownika).

@@ -132,3 +132,30 @@ Jeden błąd = jedna sekcja; status aktualizujemy w miejscu
   z `dataset.text` idempotentnie (usunięcie wszystkiego po `<sup>`,
   wstawienie świeżego węzła); `runFind` i `clearFindMarks` startują
   z czystej karty przy każdym wywołaniu.
+
+## BUG-7 | 2026-12-28 | Atrybut `hidden` nie działa wizualnie (CSS nadpisuje)
+
+- **Status:** otwarte (plan: `pentest-bug7-hidden-css.md`).
+- **Objaw:** komunikaty statusów (np. „nic nie znaleziono") zostają
+  na ekranie po powrocie wyników (przy zmianie trybów i filtrów);
+  legenda podkreśleń, paginacja i pasek „szukaj w rozdziale" nigdy
+  się nie chowają (pager widać nawet przy jednej stronie).
+- **Oczekiwanie:** ukrywanie elementów przez atrybut `hidden` ma działać
+  (standard HTML; dotyczy W-S-8, W-S-9, W-S-11, W-S-13).
+- **Reprodukcja:** „Bóg" w trybie `oba` (39 wyników) → przełącz na `sens`
+  („nic nie znaleziono") → przełącz na `słowa` (39 wyników wraca,
+  a komunikat „nic nie znaleziono" ZOSTAJE). To samo przy zmianie filtrów.
+- **Przyczyna:** `styles.css` definiuje `display: flex` dla `.status`,
+  `.status-legend`, `.pager` i `.find-bar` — elementów przełączanych
+  atrybutem `hidden`. Reguła autorska bije domyślną regułę przeglądarki
+  `[hidden] { display: none }` (pochodzenie autorskie > user-agent),
+  więc atrybut jest wizualnie nieskuteczny; w arkuszu nie ma żadnej
+  reguły `[hidden]` (grep: 0).
+- **Dlaczego testy nie złapały:** jsdom nie stosuje CSS — testy
+  asertywowały właściwość `hidden` (prawdziwą w DOM), a przeglądarka
+  i tak pokazywała element; ślepa plamka sieci regresyjnej.
+- **Naprawa:** globalna reguła `[hidden] { display: none !important; }`
+  na początku `styles.css` (przywraca zachowanie platformy dla wszystkich
+  elementów) + test strażniczy (styles.css musi zawierać regułę
+  `[hidden]`) + weryfikacja manualna w przeglądarce (jedyne wiarygodne
+  sprawdzenie CSS).
