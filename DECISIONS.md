@@ -97,3 +97,27 @@ Każdy krok w planie pracy musi być zgodny z decyzjami z tego pliku. Aby zmieni
 **Dlaczego.** Dzięki temu specyfikacja bazowa i jej historia pozostają czyste, a każda zmiana jest widoczna i odwracalna osobno.
 
 **Odrzucona alternatywa.** Wdrażanie CR razem z bieżącą pracą nad specyfikacją. Odrzucamy to, ponieważ zaciera granice między zakresem bazowym a zmianą.
+
+## ADR-11 | 2026-12-27 | Brak zależności z licencją BSD; serwer wyszukiwania na Bottle
+
+**Wybór.** Projekt nie używa żadnych zależności z licencją BSD (zasada twarda, decyzja użytkownika 2026-12-27). Warstwę HTTP wyszukiwania (SPEC-SEARCH) budujemy na `bottle>=0.12` (licencja MIT, zero zależności przechodnich). Serwer uruchamiamy przez standardowe `wsgiref` (biblioteka standardowa). Testy akceptacyjne HTTP wykonujemy przez standardowe `urllib.request`/`json` (bez `httpx`). Opcjonalny `gunicorn` (MIT) nie jest teraz dodawany.
+
+**Dlaczego.** `bottle` jest zgodny z ograniczeniem licencyjnym i wystarcza dla dwóch punktów odczytu oraz serwowania statycznego GUI (KISS, jeden proces). `wsgiref` i `urllib` nie dodają zależności. To odchodzi od nazwy „Litestar" zapisanej wcześniej w `AGENTS.md` (Litestar ma licencję MIT, ale jego zależności przechodnie obejmują pakiety BSD, np. `msgspec`), więc `AGENTS.md` zostanie zaktualizowany przy wdrożeniu wyszukiwania.
+
+**Odrzucona alternatywa.** Litestar (MIT) + uvicorn (BSD-3-Clause) + httpx (BSD-3-Clause) do testów. Odrzucamy ze względu na zależności BSD. Odrzucamy też Gin/Go: narzędzia Go mają licencję BSD, a osobny backend w Go dublowałby logikę Pythona (modele, normalizacja, lematyzacja) — sprzeczne z DRY/KISS.
+
+## ADR-12 | 2026-12-27 | Liczby rozdziałów w tabeli ksiąg
+
+**Wybór.** Tabela ksiąg w `app/load/books.py` (SPEC-LOAD D-4) przechowuje też statyczną liczbę rozdziałów dla każdej z 66 ksiąg oraz helper `chapter_count(...)`. Wartości zweryfikowano względem `data/Polish2018Bible.xml` (maksymalny numer rozdziału na księgę; rozdział Ml 4 istnieje w źródle, ale jest pusty). To jest źródło prawdy dla kroku W-S-2 (rozpoznanie odniesienia, odrzucenie rozdziału spoza zakresu).
+
+**Dlaczego.** SPEC-SEARCH W-S-2 mówi wprost „liczba rozdziałów z tabeli ksiąg". Dane statyczne są deterministyczne, audytowalne i działają bez zapytania do korpusu (także na małej bazie testowej). Jedna wspólna tabela (DRY) dla ładowania i wyszukiwania.
+
+**Odrzucona alternatywa.** Wyliczanie liczby rozdziałów z danych w Qdrant w czasie działania. Odrzucamy, bo zależy od załadowanego stanu, zachowuje się inaczej na bazie testowej (tylko rozdziały 1–2) i nie jest zgodne z dosłownym brzmieniem specyfikacji.
+
+## ADR-13 | 2026-12-27 | Domyślny model ponownego porządkowania (reranker)
+
+**Wybór.** Domyślny reranker wyszukiwania to `BAAI/bge-reranker-v2-m3` (licencja Apache-2.0) uruchamiany przez `fastembed.TextCrossEncoder` (bez torch). Używany tylko w trybach „sens" i „oba" na pierwszej stronie wyników (W-S-6, `RERANK_TOP_K = RESULTS_PER_PAGE`). Ustawienie `reranker_enabled = false` w konfiguracji wybiera `NullReranker` (bez rozgałęzienia w kodzie).
+
+**Dlaczego.** Model jest wymieniony w specyfikacji (D-S-3) jako przykład, jest wielojęzyczny (dobry dla polskiego) i zgodny ze stosem fastembed/ONNX już używanym w projekcie. Ocenia tylko 25 par zapytanie-werset na zapytanie, więc nadaje się do uruchomienia na laptopie; w razie problemu z wydajnością można go wyłączyć konfiguracją.
+
+**Odrzucona alternatywa.** `BAAI/bge-reranker-base` (mniejszy, ale słabszy jakościowo dla polskiego) oraz bardzo małe modele anglojęzyczne (np. MiniLM) — odrzucone z powodu gorszej jakości dla polskiego tekstu biblijnego.
