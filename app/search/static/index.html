@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wyszukiwarka Biblijna — SNP 2018</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <main class="layout">
+
+    <!-- Header: one search box for all query types; the backend recognizes
+         a reference (e.g. "J 3,16") and answers with a chapter view. -->
+    <header class="header">
+      <div class="logo">Wyszukiwarka Biblijna <small>SNP 2018</small></div>
+      <form class="search-box" id="search-form">
+        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+          <circle cx="7" cy="7" r="6" fill="none" stroke="#8a877e" stroke-width="2"/>
+          <line x1="12" y1="12" x2="16" y2="16" stroke="#8a877e" stroke-width="2"/>
+        </svg>
+        <input type="search" id="query-input" autocomplete="off" aria-label="Zapytanie" />
+      </form>
+      <!-- Match-mode switch; default "oba" (Z-S-6) -->
+      <div class="modes" role="group" aria-label="Tryb dopasowania">
+        <button class="mode" data-mode="sens" type="button">sens</button>
+        <button class="mode" data-mode="slowa" type="button">słowa</button>
+        <button class="mode mode--active" data-mode="oba" type="button">oba</button>
+      </div>
+    </header>
+
+    <div class="filter-bar">
+      <!-- Filters render as native selects styled as pills (no overlays). -->
+      <select class="pill" id="testament-filter" aria-label="Filtr testamentu">
+        <option value="">Testament: oba</option>
+        <option value="Stary Testament">Testament: Stary</option>
+        <option value="Nowy Testament">Testament: Nowy</option>
+      </select>
+      <select class="pill" id="book-filter" aria-label="Filtr księgi">
+        <option value="">Księga: wszystkie</option>
+      </select>
+      <span class="result-count" id="result-count"></span>
+    </div>
+
+    <!-- Status area: legend (W-S-8), no_matches (W-S-11), invalid_ref,
+         error + retry (W-S-12). Hidden when there is nothing to show. -->
+    <div class="status" id="status" hidden>
+      <div class="status-legend" id="legend" hidden>
+        <span class="legend-sample"><mark class="full">pełne</mark> = dopasowanie dokładne</span>
+        <span class="legend-sample"><mark class="dotted">kropkowane</mark> = dopasowanie po uproszczeniu (mniej pewne)</span>
+      </div>
+      <p class="status-message" id="status-message"></p>
+      <ul class="status-suggestions" id="status-suggestions"></ul>
+      <button class="small-button" id="retry-button" type="button" hidden>spróbuj ponownie</button>
+    </div>
+
+    <div class="columns" id="columns">
+      <!-- Left column: results grouped into fragments (backend-shaped). -->
+      <section class="card results" id="results-panel" aria-label="Wyniki wyszukiwania">
+        <h2 id="results-title">WYNIKI</h2>
+        <div class="results-list" id="results-list"></div>
+        <div class="pager" id="pager" hidden>
+          <button class="small-button" id="prev-page" type="button">← poprzednia strona</button>
+          <span id="page-info"></span>
+          <button class="small-button" id="next-page" type="button">następna strona →</button>
+        </div>
+      </section>
+
+      <!-- Right column: persistent chapter view. -->
+      <section class="card chapter" id="chapter-panel" aria-label="Rozdział">
+        <div class="chapter-header">
+          <h2 id="chapter-title">Rozdział</h2>
+          <button class="small-button" id="find-toggle" type="button">szukaj w rozdziale</button>
+        </div>
+        <div class="find-bar" id="find-bar" hidden>
+          <input type="search" id="find-input" placeholder="szukaj w rozdziale…" aria-label="Szukaj w rozdziale" />
+          <span class="find-info" id="find-info"></span>
+        </div>
+        <div class="chapter-body" id="chapter-body">
+          <p class="footer-note" id="chapter-hint">Wpisz zapytanie albo odniesienie (np. „J 3,16”).</p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -10,7 +10,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from app.load.books import chapter_count, get_book
+from app.load.books import BOOKS, chapter_count, get_book
 from app.search.config import SearchConfig
 from app.search.embedding import QueryEmbedder
 from app.search.normalize import normalize_query
@@ -28,6 +28,20 @@ INVALID_REF_MESSAGE = "Nie ma takiego miejsca w tej księdze."
 INVALID_REF_SUGGESTIONS = ["sprawdź numer rozdziału", "wybierz księgę z listy"]
 DB_ERROR_MESSAGE = "Baza danych jest niedostępna. Spróbuj ponownie."
 VERSE_OUT_OF_RANGE_NOTICE = "w tym rozdziale nie ma takiego wersetu"
+OT_BOOKS = 39  # books 1-39 are the Old Testament, 40-66 the New Testament
+
+
+def book_list() -> list[dict[str, Any]]:
+    """Book filter data for the GUI (single source: the books table, W-S-2/DRY)."""
+    return [
+        {
+            "number": book.number,
+            "name": book.name,
+            "abbr": book.abbr,
+            "testament": "Stary Testament" if book.number <= OT_BOOKS else "Nowy Testament",
+        }
+        for book in BOOKS
+    ]
 
 
 def normalize_mode(mode: str | None) -> str:
@@ -74,6 +88,9 @@ class SearchService:
         self._embedder = embedder
         self._reranker = reranker
         self._config = config
+
+    def books(self) -> list[dict[str, Any]]:
+        return book_list()
 
     def chapter(self, *, book: int | str, chapter: int | str) -> dict[str, Any]:
         try:

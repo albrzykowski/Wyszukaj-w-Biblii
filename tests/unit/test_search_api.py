@@ -11,6 +11,7 @@ import pytest
 bottle = pytest.importorskip("bottle")
 
 from app.search.api import create_app  # noqa: E402
+from app.search.service import book_list  # noqa: E402
 
 
 def _get(app: Any, path: str, **params: str | int) -> tuple[str, dict[str, str], bytes]:
@@ -73,6 +74,9 @@ class _StubService:
     def chapter(self, **kwargs: Any) -> dict[str, Any]:
         self.chapter_calls.append(kwargs)
         return {"status": "ok", "chapter": {"book_number": 1, "chapter": 1, "verses": []}}
+
+    def books(self) -> list[dict[str, Any]]:
+        return book_list()
 
 
 def _app(tmp_path: Path):
@@ -141,3 +145,15 @@ def test_q3_static_gui_served_from_same_app(tmp_path: Path) -> None:
     status, _, body = _get(app, "/static/app.js")
     assert status == "200 OK"
     assert b"console.log" in body
+
+
+def test_books_endpoint_serves_book_table(tmp_path: Path) -> None:
+    app, service = _app(tmp_path)
+
+    status, _, body = _get(app, "/api/books")
+
+    assert status == "200 OK"
+    data = json.loads(body.decode("utf-8"))
+    assert data["status"] == "ok"
+    assert len(data["books"]) == 66
+    assert data["books"][0]["abbr"] == "Rdz"

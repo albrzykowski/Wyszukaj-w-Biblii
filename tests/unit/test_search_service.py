@@ -11,6 +11,7 @@ from app.search.embedding import QueryVectors
 from app.search.service import (
     VERSE_OUT_OF_RANGE_NOTICE,
     SearchService,
+    book_list,
     build_filters,
     normalize_mode,
 )
@@ -291,3 +292,19 @@ def test_ds1_chapter_endpoint_valid_and_invalid() -> None:
     }
     assert svc.chapter(book=1, chapter=99)["status"] == "invalid_ref"
     assert svc.chapter(book=99, chapter=1)["status"] == "invalid_ref"
+
+
+def test_ws2_book_list_served_from_single_source() -> None:
+    books = book_list()
+
+    assert len(books) == 66
+    assert books[0] == {
+        "number": 1,
+        "name": "Księga Rodzaju",
+        "abbr": "Rdz",
+        "testament": "Stary Testament",
+    }
+    assert books[39]["testament"] == "Nowy Testament"
+    assert books[39]["abbr"] == "Mt"
+    svc, _, _, _ = _service()
+    assert svc.books() == books

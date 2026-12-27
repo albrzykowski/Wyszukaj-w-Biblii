@@ -75,6 +75,10 @@ def create_app(
             )
         )
 
+    @app.get("/api/books")
+    def api_books() -> str:
+        return _json({"status": "ok", "books": service.books()})
+
     @app.get("/")
     def index() -> Any:
         return static_file("index.html", root=root)
