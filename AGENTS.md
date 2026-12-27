@@ -38,6 +38,22 @@ Bible search engine (Polish, SNP 2018 translation). **Spec-driven repo: `docs/SP
 - Git: Conventional Commits + SemVer; never commit or push without explicit permission.
 - Change Requests (CRs) live in `docs/CHANGE-REQUESTS.md` (one section per CR, appended there by the user). Plan and implement each CR as separate work from the base spec: its own plan (separate plan file, S0-style approvals incl. dependency licenses), its own full cycle (tests/implementation -> static analysis + tests -> dialectical review -> refactor -> static analysis + tests), and its own commits referencing the CR ID (e.g. `feat(cr-1): ...`). Never mix CR work into base-spec steps, tests, or commits.
 
+## GUI (vanilla JS) rules
+
+Lessons from BUG-1 (chapter-reload crash); apply to every change in
+`app/search/static/`:
+
+- Render functions must not reference DOM nodes INSIDE containers they
+  wipe: persistent chrome (hints, titles, toolbars) lives outside
+  re-rendered containers; only regenerated content lives inside them.
+- Every `$(id)` access in a render/update path is either guaranteed
+  static (outside re-rendered containers) or null-guarded.
+- No silent failures: every fetch path ends in a handler that shows an
+  error state (`fetchJson` never rejects); network data is guarded
+  (`Number(...)`, missing fields) before use.
+- Before finishing GUI work: run the DOM test suite (see Testing) and
+  the manual checklist; register found bugs in `docs/BUGS.md`.
+
 ## Testing
 
 - pytest. Unit + acceptance tests required. Spec golden cases / W-x and W-S-x IDs are the acceptance criteria; name tests after them.
@@ -46,11 +62,12 @@ Bible search engine (Polish, SNP 2018 translation). **Spec-driven repo: `docs/SP
 - Unit: Qdrant and all ML models mocked (SPEC-SEARCH D-7).
 - Acceptance (required gate): real entrypoints (`python -m app.load` CLI / search HTTP API served by a real `wsgiref` server, exercised with stdlib `urllib`) over a small deterministic fixture corpus (not the full uncommitted XML); real Qdrant (docker-compose), mocked/deterministic ML models (shared fakes in `tests/acceptance/fakes.py`). Assert spec outcomes (exit codes, payload/provenance, skip/rebuild/logs, status/scores/sources, determinism, pagination consistency, per-stage timings).
 - Optional `@pytest.mark.real_e2e` (skip unless available): real Qdrant + real models, may use full `data/Polish2018Bible.xml`.
+- GUI changes additionally require the DOM test suite and the manual checklist (`tests/manual/gui-checklist.md`) — see GUI rules above.
 - All static analysis checks and tests must pass before work is considered done (run after implementation and after refactor).
 
 ## Environment gotchas
 
-- No system `python` on this machine. Unit tests: `nix-shell -p python312 python312Packages.pytest --run "PYTHONPATH=. pytest -q tests/unit"`. nixpkgs `qdrant-client` build is broken, so acceptance/full suite needs a venv (`pip install qdrant-client fastembed pytest`) + Qdrant up (`docker compose up -d`) + `PYTHONPATH=. pytest -q -m acceptance`. The fastembed-registration test skips when fastembed is absent.
+- No system `python` on this machine. Unit tests: `nix-shell -p python312 python312Packages.pytest nodejs --run "PYTHONPATH=. pytest -q tests/unit"` (nodejs is needed by the JS syntax/DOM checks; they skip when it is absent). nixpkgs `qdrant-client` build is broken, so acceptance/full suite needs a venv (`pip install qdrant-client fastembed pytest`) + Qdrant up (`docker compose up -d`) + `PYTHONPATH=. pytest -q -m acceptance`. The fastembed-registration test skips when fastembed is absent.
 - fastembed 0.10 does not ship `BAAI/bge-m3`; we register it via `TextEmbedding.add_custom_model`. `additional_files=["onnx/model.onnx_data"]` is REQUIRED — without it onnxruntime fails with `External data path escapes model directory` (see `app/load/embeddings.py`, which also sets `HF_HUB_DISABLE_SHARED_BLOBS=1` at import).
 - spaCy model must be installed separately: `python -m spacy download pl_core_news_lg`.
 - Full-corpus load on CPU takes hours (BGE-M3 ~1s/verse); use the sample XMLs in `data/` for quick end-to-end runs.
