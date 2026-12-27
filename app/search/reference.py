@@ -1,11 +1,13 @@
 """Reference recognition (SPEC-SEARCH W-S-2, Z-S-7).
 
 Deterministic, model-free: normalize the query (ASCII-folded, lowercase),
-apply the spec regex, match the book name against the books table
-(SPEC-LOAD D-4), validate the chapter against the book's chapter count.
+split it into parts (spaces and commas), match 1-3 leading parts against
+the books table (SPEC-LOAD D-4) longest-first — falling back to shorter
+prefixes when the lookup fails (BUG-2: "rdz 1 3" = Rdz + chapter + verse) —
+then parse the next part as the chapter and the optional one as the verse.
 A recognized reference opens a chapter; anything else falls through to
-regular search. Verse out of range is decided by the caller after
-fetching the chapter (W-S-2 step 5), so it stays a valid reference here.
+regular search. Verse out of range is decided by the caller after fetching
+the chapter (W-S-2 step 5), so it stays a valid reference here.
 """
 
 from __future__ import annotations
@@ -17,8 +19,8 @@ from typing import Literal
 from app.load.ascii_fold import fold
 from app.load.books import BOOKS, chapter_count
 
-# W-S-2: syntax after ASCII+lowercase normalization.
-_REF_RE = re.compile(r"^([a-z0-9]+(?: [a-z0-9]+){0,2}) (\d{1,3})(?:[, ]+(\d{1,3}))?$")
+# W-S-2 steps 2-3: chapter and verse are 1-3 digit numbers.
+_NUMBER_RE = re.compile(r"\d{1,3}")
 
 Kind = Literal["reference", "invalid_ref", "text"]
 
@@ -67,23 +69,38 @@ def _normalize(text: str) -> str:
 
 def parse_reference(query: str) -> ParsedQuery:
     """Classify the query: a valid reference, an invalid one, or plain text."""
-    match = _REF_RE.match(_normalize(query))
-    if match is None:
+    parts = re.split(r"[,\s]+", _normalize(query))
+    if not parts or any(part == "" for part in parts):
+        # Empty parts are not valid parts (BUG-4 tracks dropping them).
         return ParsedQuery(kind="text")
 
-    name, chapter_text, verse_text = match.groups()
-    book_number = _BOOK_INDEX.get(name)
-    if book_number is None:
-        return ParsedQuery(kind="text")
-
-    chapter = int(chapter_text)
-    if not 1 <= chapter <= chapter_count(book_number):
+    # W-S-2 steps 2-3: the book name is 1-3 leading parts; try longest
+    # first and fall back to shorter prefixes when the books-table lookup
+    # fails (BUG-2: "rdz 1 3" = Rdz + chapter 1 + verse 3).
+    for take in (3, 2, 1):
+        if len(parts) < take + 1:
+            continue
+        book_number = _BOOK_INDEX.get(" ".join(parts[:take]))
+        if book_number is None:
+            continue
+        rest = parts[take:]
+        if len(rest) > 2:
+            return ParsedQuery(kind="text")
+        chapter_text = rest[0]
+        verse_text = rest[1] if len(rest) == 2 else None
+        if not _NUMBER_RE.fullmatch(chapter_text) or (
+            verse_text is not None and not _NUMBER_RE.fullmatch(verse_text)
+        ):
+            return ParsedQuery(kind="text")
+        chapter = int(chapter_text)
+        if not 1 <= chapter <= chapter_count(book_number):
+            return ParsedQuery(
+                kind="invalid_ref",
+                reference=Reference(book_number=book_number, chapter=chapter, verse=None),
+            )
+        verse = int(verse_text) if verse_text is not None else None
         return ParsedQuery(
-            kind="invalid_ref",
-            reference=Reference(book_number=book_number, chapter=chapter, verse=None),
+            kind="reference",
+            reference=Reference(book_number=book_number, chapter=chapter, verse=verse),
         )
-
-    verse = int(verse_text) if verse_text is not None else None
-    return ParsedQuery(
-        kind="reference", reference=Reference(book_number=book_number, chapter=chapter, verse=verse)
-    )
+    return ParsedQuery(kind="text")

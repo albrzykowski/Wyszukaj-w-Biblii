@@ -30,10 +30,12 @@ from app.search.reference import Reference, parse_reference
         ("Rdz 1.", Reference(1, 1, None)),
         ("Rdz 1,3.", Reference(1, 1, 3)),
         ("1. J 3", Reference(62, 3, None)),
-        # Spec regex is greedy: "Rdz 1 3" parses as book "rdz 1" (unknown)
-        # + chapter 3, so a space-separated verse is NOT a reference (W-S-2);
-        # the comma is the verse separator in practice.
-        ("Rdz 1 3", None),
+        # Space is a valid verse separator (W-S-2 step 3; BUG-2 regression:
+        # the greedy book group used to swallow the chapter number).
+        ("Rdz 1 3", Reference(1, 1, 3)),
+        ("rdz 1 3", Reference(1, 1, 3)),
+        ("1 J 3 16", Reference(62, 3, 16)),
+        ("Księga Rodzaju 1 3", Reference(1, 1, 3)),
         # Single-chapter books.
         ("Jud 1", Reference(65, 1, None)),
         ("3 J 1", Reference(64, 1, None)),
@@ -93,6 +95,7 @@ def test_ws2_non_reference_falls_through_to_search(query: str) -> None:
     "query",
     [
         "rdz 1,3,4",  # trailing garbage
+        "rdz 1 3 5",  # too many numeric parts after the book
         "światłość 1,2",  # diacritics not folded to a book name
     ],
 )
