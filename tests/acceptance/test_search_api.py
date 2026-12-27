@@ -13,12 +13,12 @@ qdrant_client = pytest.importorskip("qdrant_client")
 from qdrant_client import QdrantClient  # noqa: E402
 
 from app.load.cli import main  # noqa: E402
-from app.load.store import COLLECTION  # noqa: E402
 from app.search.api import create_app  # noqa: E402
 from app.search.config import SearchConfig  # noqa: E402
 from app.search.repository import SearchRepository  # noqa: E402
 from app.search.rerank import NullReranker  # noqa: E402
 from app.search.service import SearchService  # noqa: E402
+from tests.acceptance.conftest import TEST_COLLECTION as COLLECTION  # noqa: E402
 from tests.acceptance.fakes import (  # noqa: E402
     FakeEmbedder,
     FakeLemmatizer,
@@ -41,13 +41,14 @@ def api_app(tmp_path: Path, fixtures_dir: Path):
             qdrant_url=QDRANT_URL,
             lemmatizer=FakeLemmatizer(),
             embedder=FakeEmbedder(),
+            collection=COLLECTION,
             logs_dir=tmp_path / "logs",
         )
         == 0
     )
     config = SearchConfig()
     service = SearchService(
-        repo=SearchRepository(client),
+        repo=SearchRepository(client, collection=COLLECTION),
         embedder=FakeQueryEmbedder(),
         reranker=NullReranker(),
         config=config,

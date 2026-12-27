@@ -6,7 +6,8 @@ from qdrant_client import QdrantClient
 from qdrant_client.http import models as rest_models
 
 from app.load.cli import main
-from app.load.store import BM25_ASCII, BM25_LEMMA, BM25_RAW, COLLECTION, DENSE_NAME
+from app.load.store import BM25_ASCII, BM25_LEMMA, BM25_RAW, DENSE_NAME
+from tests.acceptance.conftest import TEST_COLLECTION as COLLECTION
 
 pytestmark = pytest.mark.acceptance
 
@@ -52,6 +53,7 @@ def _run(tmp_path: Path, source: Path, *, force: bool = False) -> int:
         lemmatizer=FakeLemmatizer(),
         embedder=FakeEmbedder(),
         logs_dir=tmp_path / "logs",
+        collection=COLLECTION,
     )
 
 
