@@ -23,7 +23,9 @@ var state = {
   totalPages: 1,
   selected: null, // { book, chapter, verse } of the selected result
   chapterKey: null, // "b{book}-c{chapter}" of the chapter on the right
+  chapterRequest: 0, // counter guarding against stale chapter responses
   lastQuery: null, // last request params, for "spróbuj ponownie" (W-S-12)
+  retryAction: null, // repeats the failed request (search or chapter)
   scrollMemory: {}, // page -> scroll offset of the results list
   findState: null, // { matches: [ids], index: number }
 };
@@ -55,14 +57,22 @@ function verseId(book, chapter, verse) {
 
 // ---- API -----------------------------------------------------------------
 
+var SERVER_ERROR_MESSAGE = "Baza danych jest niedostępna. Spróbuj ponownie.";
+
+// Never rejects: network failures and bad payloads come back as the
+// "error" application state so every caller can show them (W-S-12).
 function fetchJson(url) {
-  return fetch(url).then(function (response) {
-    if (response.status === 500) {
-      // Server crash behaves like the "error" application state (D-S-1).
-      return { status: "error", message: "Baza danych jest niedostępna. Spróbuj ponownie." };
-    }
-    return response.json();
-  });
+  return fetch(url)
+    .then(function (response) {
+      if (response.status >= 500) {
+        // Server crash behaves like the "error" application state (D-S-1).
+        return { status: "error", message: SERVER_ERROR_MESSAGE };
+      }
+      return response.json();
+    })
+    .catch(function () {
+      return { status: "error", message: SERVER_ERROR_MESSAGE };
+    });
 }
 
 function searchUrl(params) {
@@ -256,11 +266,33 @@ function ensureChapter(book, chapter, highlightVerse) {
     highlightInChapter(book, chapter, highlightVerse);
     return Promise.resolve();
   }
+  // Tag the request: only the newest one may render (a slow response for
+  // an older chapter must not overwrite a newer one — BUG-1).
+  var requestId = ++state.chapterRequest;
   return fetchJson("/api/chapter?book=" + book + "&chapter=" + chapter).then(function (data) {
+    if (requestId !== state.chapterRequest) return; // a newer request won
     if (data.status === "ok") {
+      hideStatusIfTransient();
       renderChapter(data.chapter, highlightVerse);
+    } else if (data.status === "error") {
+      // W-S-12: keep the current chapter, offer a retry of THIS fetch.
+      state.retryAction = function () {
+        ensureChapter(book, chapter, highlightVerse);
+      };
+      showStatus({ message: data.message, error: true, retry: true });
+    } else {
+      // invalid_ref etc.: message + hints; chapter stays as it was.
+      showStatus({ message: data.message, suggestions: data.suggestions });
     }
   });
+}
+
+// Hide the status area only when it shows nothing but an earlier notice.
+function hideStatusIfTransient() {
+  var options = state.statusOptions;
+  if (!options || (!options.error && !options.suggestions && !options.retry)) {
+    hideStatus();
+  }
 }
 
 function highlightInChapter(book, chapter, verseNumber) {
@@ -372,6 +404,9 @@ function loadPage(page) {
 function handleSearchResponse(data) {
   if (data.status === "error") {
     // W-S-12: previous results stay on screen; offer a retry.
+    state.retryAction = function () {
+      loadPage(state.lastQuery.page);
+    };
     showStatus({ message: data.message, error: true, retry: true });
     return;
   }
@@ -459,11 +494,16 @@ function restoreScroll() {
 }
 
 function onResultClick(result) {
-  clearSelection();
-  result.classList.add("result--selected");
   var book = Number(result.dataset.book);
   var chapter = Number(result.dataset.chapter);
   var verse = Number(result.dataset.verseNumber);
+  if (!book || !chapter || !verse) {
+    // Malformed dataset would send "book=NaN" to the API (BUG-1 defense).
+    console.warn("ignoring result click: incomplete data attributes", result.dataset);
+    return;
+  }
+  clearSelection();
+  result.classList.add("result--selected");
   state.selected = { book: book, chapter: chapter, verse: verse };
   ensureChapter(book, chapter, verse);
 }
@@ -506,9 +546,7 @@ function bindEvents() {
   });
 
   $("retry-button").addEventListener("click", function () {
-    if (state.lastQuery) {
-      fetchJson(searchUrl(state.lastQuery)).then(handleSearchResponse);
-    }
+    if (state.retryAction) state.retryAction();
   });
 
   // Event delegation: results are re-rendered per page.

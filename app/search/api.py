@@ -81,11 +81,12 @@ def create_app(
 
     @app.get("/")
     def index() -> Any:
-        return static_file("index.html", root=root)
+        # no-cache: an updated GUI must never be served from browser cache.
+        return static_file("index.html", root=root, headers={"Cache-Control": "no-cache"})
 
     @app.get("/static/<filename>")
     def assets(filename: str) -> Any:
-        return static_file(filename, root=root)
+        return static_file(filename, root=root, headers={"Cache-Control": "no-cache"})
 
     @app.error(500)
     def server_error(error: Any) -> str:

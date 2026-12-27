@@ -138,13 +138,16 @@ def test_ds1_unhandled_crash_is_http_500_json(tmp_path: Path) -> None:
 def test_q3_static_gui_served_from_same_app(tmp_path: Path) -> None:
     app, _ = _app(tmp_path)
 
-    status, _, body = _get(app, "/")
+    status, headers, body = _get(app, "/")
     assert status == "200 OK"
     assert b"<html>GUI</html>" in body
+    # BUG-1: an updated GUI must never come from the browser cache.
+    assert headers.get("Cache-Control") == "no-cache"
 
-    status, _, body = _get(app, "/static/app.js")
+    status, headers, body = _get(app, "/static/app.js")
     assert status == "200 OK"
     assert b"console.log" in body
+    assert headers.get("Cache-Control") == "no-cache"
 
 
 def test_books_endpoint_serves_book_table(tmp_path: Path) -> None:
