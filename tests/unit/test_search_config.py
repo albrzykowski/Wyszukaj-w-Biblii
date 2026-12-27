@@ -56,7 +56,14 @@ def test_nonpositive_value_raises(tmp_path: Path) -> None:
         load_config(file)
 
 
-def test_defaults_equal_repo_config_file() -> None:
-    # config/search.toml in the repo documents the defaults; keep both in sync.
+def test_repo_config_file_loads_and_matches_deployment() -> None:
+    # config/search.toml is the DEPLOYMENT config (mounted into the container);
+    # it may deliberately differ from the code defaults (reranker off for CPU,
+    # see the comment in the file). Assert it parses and holds the tuned values.
     repo_config = Path(__file__).resolve().parents[2] / "config" / "search.toml"
-    assert load_config(repo_config) == SearchConfig()
+    config = load_config(repo_config)
+    assert config.results_per_page == 25
+    assert config.ascii_fallback_threshold == 10
+    assert config.search_time_budget_s == 2
+    assert config.search_time_target_ms == 500
+    assert config.reranker_enabled is False

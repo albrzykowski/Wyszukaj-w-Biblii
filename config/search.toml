@@ -1,8 +1,13 @@
 # Search tuning parameters (SPEC-SEARCH D-S-10).
 # Read once at server start; deleting this file falls back to code defaults.
+# This file is the DEPLOYMENT config (mounted into the container); it may
+# deliberately differ from the code defaults.
 
 results_per_page = 25
 ascii_fallback_threshold = 10
 search_time_budget_s = 2
 search_time_target_ms = 500
-reranker_enabled = true
+# Disabled for CPU deployment (measured 2026-12-27): the cross-encoder needs
+# ~20-38 s for 25 pairs on this machine, far over the 2 s budget; without it
+# a warm search runs in ~0.5 s (target 500 ms). Re-enable on faster hardware.
+reranker_enabled = false
