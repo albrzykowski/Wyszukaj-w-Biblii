@@ -1,0 +1,8 @@
+# Search tuning parameters (SPEC-SEARCH D-S-10).
+# Read once at server start; deleting this file falls back to code defaults.
+
+results_per_page = 25
+ascii_fallback_threshold = 10
+search_time_budget_s = 2
+search_time_target_ms = 500
+reranker_enabled = true

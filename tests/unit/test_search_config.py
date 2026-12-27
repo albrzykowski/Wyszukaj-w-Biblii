@@ -1,0 +1,62 @@
+from pathlib import Path
+
+import pytest
+
+from app.search.config import SearchConfig, load_config
+
+
+def test_defaults_when_file_missing(tmp_path: Path) -> None:
+    config = load_config(tmp_path / "search.toml")
+    assert config == SearchConfig()
+    assert config.results_per_page == 25
+    assert config.ascii_fallback_threshold == 10
+    assert config.search_time_budget_s == 2
+    assert config.search_time_target_ms == 500
+    assert config.reranker_enabled is True
+
+
+def test_loads_values_from_file(tmp_path: Path) -> None:
+    file = tmp_path / "search.toml"
+    file.write_text(
+        "results_per_page = 10\nreranker_enabled = false\n",
+        encoding="utf-8",
+    )
+    config = load_config(file)
+    assert config.results_per_page == 10
+    assert config.reranker_enabled is False
+    assert config.ascii_fallback_threshold == 10  # untouched default
+
+
+def test_unknown_key_raises(tmp_path: Path) -> None:
+    file = tmp_path / "search.toml"
+    file.write_text("results_per_pge = 10\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="unknown config keys"):
+        load_config(file)
+
+
+def test_wrong_type_raises(tmp_path: Path) -> None:
+    file = tmp_path / "search.toml"
+    file.write_text("results_per_page = 'many'\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="results_per_page"):
+        load_config(file)
+
+
+def test_bool_for_int_raises(tmp_path: Path) -> None:
+    # bool is a subclass of int in Python; the loader must reject it anyway.
+    file = tmp_path / "search.toml"
+    file.write_text("results_per_page = true\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="results_per_page"):
+        load_config(file)
+
+
+def test_nonpositive_value_raises(tmp_path: Path) -> None:
+    file = tmp_path / "search.toml"
+    file.write_text("results_per_page = 0\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="results_per_page"):
+        load_config(file)
+
+
+def test_defaults_equal_repo_config_file() -> None:
+    # config/search.toml in the repo documents the defaults; keep both in sync.
+    repo_config = Path(__file__).resolve().parents[2] / "config" / "search.toml"
+    assert load_config(repo_config) == SearchConfig()
