@@ -186,3 +186,20 @@ def test_issue1_invalid_params_return_http_400_json(tmp_path: Path) -> None:
     # Normalized (case-insensitive) values still reach the service intact.
     status, _, _ = _get(app, "/api/search", q="Rdz 1,3", mode="SŁOWA")
     assert status == "200 OK"
+
+
+def test_issue3_overlong_query_returns_http_400(tmp_path: Path) -> None:
+    app, service = _app(tmp_path)
+    long_query = "a" * 501
+
+    status, headers, body = _get(app, "/api/search", q=long_query)
+
+    assert status == "400 Bad Request"
+    assert "application/json" in headers["Content-Type"]
+    data = json.loads(body.decode("utf-8"))
+    assert data["status"] == "bad_request"
+    assert "500" in data["message"]
+    assert service.search_calls == []  # rejected before the service runs
+
+    status, _, _ = _get(app, "/api/search", q="a" * 500)
+    assert status == "200 OK"  # the limit is inclusive

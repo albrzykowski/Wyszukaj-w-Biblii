@@ -11,3 +11,5 @@ search_time_target_ms = 500
 # ~20-38 s for 25 pairs on this machine, far over the 2 s budget; without it
 # a warm search runs in ~0.5 s (target 500 ms). Re-enable on faster hardware.
 reranker_enabled = false
+# ISSUE-3: queries longer than this are rejected with HTTP 400.
+max_query_length = 500

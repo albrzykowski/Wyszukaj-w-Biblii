@@ -55,9 +55,19 @@ def create_app(
     def api_search() -> str:
         # WSGI query strings arrive latin-1 decoded; decode() restores UTF-8 (Polish).
         params = request.query.decode()
+        query = params.get("q", "")
+        if len(query) > cfg.max_query_length:
+            # ISSUE-3: a huge query would blow the D-S-7 time budget on CPU.
+            response.status = 400
+            return _json(
+                {
+                    "status": "bad_request",
+                    "message": f"Zapytanie jest zbyt długie (limit {cfg.max_query_length} znaków).",
+                }
+            )
         try:
             payload = service.search(
-                query=params.get("q", ""),
+                query=query,
                 mode=params.get("mode"),
                 testament=params.get("testament"),
                 book=params.get("book"),

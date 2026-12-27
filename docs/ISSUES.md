@@ -40,7 +40,10 @@ i naprawę = decyzja użytkownika + osobny plan.
 
 ## ISSUE-3 | 2026-12-27 | Długie zapytanie łamie budżet czasu D-S-7
 
-- **Status:** otwarte — do decyzji.
+- **Status:** naprawione (2026-12-27; decyzja: opcja (a) — limit
+  `max_query_length = 500` w konfiguracji (D-S-10), dłuższe zapytanie →
+  HTTP 400 z komunikatem „Zapytanie jest zbyt długie"; zapytanie o długości
+  dokładnie 500 przechodzi).
 - **Klasa:** wydajność / bezpieczeństwo użycia.
 - **Opis:** zapytanie 5000 znaków → ~23 s odpowiedzi (embedding BGE-M3 na
   CPU); budżet D-S-7 (2 s) jest „bezwzględny, niezależny od

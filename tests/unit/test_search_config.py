@@ -67,3 +67,9 @@ def test_repo_config_file_loads_and_matches_deployment() -> None:
     assert config.search_time_budget_s == 2
     assert config.search_time_target_ms == 500
     assert config.reranker_enabled is False
+
+
+def test_issue3_max_query_length_is_part_of_the_deployment_config() -> None:
+    repo_config = Path(__file__).resolve().parents[2] / "config" / "search.toml"
+    config = load_config(repo_config)
+    assert config.max_query_length == 500
