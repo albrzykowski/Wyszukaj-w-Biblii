@@ -1,0 +1,199 @@
+"use strict";
+
+// GUI DOM tests (node --test tests/ui/). Named after the bug/requirement
+// they pin; see plan js-regression-protections.md and docs/BUGS.md (BUG-1).
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+const {
+  SERVER_ERROR,
+  Deferred,
+  chapterPayload,
+  shapedVerse,
+  resultsPayload,
+  resultItem,
+  loadGui,
+} = require("./helpers.js");
+
+const RDZ_1 = chapterPayload(1, "Księga Rodzaju", "Rdz", 1, [
+  { verse: 1, text: "Na początku stworzył Bóg niebo i ziemię." },
+  { verse: 3, text: "Wtedy Bóg powiedział: Niech się stanie światło!" },
+]);
+const WJ_1 = chapterPayload(2, "Księga Wyjścia", "Wj", 1, [
+  { verse: 1, text: "Oto imiona synów Izraela." },
+  { verse: 20, text: "Bóg był z chłopcem." },
+]);
+
+// 1. BUG-1 regression: rendering chapters one after another must never
+//    throw (the hint element used to be destroyed by the first render).
+test("bug1_regression_render_chapter_twice_then_back", async () => {
+  const gui = await loadGui([]);
+
+  gui.window.renderChapter(RDZ_1, null);
+  assert.equal(gui.document.getElementById("chapter-title").textContent.includes("Rodzaju"), true);
+
+  gui.window.renderChapter(WJ_1, null); // used to crash on the missing hint
+  assert.equal(gui.document.getElementById("chapter-title").textContent.includes("Wyjścia"), true);
+
+  gui.window.renderChapter(RDZ_1, null);
+  assert.equal(gui.document.getElementById("chapter-title").textContent.includes("Rodzaju"), true);
+  assert.equal(gui.document.querySelectorAll("#chapter-body .verse").length, 2);
+});
+
+// 2. Result-click flow: chapter follows the click; selection moves; list stays.
+test("result_click_loads_chapter_and_moves_selection", async () => {
+  const gui = await loadGui([
+    { status: 200, json: { status: "ok", chapter: RDZ_1 } }, // first hit's chapter
+    { status: 200, json: { status: "ok", chapter: WJ_1 } }, // clicked result's chapter
+  ]);
+  const verses = [
+    shapedVerse("p1", 1, 1, 3, "światło pierwsze", "oba"),
+    shapedVerse("p2", 2, 1, 20, "tekst Wj", "słowa"),
+  ];
+  gui.window.handleSearchResponse(
+    resultsPayload([resultItem(1, 1, verses.slice(0, 1)), resultItem(2, 1, verses.slice(1))])
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0)); // let the chapter fetch render
+
+  const results = gui.document.querySelectorAll(".result");
+  assert.equal(results.length, 2);
+  assert.equal(results[0].classList.contains("result--selected"), true); // first auto-selected
+  assert.equal(gui.document.getElementById("chapter-title").textContent.includes("Rodzaju"), true);
+
+  results[1].dispatchEvent(new gui.window.MouseEvent("click", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 0)); // let the chapter fetch render
+
+  assert.equal(results[1].classList.contains("result--selected"), true);
+  assert.equal(results[0].classList.contains("result--selected"), false);
+  assert.equal(gui.document.getElementById("chapter-title").textContent.includes("Wyjścia"), true);
+  assert.equal(gui.document.querySelectorAll(".result").length, 2); // list preserved (Z-S-5)
+});
+
+// 3. Chapter-fetch error: message + retry that re-issues the SAME request.
+test("chapter_error_shows_message_and_retry_refetches", async () => {
+  const gui = await loadGui([
+    { status: 500 }, // first chapter fetch fails
+    { status: 200, json: { status: "ok", chapter: WJ_1 } }, // retry succeeds
+  ]);
+
+  await gui.window.ensureChapter(2, 1, 20);
+
+  const status = gui.document.getElementById("status");
+  assert.equal(status.hidden, false);
+  assert.equal(gui.document.getElementById("status-message").textContent, SERVER_ERROR);
+  assert.equal(gui.document.getElementById("retry-button").hidden, false);
+  // W-S-12: the failed chapter leaves the current view unchanged.
+  assert.equal(gui.document.getElementById("chapter-title").textContent, "Rozdział");
+
+  gui.document.getElementById("retry-button").dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(gui.document.getElementById("chapter-title").textContent.includes("Wyjścia"), true);
+  assert.equal(gui.calls.length, 2);
+  assert.equal(gui.calls[0], "/api/chapter?book=2&chapter=1");
+  assert.equal(gui.calls[1], "/api/chapter?book=2&chapter=1");
+});
+
+// 4. Stale-response protection: the older response must not win.
+test("stale_chapter_response_does_not_overwrite_newer", async () => {
+  const first = new Deferred();
+  const second = new Deferred();
+  const gui = await loadGui([
+    { status: 200, deferred: first },
+    { status: 200, deferred: second },
+  ]);
+
+  const promiseA = gui.window.ensureChapter(1, 1, null); // older request
+  const promiseB = gui.window.ensureChapter(2, 1, null); // newer request
+
+  second.resolve({ status: "ok", chapter: WJ_1 });
+  await promiseB;
+  first.resolve({ status: "ok", chapter: RDZ_1 }); // arrives late
+  await promiseA;
+
+  assert.equal(gui.document.getElementById("chapter-title").textContent.includes("Wyjścia"), true);
+});
+
+// 5a. no_matches: empty list + suggestions; error keeps previous results.
+test("no_matches_clears_list_and_shows_suggestions", async () => {
+  const gui = await loadGui([]);
+  gui.window.handleSearchResponse(
+    resultsPayload([resultItem(1, 1, [shapedVerse("p1", 1, 1, 1, "t", "oba")])])
+  );
+  assert.equal(gui.document.querySelectorAll(".result").length, 1);
+
+  gui.window.handleSearchResponse({
+    status: "no_matches",
+    suggestions: ["zmień tryb dopasowania"],
+  });
+
+  assert.equal(gui.document.querySelectorAll(".result").length, 0);
+  assert.equal(gui.document.getElementById("status-message").textContent, "nic nie znaleziono");
+  assert.equal(gui.document.getElementById("status-suggestions").textContent.includes("tryb"), true);
+});
+
+// 5b. invalid_ref: message + suggestions, chapter untouched.
+test("invalid_ref_shows_message_without_chapter_change", async () => {
+  const gui = await loadGui([{ status: 200, json: { status: "ok", chapter: RDZ_1 } }]);
+  gui.window.handleSearchResponse({ status: "ok", type: "chapter_view", chapter: RDZ_1, highlight: null });
+
+  gui.window.handleSearchResponse({
+    status: "invalid_ref",
+    message: "Nie ma takiego miejsca w tej księdze.",
+    suggestions: ["sprawdź numer rozdziału"],
+  });
+
+  assert.equal(gui.document.getElementById("status-message").textContent.includes("miejsca"), true);
+  assert.equal(gui.document.getElementById("chapter-title").textContent.includes("Rodzaju"), true);
+});
+
+// 5c. chapter_view: single-column layout + highlight.
+test("chapter_view_single_column_with_highlight", async () => {
+  const gui = await loadGui([]);
+  gui.window.handleSearchResponse({
+    status: "ok",
+    type: "chapter_view",
+    chapter: RDZ_1,
+    highlight: 3,
+  });
+
+  assert.equal(gui.document.getElementById("columns").classList.contains("columns--single"), true);
+  const selected = gui.document.querySelectorAll(".verse--selected");
+  assert.equal(selected.length, 1);
+  assert.equal(selected[0].id, "b1-c1-v3");
+});
+
+// 6. Underlines: server offsets become mark.full / mark.dotted, in order.
+test("underlines_render_full_and_dotted_marks_from_offsets", async () => {
+  const gui = await loadGui([]);
+  const text = "Bóg stworzył światłość";
+  const verse = shapedVerse("p1", 1, 1, 3, text, "oba", [
+    { start: 0, length: 3, style: "dotted" },
+    { start: 13, length: 9, style: "full" },
+  ]);
+  gui.window.handleSearchResponse(resultsPayload([resultItem(1, 1, [verse])]));
+
+  const marks = gui.document.querySelectorAll(".result mark");
+  assert.equal(marks.length, 2);
+  assert.equal(marks[0].className, "dotted");
+  assert.equal(marks[0].textContent, "Bóg");
+  assert.equal(marks[1].className, "full");
+  assert.equal(marks[1].textContent, "światłość");
+});
+
+// 7. NaN guard: a click on malformed data is ignored (no request, no selection).
+test("click_with_missing_dataset_is_ignored", async () => {
+  const gui = await loadGui([]);
+  const list = gui.document.getElementById("results-list");
+  const broken = gui.document.createElement("article");
+  broken.className = "result"; // no data-* attributes
+  list.appendChild(broken);
+
+  broken.dispatchEvent(new gui.window.MouseEvent("click", { bubbles: true }));
+
+  assert.equal(gui.calls.length, 0);
+  assert.equal(broken.classList.contains("result--selected"), false);
+});

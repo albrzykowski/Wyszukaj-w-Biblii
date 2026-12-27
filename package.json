@@ -1,0 +1,10 @@
+{
+  "name": "wyszukaj-w-biblii",
+  "private": true,
+  "version": "0.7.0",
+  "description": "Dev-only npm dependencies for the GUI DOM test suite (pytest is the main runner; see AGENTS.md, GUI rules).",
+  "license": "MIT",
+  "devDependencies": {
+    "jsdom": "^24.0.0"
+  }
+}

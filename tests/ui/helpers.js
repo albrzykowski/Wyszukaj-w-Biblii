@@ -1,0 +1,140 @@
+"use strict";
+
+// Test harness: loads the REAL index.html + real app.js into jsdom, with a
+// recorded/queued fetch stub (same pattern as the Python test fakes).
+// Used by the tests in this directory (node --test).
+
+const fs = require("node:fs");
+const path = require("node:path");
+const { JSDOM } = require("jsdom");
+
+const STATIC_DIR = path.resolve(__dirname, "..", "..", "app", "search", "static");
+const SERVER_ERROR = "Baza danych jest niedostępna. Spróbuj ponownie.";
+
+// ---- Payload builders (mirror the D-S-1 API shapes) -----------------------
+
+function chapterPayload(bookNumber, bookName, abbr, chapter, verses) {
+  return { book_number: bookNumber, book_name: bookName, book_abbr: abbr, chapter, verses };
+}
+
+function shapedVerse(pointId, bookNumber, chapter, verse, text, badge, underlines) {
+  return {
+    point_id: pointId,
+    book_number: bookNumber,
+    chapter,
+    verse,
+    reference: `${abbr(bookNumber)} ${chapter},${verse}`,
+    text,
+    badge,
+    underlines: underlines || [],
+  };
+}
+
+function abbr(bookNumber) {
+  return { 1: "Rdz", 2: "Wj" }[bookNumber] || "??";
+}
+
+function resultsPayload(items, counts, paging) {
+  return {
+    status: "ok",
+    type: "results",
+    items,
+    counts: counts || { verses: 2, fragments: 1 },
+    paging: paging || { page: 1, total_pages: 1 },
+  };
+}
+
+function resultItem(bookNumber, chapter, verses) {
+  return {
+    book_number: bookNumber,
+    book_name: bookNumber === 1 ? "Księga Rodzaju" : "Księga Wyjścia",
+    book_abbr: abbr(bookNumber),
+    chapter,
+    label: `${abbr(bookNumber)} ${chapter} · ${verses.length} trafienia`,
+    continued: false,
+    hit_count: verses.length,
+    verses,
+  };
+}
+
+// ---- Deferred promise (for stale-response tests) --------------------------
+
+class Deferred {
+  constructor() {
+    this.promise = new Promise((resolve) => {
+      this.resolve = resolve;
+    });
+  }
+}
+
+// ---- GUI loader -----------------------------------------------------------
+
+// responses: array consumed in order by fetch; entries:
+//   { status: 200, json: {...} }          -> HTTP 200 with a JSON body
+//   { status: 500 }                       -> HTTP 500 (error state)
+//   { status: 200, deferred: Deferred }   -> json() resolves when the
+//                                            test resolves the deferred
+async function loadGui(responses) {
+  const html = fs.readFileSync(path.join(STATIC_DIR, "index.html"), "utf8");
+  const appJs = fs.readFileSync(path.join(STATIC_DIR, "app.js"), "utf8");
+  const dom = new JSDOM(html, {
+    url: "http://localhost:8080/",
+    pretendToBeVisual: true,
+    runScripts: "dangerously",
+  });
+  const { window } = dom;
+  const document = window.document;
+
+  // jsdom has no layout: scrolling is a no-op.
+  window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {};
+
+  const queue = (responses || []).map((entry) => ({ ...entry }));
+  const calls = [];
+
+  window.fetch = function fakeFetch(url) {
+    url = String(url);
+    // /api/books fires at init (loadBooks) and is not under test: serve a
+    // canned payload so it neither consumes nor pollutes the recorded queue.
+    if (url.startsWith("/api/books")) {
+      return Promise.resolve({ status: 200, json: () => Promise.resolve({ status: "ok", books: [] }) });
+    }
+    calls.push(url);
+    const next = queue.length > 0 ? queue.shift() : { status: 500 };
+    if (next.reject) return Promise.reject(new TypeError("NetworkError"));
+    const status = next.status || 200;
+    if (status >= 500) return Promise.resolve({ status, json: () => Promise.reject(new Error("body")) });
+    return Promise.resolve({
+      status,
+      json: () =>
+        next.deferred ? next.deferred.promise : Promise.resolve(next.json || {}),
+    });
+  };
+
+  // Inject the real app.js as a page script: it runs in the jsdom realm,
+  // so `document` and the registered listeners work like in a browser.
+  const script = document.createElement("script");
+  script.textContent = appJs;
+  document.body.appendChild(script);
+  // Let init() run EXACTLY once: wait for jsdom's natural DOMContentLoaded
+  // (the document is still parsing at injection time); dispatch manually
+  // only when that event has already passed.
+  if (document.readyState === "loading") {
+    await new Promise((resolve) =>
+      document.addEventListener("DOMContentLoaded", resolve, { once: true })
+    );
+  } else {
+    document.dispatchEvent(new window.Event("DOMContentLoaded"));
+  }
+
+  return { window, document, calls, queue };
+}
+
+module.exports = {
+  SERVER_ERROR,
+  Deferred,
+  chapterPayload,
+  shapedVerse,
+  resultsPayload,
+  resultItem,
+  loadGui,
+};

@@ -10,3 +10,4 @@ htmlcov/
 logs/
 data/
 .env
+node_modules/
