@@ -69,7 +69,9 @@ i naprawę = decyzja użytkownika + osobny plan.
 
 ## ISSUE-5 | 2026-12-27 | `/favicon.ico` → 404 (szum w konsoli)
 
-- **Status:** otwarte — do decyzji.
+- **Status:** naprawione (2026-12-27; decyzja: opcja (a) — `link
+  rel="icon"` z data URI (SVG) w `index.html`; przeglądarka nie żąda już
+  `/favicon.ico`).
 - **Klasa:** kosmetyka.
 - **Opis:** przeglądarka żąda favicony przy każdym uruchomieniu strony;
   brak pliku → 404 w konsoli i w logach serwera.

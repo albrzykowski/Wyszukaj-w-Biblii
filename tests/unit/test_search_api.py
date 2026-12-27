@@ -221,3 +221,18 @@ def test_issue4_invalid_page_returns_http_400(tmp_path: Path) -> None:
     status, _, _ = _get(app, "/api/search", q="x", page="2")
     assert status == "200 OK"
     assert service.search_calls[-1]["page"] == "2"
+
+
+def test_issue5_page_links_an_inline_favicon(tmp_path: Path) -> None:
+    app, _ = _app(tmp_path)
+    (tmp_path / "index.html").write_text(
+        (Path(__file__).resolve().parents[2] / "app/search/static/index.html").read_text(
+            encoding="utf-8"
+        ),
+        encoding="utf-8",
+    )
+
+    _, _, body = _get(app, "/")
+
+    assert b'rel="icon"' in body
+    assert b"data:image/svg+xml" in body  # no /favicon.ico request -> no 404
