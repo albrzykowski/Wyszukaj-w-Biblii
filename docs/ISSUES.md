@@ -114,7 +114,10 @@ i naprawę = decyzja użytkownika + osobny plan.
 
 ## ISSUE-8 | 2026-12-27 | Nieaktualny komunikat błędu po udanej operacji
 
-- **Status:** otwarte — do decyzji.
+- **Status:** naprawione (2026-12-27; decyzja: wyczyszczenie błędu po
+  sukcesie — udane wczytanie rozdziału unieważnia komunikat o awarii
+  (`hideStatusIfTransient`); legenda/podpowiedzi zachowują swoje reguły
+  (BUG-5); test jsdom).
 - **Klasa:** UX (spec milczy: W-S-12 nie definiuje czyszczenia błędu po
   sukcesie — brak naruszenia litery specyfikacji).
 - **Opis:** nieudane wczytanie rozdziału pokazuje „Baza danych jest

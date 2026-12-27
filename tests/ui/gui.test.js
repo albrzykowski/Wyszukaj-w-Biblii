@@ -320,3 +320,18 @@ test("issue2_counter_uses_polish_plural_forms", async () => {
     "znaleziono: 112 wersetów w 5 fragmentach"
   );
 });
+
+// ISSUE-8: a successful chapter load clears a stale error message.
+test("issue8_successful_chapter_load_clears_stale_error", async () => {
+  const WJ = chapterPayload(2, "Księga Wyjścia", "Wj", 1, [{ verse: 20, text: "b" }]);
+  const gui = await loadGui([{ status: 200, json: { status: "ok", chapter: WJ } }]);
+
+  // An earlier failure left the error + retry status on screen.
+  gui.window.showStatus({ message: SERVER_ERROR, error: true, retry: true });
+
+  // The user clicks a result; this time the chapter loads successfully.
+  await gui.window.ensureChapter(2, 1, 20);
+
+  assert.equal(gui.document.getElementById("chapter-title").textContent.includes("Wyjścia"), true);
+  assert.equal(gui.document.getElementById("status").hidden, true); // error gone
+});

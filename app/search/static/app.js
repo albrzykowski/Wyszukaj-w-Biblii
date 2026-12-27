@@ -316,10 +316,10 @@ function ensureChapter(book, chapter, highlightVerse) {
   });
 }
 
-// Hide the status area only when nothing important is showing. The legend
-// (W-S-8, BUG-5) stays as long as the displayed results contain dotted
-// underlines; error/suggestion statuses stay (W-S-12 / ISSUE-8 tracks the
-// stale-error case separately).
+// Hide the status area when its content is obsolete. The legend (W-S-8,
+// BUG-5) stays as long as the displayed results contain dotted underlines;
+// an error/retry status is invalidated by a SUCCESSFUL chapter load
+// (ISSUE-8); suggestion statuses stay until the next search.
 function hideStatusIfTransient() {
   var options = state.statusOptions;
   if (!options) {
@@ -332,7 +332,11 @@ function hideStatusIfTransient() {
     }
     return;
   }
-  if (!options.error && !options.suggestions && !options.retry) {
+  if (options.error || options.retry) {
+    hideStatus(); // ISSUE-8: success invalidates the failure message
+    return;
+  }
+  if (!options.suggestions) {
     hideStatus();
   }
 }
