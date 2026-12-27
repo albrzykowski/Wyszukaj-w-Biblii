@@ -128,8 +128,9 @@ z interfejsem).
 
 - Pracę planujemy małymi krokami; każdy krok ma swoje kryteria
   zakończenia.
-- Nowe wymagania wchodzą jako zgłoszenia zmian (CR) na końcu pliku
-  specyfikacji; każdy CR planujemy i wdrażamy osobno.
+- Nowe wymagania wchodzą jako zgłoszenia zmian (CR) do pliku
+  `docs/CHANGE-REQUESTS.md` (wspólny rejestr dla obu specyfikacji);
+  każdy CR planujemy i wdrażamy osobno.
 - Kod po angielsku, dokumentacja po polsku; kod komentujemy tylko
   wtedy, gdy to potrzebne.
 - Przed zakończeniem: sprawdzanie kodu (ruff) i testy, przegląd

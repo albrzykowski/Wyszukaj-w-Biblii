@@ -804,7 +804,9 @@ podkreśleń.
 
 ## 8. ZGŁOSZENIA ZMIAN
 
-Brak zgłoszeń. Uwaga: CR-1 z SPEC-LOAD jest uwzględnione
+Brak zgłoszeń dla tej specyfikacji. Zgłoszenia zmian (CR) dla obu
+specyfikacji trzymamy w `docs/CHANGE-REQUESTS.md`. Uwaga: CR-1
+(z `docs/CHANGE-REQUESTS.md`, dawniej w SPEC-LOAD) jest uwzględnione
 w W-S-3 (asymetria normalizacji); normalizację rejestru liter
 w tokenach indeksów słownych zapewnia tokenizator fastembed,
 potwierdzona testem i zapisana w DECISIONS.md jako ADR-11

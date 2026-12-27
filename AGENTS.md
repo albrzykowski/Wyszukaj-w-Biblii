@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Bible search engine (Polish, SNP 2018 translation). **Spec-driven repo: `docs/SPEC-*.md` are the only source of truth and supersede assumptions.** Read both specs before writing any code. Specs, README, and `DECISIONS.md` are in Polish; keep them that way. `docs/` is read-only for the agent (never modify) **except `docs/BUGS.md`** (bug register; the user explicitly allowed creating/updating it — keep its entries in Polish). Change Requests (CRs) are appended as new sections at the end of a spec file by the user. Locked implementation decisions are recorded in `DECISIONS.md` (append-only); ephemeral step plans live outside the repo. Source-of-truth hierarchy: `docs/SPEC-*.md` > `DECISIONS.md` > plan files.
+Bible search engine (Polish, SNP 2018 translation). **Spec-driven repo: `docs/SPEC-*.md` + `docs/CHANGE-REQUESTS.md` are the only source of truth and supersede assumptions.** Read both specs (and the CR register) before writing any code. Specs, README, and `DECISIONS.md` are in Polish; keep them that way. `docs/` is read-only for the agent (never modify) **except `docs/BUGS.md`** (bug register) **and `docs/CHANGE-REQUESTS.md`** (CR sections are moved/appended there only on explicit user instruction; the agent never edits the content of a CR section) — keep their entries in Polish. Change Requests (CRs) live in `docs/CHANGE-REQUESTS.md` (one section per CR, appended by the user); specs refer to them by ID. Locked implementation decisions are recorded in `DECISIONS.md` (append-only); ephemeral step plans live outside the repo. Source-of-truth hierarchy: `docs/SPEC-*.md` + `docs/CHANGE-REQUESTS.md` > `DECISIONS.md` > plan files.
 
 ## Status
 
@@ -36,7 +36,7 @@ Bible search engine (Polish, SNP 2018 translation). **Spec-driven repo: `docs/SP
 - Static code analysis is required in the development cycle.
 - No new dependencies/libraries without explicit permission. When asking to add a dependency, include its license. Allowed: MIT, Apache-2.0, MPL, GPL/LGPL/AGPL (and GPL derivatives).
 - Git: Conventional Commits + SemVer; never commit or push without explicit permission.
-- Change Requests (CRs) appear as an extra section at the end of the main spec file. Plan and implement each CR as separate work from the base spec: its own plan (separate plan file, S0-style approvals incl. dependency licenses), its own full cycle (tests/implementation -> static analysis + tests -> dialectical review -> refactor -> static analysis + tests), and its own commits referencing the CR ID (e.g. `feat(cr-1): ...`). Never mix CR work into base-spec steps, tests, or commits.
+- Change Requests (CRs) live in `docs/CHANGE-REQUESTS.md` (one section per CR, appended there by the user). Plan and implement each CR as separate work from the base spec: its own plan (separate plan file, S0-style approvals incl. dependency licenses), its own full cycle (tests/implementation -> static analysis + tests -> dialectical review -> refactor -> static analysis + tests), and its own commits referencing the CR ID (e.g. `feat(cr-1): ...`). Never mix CR work into base-spec steps, tests, or commits.
 
 ## Testing
 
