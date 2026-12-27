@@ -293,10 +293,23 @@ function ensureChapter(book, chapter, highlightVerse) {
   });
 }
 
-// Hide the status area only when it shows nothing but an earlier notice.
+// Hide the status area only when nothing important is showing. The legend
+// (W-S-8, BUG-5) stays as long as the displayed results contain dotted
+// underlines; error/suggestion statuses stay (W-S-12 / ISSUE-8 tracks the
+// stale-error case separately).
 function hideStatusIfTransient() {
   var options = state.statusOptions;
-  if (!options || (!options.error && !options.suggestions && !options.retry)) {
+  if (!options) {
+    hideStatus();
+    return;
+  }
+  if (options.legend) {
+    if (!document.querySelector(".result mark.dotted")) {
+      hideStatus();
+    }
+    return;
+  }
+  if (!options.error && !options.suggestions && !options.retry) {
     hideStatus();
   }
 }

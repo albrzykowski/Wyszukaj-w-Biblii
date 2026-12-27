@@ -86,7 +86,9 @@ status aktualizujemy w miejscu (nowe / w naprawie / naprawiony w commit X).
 
 ## BUG-5 | 2026-12-27 | Legenda podkreśleń znika po kliknięciu wyniku
 
-- **Status:** otwarte (plan: `pentest-bug5-legend.md`).
+- **Status:** NAPRAWIONY (2026-12-27; `hideStatusIfTransient` zachowuje
+  legendę dopóki wyniki zawierają kropkowania, wdrożone w kontenerze,
+  testy jsdom w `tests/ui`).
 - **Objaw:** wyniki z kropkowanymi podkreśleniami pokazują legendę; klik
   w wynik z innej księgi przeładowuje rozdział i CHOWA legendę, choć
   kropkowane trafienia wciąż są na liście.

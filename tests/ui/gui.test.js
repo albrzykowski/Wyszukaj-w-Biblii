@@ -212,3 +212,54 @@ test("bug3_underline_marks_have_title_tooltips", async () => {
   assert.equal(marks[0].title, "dopasowanie po uproszczeniu (mniej pewne)");
   assert.equal(marks[1].title, "dopasowanie dokładne");
 });
+
+// BUG-5: the legend survives chapter loads while dotted results are shown.
+test("bug5_legend_survives_chapter_click_with_dotted_results", async () => {
+  const RDZ = chapterPayload(1, "Księga Rodzaju", "Rdz", 1, [{ verse: 1, text: "a" }]);
+  const WJ = chapterPayload(2, "Księga Wyjścia", "Wj", 1, [{ verse: 20, text: "b" }]);
+  const dotted = shapedVerse("p1", 1, 1, 3, "światłość", "słowa", [
+    { start: 0, length: 9, style: "dotted" },
+  ]);
+  const plain = shapedVerse("p2", 2, 1, 20, "tekst", "słowa", []);
+  const gui = await loadGui([
+    { status: 200, json: { status: "ok", chapter: RDZ } }, // first hit's chapter
+    { status: 200, json: { status: "ok", chapter: WJ } }, // clicked result's chapter
+  ]);
+  gui.window.handleSearchResponse(
+    resultsPayload([resultItem(1, 1, [dotted]), resultItem(2, 1, [plain])])
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(gui.document.getElementById("status").hidden, false); // legend shown
+
+  gui.document.querySelectorAll(".result")[1].dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  // Dotted results are still displayed, so the legend must stay (W-S-8).
+  assert.equal(gui.document.querySelectorAll(".result mark.dotted").length > 0, true);
+  assert.equal(gui.document.getElementById("status").hidden, false);
+  assert.equal(gui.document.getElementById("legend").hidden, false);
+});
+
+// BUG-5: without dotted results the status area still hides on chapter load.
+test("bug5_status_hides_after_chapter_click_without_dotted_results", async () => {
+  const RDZ = chapterPayload(1, "Księga Rodzaju", "Rdz", 1, [{ verse: 1, text: "a" }]);
+  const WJ = chapterPayload(2, "Księga Wyjścia", "Wj", 1, [{ verse: 20, text: "b" }]);
+  const gui = await loadGui([
+    { status: 200, json: { status: "ok", chapter: RDZ } },
+    { status: 200, json: { status: "ok", chapter: WJ } },
+  ]);
+  gui.window.showStatus({ legend: true }); // legend-only, but no dotted results
+  gui.window.handleSearchResponse(
+    resultsPayload([resultItem(1, 1, [shapedVerse("p1", 1, 1, 3, "tekst", "słowa", [])])])
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  gui.document.querySelectorAll(".result")[0].dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(gui.document.getElementById("status").hidden, true);
+});
