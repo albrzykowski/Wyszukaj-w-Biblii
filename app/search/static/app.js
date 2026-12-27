@@ -64,9 +64,17 @@ var SERVER_ERROR_MESSAGE = "Baza danych jest niedostępna. Spróbuj ponownie.";
 function fetchJson(url) {
   return fetch(url)
     .then(function (response) {
-      if (response.status >= 500) {
-        // Server crash behaves like the "error" application state (D-S-1).
-        return { status: "error", message: SERVER_ERROR_MESSAGE };
+      if (response.status >= 400) {
+        // Invalid request (400, ISSUE-1/3/4) or server crash (500): both
+        // surface as the "error" state with the server's message.
+        return response
+          .json()
+          .catch(function () {
+            return null;
+          })
+          .then(function (body) {
+            return { status: "error", message: (body && body.message) || SERVER_ERROR_MESSAGE };
+          });
       }
       return response.json();
     })

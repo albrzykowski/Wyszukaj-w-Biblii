@@ -49,6 +49,13 @@ class _StubService:
 
     def search(self, **kwargs: Any) -> dict[str, Any]:
         self.search_calls.append(kwargs)
+        # Mirror the real service contract (ISSUE-1): invalid parameters raise.
+        mode = (kwargs.get("mode") or "oba").strip().lower()
+        if mode not in {"sens", "slowa", "słowa", "oba"}:
+            raise ValueError(f"unknown search mode: {kwargs.get('mode')}")
+        testament = kwargs.get("testament")
+        if testament and testament not in {"Stary Testament", "Nowy Testament"}:
+            raise ValueError(f"unknown testament filter: {testament}")
         if self.crash:
             raise RuntimeError("unhandled")
         if "Rdz" in kwargs["query"]:
@@ -160,3 +167,22 @@ def test_books_endpoint_serves_book_table(tmp_path: Path) -> None:
     assert data["status"] == "ok"
     assert len(data["books"]) == 66
     assert data["books"][0]["abbr"] == "Rdz"
+
+
+def test_issue1_invalid_params_return_http_400_json(tmp_path: Path) -> None:
+    app, _ = _app(tmp_path)
+
+    status, headers, body = _get(app, "/api/search", q="x", mode="bogus")
+    assert status == "400 Bad Request"
+    assert "application/json" in headers["Content-Type"]
+    data = json.loads(body.decode("utf-8"))
+    assert data["status"] == "bad_request"
+    assert data["message"]
+
+    status, _, body = _get(app, "/api/search", q="x", testament="nieznany")
+    assert status == "400 Bad Request"
+    assert json.loads(body.decode("utf-8"))["status"] == "bad_request"
+
+    # Normalized (case-insensitive) values still reach the service intact.
+    status, _, _ = _get(app, "/api/search", q="Rdz 1,3", mode="SŁOWA")
+    assert status == "200 OK"

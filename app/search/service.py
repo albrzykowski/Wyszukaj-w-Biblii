@@ -10,6 +10,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
+from app.load.ascii_fold import fold
 from app.load.books import BOOKS, chapter_count, get_book
 from app.search.config import SearchConfig
 from app.search.embedding import QueryEmbedder
@@ -21,7 +22,6 @@ from app.search.shaping import FRAGMENT_COUNT_DEPTH, fragment_count, shape_page
 
 MODES = frozenset({"sens", "słowa", "oba"})
 RERANK_MODES = frozenset({"sens", "oba"})
-TESTAMENTS = frozenset({"Stary Testament", "Nowy Testament"})
 
 NO_MATCH_SUGGESTIONS = ["zmień tryb dopasowania", "usuń filtry", "sprawdź pisownię"]
 INVALID_REF_MESSAGE = "Nie ma takiego miejsca w tej księdze."
@@ -45,10 +45,19 @@ def book_list() -> list[dict[str, Any]]:
 
 
 def normalize_mode(mode: str | None) -> str:
-    value = (mode or "").strip().lower()
-    if value in {"slowa", "słowa"}:
+    """Canonical mode name; None/empty means the default (Z-S-6).
+
+    Raises ValueError for unknown values (ISSUE-1: silent fallback to the
+    default masked typos); the API layer turns that into HTTP 400.
+    """
+    folded = fold((mode or "").strip()).lower()
+    if not folded:
+        return "oba"  # default mode (Z-S-6)
+    if folded in {"sens", "oba"}:
+        return folded
+    if folded == "slowa":
         return "słowa"
-    return value if value in MODES else "oba"  # default mode (Z-S-6)
+    raise ValueError(f"unknown search mode: {mode}")
 
 
 def _positive_int(value: int | str | None, default: int) -> int:
@@ -58,8 +67,20 @@ def _positive_int(value: int | str | None, default: int) -> int:
         return default
 
 
+_TESTAMENT_ALIASES = {
+    "stary testament": "Stary Testament",
+    "nowy testament": "Nowy Testament",
+}
+
+
 def build_filters(testament: str | None, book: int | str | None) -> SearchFilters | None:
-    t = testament if testament in TESTAMENTS else None
+    """Build the filter set; raises ValueError for an unknown testament
+    (ISSUE-1: it used to be silently dropped, so the filter did nothing)."""
+    t: str | None = None
+    if testament:
+        t = _TESTAMENT_ALIASES.get(fold(testament.strip()).lower())
+        if t is None:
+            raise ValueError(f"unknown testament filter: {testament}")
     b: int | None = None
     if book is not None:
         try:

@@ -7,12 +7,14 @@ i naprawę = decyzja użytkownika + osobny plan.
 
 ## ISSUE-1 | 2026-12-27 | Ciche fallbacki API: mode i testament
 
-- **Status:** otwarte — do decyzji.
+- **Status:** naprawione (2026-12-27; decyzja: opcja (c) — normalizacja
+  wielkości liter/ogonków dla `mode` i `testament`, nieznane wartości →
+  HTTP 400 z komunikatem; GUI pokazuje komunikat i „spróbuj ponownie").
 - **Klasa:** drobny / UX / spójność API.
-- **Opis:** nieznany `mode` (np. „słowo", „bogus") cicho staje się `oba`
-  (Z-S-6 dotyczy BRAKU trybu, nie wartości błędnej); nieznany albo
-  zapisany małymi literami `testament` („nowy testament") jest cicho
-  IGNOROWANY — filtr odpada (potwierdzone: 39 trafień zamiast
+- **Opis (przed naprawą):** nieznany `mode` (np. „słowo", „bogus") cicho
+  stawał się `oba` (Z-S-6 dotyczy BRAKU trybu, nie wartości błędnej);
+  nieznany albo zapisany małymi literami `testament` („nowy testament")
+  był cicho IGNOROWANY — filtr odpadał (potwierdzone: 39 trafień zamiast
   „no_matches").
 - **Skutek:** literówka daje cicho inne wyniki; użytkownik nie wie,
   że filtr nie zadziałał.

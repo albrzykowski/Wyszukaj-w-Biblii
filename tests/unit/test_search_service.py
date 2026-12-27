@@ -7,7 +7,7 @@ import pytest
 
 from app.search.config import SearchConfig
 from app.search.embedding import QueryVectors
-from app.search.repository import SearchHit
+from app.search.repository import SearchFilters, SearchHit
 from app.search.service import (
     VERSE_OUT_OF_RANGE_NOTICE,
     SearchService,
@@ -163,13 +163,21 @@ def test_ws2_unknown_book_falls_through_to_text_search() -> None:
         ("sens", "sens"),
         ("słowa", "słowa"),
         ("slowa", "słowa"),
+        ("SŁOWA", "słowa"),  # case/diacritics-insensitive (ISSUE-1)
         ("oba", "oba"),
         (None, "oba"),
-        ("bogus", "oba"),
+        ("  sens  ", "sens"),
     ],
 )
 def test_zs6_default_and_mode_aliases(raw: str | None, expected: str) -> None:
     assert normalize_mode(raw) == expected
+
+
+def test_issue1_unknown_mode_raises_instead_of_silent_default() -> None:
+    with pytest.raises(ValueError, match="unknown search mode"):
+        normalize_mode("bogus")
+    with pytest.raises(ValueError, match="unknown search mode"):
+        normalize_mode("słowo")
 
 
 def test_ws6_rerank_first_page_sens_and_oba_only_never_slowa() -> None:
@@ -213,9 +221,18 @@ def test_ws10_filters_passed_to_the_ranking_query() -> None:
     assert filters.book_number == 1
 
 
-def test_ws10_invalid_filter_values_are_ignored() -> None:
-    assert build_filters("(Unknown)", "99") is None
-    assert build_filters("Stary Testament", "abc").book_number is None
+def test_issue1_unknown_testament_raises_lowercase_is_normalized() -> None:
+    # ISSUE-1: the filter used to be silently dropped; now unknown values
+    # raise (API -> 400) and case variants work.
+    assert build_filters("nowy testament", None) == SearchFilters(
+        testament="Nowy Testament", book_number=None
+    )
+    assert build_filters("NOWY TESTAMENT", None).testament == "Nowy Testament"
+    with pytest.raises(ValueError, match="unknown testament"):
+        build_filters("(Unknown)", None)
+    with pytest.raises(ValueError, match="unknown testament"):
+        build_filters("stary", None)  # only full names are accepted
+    assert build_filters(None, "abc") is None  # book stays forgiving (out of scope)
 
 
 def test_ds1_results_payload_and_ws7_continuation_on_page_two() -> None:

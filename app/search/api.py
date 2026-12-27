@@ -55,15 +55,20 @@ def create_app(
     def api_search() -> str:
         # WSGI query strings arrive latin-1 decoded; decode() restores UTF-8 (Polish).
         params = request.query.decode()
-        return _json(
-            service.search(
+        try:
+            payload = service.search(
                 query=params.get("q", ""),
                 mode=params.get("mode"),
                 testament=params.get("testament"),
                 book=params.get("book"),
                 page=params.get("page", "1"),
             )
-        )
+        except ValueError as exc:
+            # Invalid request parameters (ISSUE-1/3/4) are input errors,
+            # not application states (D-S-1 states stay HTTP 200).
+            response.status = 400
+            return _json({"status": "bad_request", "message": str(exc)})
+        return _json(payload)
 
     @app.get("/api/chapter")
     def api_chapter() -> str:
