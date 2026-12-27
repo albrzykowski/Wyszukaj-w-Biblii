@@ -56,6 +56,9 @@ class _StubService:
         testament = kwargs.get("testament")
         if testament and testament not in {"Stary Testament", "Nowy Testament"}:
             raise ValueError(f"unknown testament filter: {testament}")
+        page = str(kwargs.get("page", "1") or "1")
+        if not page.isdigit() or int(page) < 1:
+            raise ValueError(f"invalid page number: {kwargs.get('page')}")
         if self.crash:
             raise RuntimeError("unhandled")
         if "Rdz" in kwargs["query"]:
@@ -203,3 +206,18 @@ def test_issue3_overlong_query_returns_http_400(tmp_path: Path) -> None:
 
     status, _, _ = _get(app, "/api/search", q="a" * 500)
     assert status == "200 OK"  # the limit is inclusive
+
+
+def test_issue4_invalid_page_returns_http_400(tmp_path: Path) -> None:
+    app, service = _app(tmp_path)
+
+    status, _, body = _get(app, "/api/search", q="x", page="abc")
+    assert status == "400 Bad Request"
+    assert json.loads(body.decode("utf-8"))["status"] == "bad_request"
+
+    status, _, _ = _get(app, "/api/search", q="x", page="0")
+    assert status == "400 Bad Request"
+
+    status, _, _ = _get(app, "/api/search", q="x", page="2")
+    assert status == "200 OK"
+    assert service.search_calls[-1]["page"] == "2"

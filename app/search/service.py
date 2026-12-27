@@ -60,11 +60,19 @@ def normalize_mode(mode: str | None) -> str:
     raise ValueError(f"unknown search mode: {mode}")
 
 
-def _positive_int(value: int | str | None, default: int) -> int:
-    try:
-        return max(1, int(value))  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return default
+def parse_page(value: int | str | None) -> int:
+    """Page number for the search request (W-S-13, D-S-1).
+
+    None/empty means the first page; anything else must be a positive
+    integer — invalid values raise ValueError (ISSUE-4: they used to be
+    silently normalized to 1); the API layer turns that into HTTP 400.
+    """
+    if value is None or value == "":
+        return 1
+    text = str(value).strip()
+    if not text.isdigit() or int(text) < 1:
+        raise ValueError(f"invalid page number: {value}")
+    return int(text)
 
 
 _TESTAMENT_ALIASES = {
@@ -150,7 +158,7 @@ class SearchService:
         if not normalized:
             return self._no_matches()
 
-        p = _positive_int(page, 1)
+        p = parse_page(page)
         per_page = self._config.results_per_page
         offset = (p - 1) * per_page
         filters = build_filters(testament, book)

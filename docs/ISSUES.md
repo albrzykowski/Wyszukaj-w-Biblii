@@ -56,8 +56,10 @@ i naprawę = decyzja użytkownika + osobny plan.
 
 ## ISSUE-4 | 2026-12-27 | `page=0/-5/abc` cicho staje się stroną 1
 
-- **Status:** otwarte — do decyzji.
-- **Klasa:** drobny / UX / spójność API.
+- **Status:** naprawione (2026-12-27; decyzja: opcja (b) — ścisła
+  walidacja: `page` musi być liczbą całkowitą ≥ 1, inaczej HTTP 400
+  (spójnie z ISSUE-1/ISSUE-3); brak parametru = strona 1; wielka, ale
+  poprawna liczba pozostaje poprawna → „no_matches").
 - **Opis:** nieprawidłowy numer strony jest cicho normalizowany do 1
   (obronne `_positive_int`); brak sygnału dla wywołującego.
   Specyfikacja (W-S-13/D-S-1) nie definiuje błędnego numeru strony.

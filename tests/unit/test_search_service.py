@@ -14,6 +14,7 @@ from app.search.service import (
     book_list,
     build_filters,
     normalize_mode,
+    parse_page,
 )
 from app.search.shaping import FRAGMENT_COUNT_DEPTH
 
@@ -326,3 +327,15 @@ def test_ws2_book_list_served_from_single_source() -> None:
     assert books[39]["abbr"] == "Mt"
     svc, _, _, _ = _service()
     assert svc.books() == books
+
+
+def test_issue4_invalid_page_raises_valid_pages_pass() -> None:
+    assert parse_page(None) == 1
+    assert parse_page("") == 1
+    assert parse_page("2") == 2
+    assert parse_page(7) == 7
+    for bad in ["0", "-5", "abc", "1.5", "  "]:
+        with pytest.raises(ValueError, match="invalid page"):
+            parse_page(bad)
+    # A huge but well-formed page stays valid (yields "no matches" later).
+    assert parse_page("999999999999999999999999") > 1
