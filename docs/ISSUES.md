@@ -130,3 +130,40 @@ i naprawę = decyzja użytkownika + osobny plan.
   (przycisk wraca), (b) ponowić OSTATNIE zapytanie w nowym trybie,
   (c) zostawić (użytkownik i tak musi wpisać zapytanie).
 - **Naprawa:** brak (oczekuje na decyzję; wtedy osobny plan).
+
+## ISSUE-10 | 2026-12-27 | Trafienie lematyczne bez podkreślenia (niewidoczny powód trafienia)
+
+- **Status:** otwarte — do decyzji (naprawa wymaga zmiany W-S-8 → CR).
+- **Klasa:** luka w specyfikacji / UX (sprzeczność z duchem Z-S-3).
+- **Szczegółowy opis:** zapytanie `co` (tryb `słowa`) zwraca m.in.
+  Wj 2,12 („Rozejrzał się więc dookoła… po czym zagrzebał go w piasku")
+  i Rdz 2,3 („Pobłogosławił On siódmy dzień… czego dokonał w swoim
+  twórczym działaniu") z plakietką „słowa" i PUSTYMI podkreśleniami
+  (`underlines=[]`) — w tekście nie widać żadnego powodu trafienia.
+  Większość innych trafień na „co" ma pełne podkreślenia (słowo „co"
+  występuje tam dosłownie); problem dotyczy wyłącznie trafień, które
+  pasują TYLKO przez lemat.
+- **Dlaczego w ogóle pasują (to jest poprawne):** indeks `bm25_lemma`
+  (W-S-4) jest budowany z lematów spaCy; dowód z pola `text_lemma`
+  prawdziwego indeksu: Wj 2,12 „…po **co** zagrzebać on…" („czym" →
+  lemat „co"); Rdz 2,3 „…po to , **co** dokonać…" („czego" → lemat
+  „co"). Zapytanie „co" (lemat „co") trafia w nie przez odmienione
+  formy — dokładnie jak obiecuje pojęcie „Lemat" w słowniku
+  specyfikacji („zapytanie w `bm25_lemma` znajduje wszystkie odmiany
+  słowa").
+- **Dlaczego brak podkreślenia (to jest luka):** W-S-8 definiuje tylko
+  dwa style: pełne (słowo dokładne) i kropkowane (po uproszczeniu
+  ASCII). Trafienie lematyczne nie jest ani dokładne („czego" ≠ „co"),
+  ani ascii-fold („czego" folduje się do „czego") → nie dostaje ŻADNEGO
+  stylu. `shaping.underlines_for` zna tylko dokładność i fold.
+- **Dlaczego to problem:** Z-S-3 — „Każdy wynik pokazuje powód
+  trafienia: plakietka trybu i podkreślone słowa". Plakietka jest,
+  powód niewidoczny; użytkownik pyta „dlaczego?" (zdarzyło się).
+- **Opcje do decyzji:** (a) **CR-4** — trzeci styl podkreślenia dla
+  trafień lematycznych (np. kreskowany), rozszerzenie legendy i
+  tooltipów; backend: `shaping` sparuje lematy zapytania z formami
+  powierzchniowymi wersetu (payload ma `text_lemma`, D-1) i podkreśli
+  „czego"/„czym"; (b) zostawić wg litery W-S-8 (dwa style), (c)
+  udokumentować ograniczenie w interfejsie.
+- **Naprawa:** brak (oczekuje na decyzję; przy opcji (a) osobny plan
+  CR-4 i osobny cykl wdrożenia).
