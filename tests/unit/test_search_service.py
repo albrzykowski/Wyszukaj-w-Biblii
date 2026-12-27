@@ -339,3 +339,26 @@ def test_issue4_invalid_page_raises_valid_pages_pass() -> None:
             parse_page(bad)
     # A huge but well-formed page stays valid (yields "no matches" later).
     assert parse_page("999999999999999999999999") > 1
+
+
+def test_issue7_empty_chapter_gets_dedicated_notice() -> None:
+    # ISSUE-7: a place valid per the books table but absent from the index
+    # (e.g. the test corpus) is "not in the index", not "verse missing".
+    svc, repo, _, _ = _service()
+    repo.chapter_rows = []  # the chapter is not in the index
+
+    result = svc.search(query="1 J 3,16")
+
+    assert result["status"] == "ok"
+    assert result["type"] == "chapter_view"
+    assert result["highlight"] is None
+    assert result["notice"] == "tego miejsca nie ma w indeksie"
+
+    # A chapter that EXISTS in the index keeps the verse-specific notice.
+    repo2 = _FakeRepo()
+    repo2.chapter_rows = [{"verse": 1, "text": "a"}]
+    svc2 = SearchService(
+        repo=repo2, embedder=_FakeEmbedder(), reranker=_FakeReranker(), config=SearchConfig()
+    )
+    out_of_range = svc2.search(query="Rdz 1,999")
+    assert out_of_range["notice"] == VERSE_OUT_OF_RANGE_NOTICE

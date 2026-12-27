@@ -95,7 +95,9 @@ i naprawę = decyzja użytkownika + osobny plan.
 
 ## ISSUE-7 | 2026-12-27 | Widok rozdziału z 0 wersetami (księgi nie ma w indeksie)
 
-- **Status:** otwarte — obserwacja / do decyzji.
+- **Status:** naprawione (2026-12-27; decyzja: opcja (a) — dedykowany
+  komunikat „tego miejsca nie ma w indeksie", gdy rozdział ma 0 wersetów;
+  bez nowego stanu API — „chapter_view" z notą, zgodnie z D-S-1).
 - **Klasa:** obserwacja (artefakt bazy testowej) / UX.
 - **Opis:** odniesienia do ksiąg nieobecnych w indeksie (`1 J 3,16`,
   `Rdz 50,26` na bazie testowej Rdz 1-2 + Wj 1-2) → status

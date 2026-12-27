@@ -28,6 +28,7 @@ INVALID_REF_MESSAGE = "Nie ma takiego miejsca w tej księdze."
 INVALID_REF_SUGGESTIONS = ["sprawdź numer rozdziału", "wybierz księgę z listy"]
 DB_ERROR_MESSAGE = "Baza danych jest niedostępna. Spróbuj ponownie."
 VERSE_OUT_OF_RANGE_NOTICE = "w tym rozdziale nie ma takiego wersetu"
+PLACE_NOT_IN_INDEX_NOTICE = "tego miejsca nie ma w indeksie"
 OT_BOOKS = 39  # books 1-39 are the Old Testament, 40-66 the New Testament
 
 
@@ -248,10 +249,21 @@ class SearchService:
             "type": "chapter_view",
             "chapter": chapter,
             "highlight": highlight,
-            "notice": VERSE_OUT_OF_RANGE_NOTICE
-            if ref.verse is not None and highlight is None
-            else None,
+            "notice": self._reference_notice(chapter, ref.verse, highlight),
         }
+
+    @staticmethod
+    def _reference_notice(
+        chapter: dict[str, Any], verse: int | None, highlight: int | None
+    ) -> str | None:
+        if not chapter["verses"]:
+            # ISSUE-7: the place is valid per the books table but missing
+            # from the index (e.g. the test corpus) — the whole chapter is
+            # absent, not just the verse.
+            return PLACE_NOT_IN_INDEX_NOTICE
+        if verse is not None and highlight is None:
+            return VERSE_OUT_OF_RANGE_NOTICE
+        return None
 
     @staticmethod
     def _no_matches() -> dict[str, Any]:
