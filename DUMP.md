@@ -23,15 +23,15 @@ słowne BM25), a także otworzyć miejsce w Biblii po odniesieniu
    `BAAI/bge-m3`, 1024 wymiary) i zapisuje wszystko do kolekcji
    `bible_snp` w Qdrancie. Powtórne uruchomienie z tym samym plikiem
    nic nie robi („pominięto"); z `--force` przebudowuje kolekcję.
-2. **Wyszukiwanie** (specyfikacja gotowa, v0.2; jeszcze nie
-   zaimplementowane) — serwer z dwoma punktami końcowymi: `search`
-   (zapytanie i filtry, lista trafień) oraz `chapter` (tekst
-   rozdziału). Łączy wyniki z kilku indeksów metodą RRF, porządkuje
-   je ponownie modelem BGE (tylko w trybach „sens" i „oba"),
-   grupuje w fragmenty rozdziałów i oznacza powód trafienia
-   (plakietki: „oba", „sens", „słowa").
-3. **Interfejs użytkownika** (w specyfikacji v0.2) — czysty
-   JavaScript bez bibliotek, według wzorca
+2. **Wyszukiwanie** (`app/search/`, gotowe) — serwer `python -m
+   app.search` (Bottle + `wsgiref`) z punktami `search`, `chapter`
+   i `books` (JSON). Łączy wyniki z kilku indeksów metodą RRF,
+   porządkuje je ponownie modelem BGE (tylko w trybach „sens"
+   i „oba"), grupuje w fragmenty rozdziałów i oznacza powód
+   trafienia (plakietki: „oba", „sens", „słowa"). Rozpoznaje też
+   odniesienia (np. „J 3,16") i otwiera rozdział.
+3. **Interfejs użytkownika** (`app/search/static/`, gotowe) —
+   czysty JavaScript bez bibliotek, według wzorca
    `docs/szablon-gui-wyszukiwarki-html.html`. Dwie kolumny: wyniki
    z lewej, rozdział z prawej; klik podświetla werset, lista nie
    znika.
@@ -61,11 +61,11 @@ Jedna kolekcja Qdrant: `bible_snp`. Jeden werset = jeden wpis.
 | CR-1: pole `text_ascii`, indeks `bm25_ascii` | zaimplementowane |
 | CR-2: partie, równoległość, postęp ładowania | zaimplementowane |
 | CR-3: małe litery w indeksach | rozwiązane badaniem: tokenizer już to robi; test zabezpieczający wg planu |
-| Specyfikacja wyszukiwania (SPEC-SEARCH v0.2) | gotowa, nie zaimplementowana |
-| Interfejs użytkownika | wzorzec gotowy, nie zaimplementowany |
+| Specyfikacja wyszukiwania (SPEC-SEARCH v0.4) | gotowa i zaimplementowana |
+| Interfejs użytkownika | zaimplementowany (czysty JS, wg wzorca) |
 
-Kolejne wersje programu: 0.6.0 (stan obecny), 0.7 (CR-2 opisany
-w specyfikacji), 0.8 (CR-3).
+Kolejne wersje programu: 0.7.0 (stan obecny: ładowanie + wyszukiwanie
+z interfejsem).
 
 ## 5. Najważniejsze zasady (nie do złamania)
 
@@ -99,9 +99,10 @@ w specyfikacji), 0.8 (CR-3).
 
 - Testy jednostkowe: baza i modele są udawane (mockowane); uruchamiamy
   je w środowisku nix.
-- Testy akceptacyjne: prawdziwe polecenie ładowania, prawdziwy Qdrant
-  (z Docker Compose), atrapy modeli. Do wyszukiwania będzie służyć
-  mała baza testowa: Rdz 1-2 i Wj 1-2 (plik
+- Testy akceptacyjne: prawdziwe polecenia aplikacji (ładowanie
+  `python -m app.load`, wyszukiwanie przez prawdziwy serwer HTTP),
+  prawdziwy Qdrant (z Docker Compose), atrapy modeli. Do wyszukiwania
+  służy mała baza testowa: Rdz 1-2 i Wj 1-2 (plik
   `data/Polish2018Bible-book1-2-ch1-2.xml`, 103 wersety).
 - Wszystkie testy i sprawdzanie kodu (ruff) muszą przechodzić przed
   zakończeniem pracy.
@@ -136,13 +137,15 @@ w specyfikacji), 0.8 (CR-3).
 
 ## 10. Co dalej (plan)
 
-1. Dokończyć CR-3: test zabezpieczający i wpis do `DECISIONS.md`
-   (plan gotowy w `/home/la/.opencode/plan/spec-load-cr3-implementation.md`).
-2. Zaimplementować wyszukiwanie według SPEC-SEARCH v0.2 (serwer
-   z punktami `search` i `chapter`, potem interfejs).
-3. Po zbudowaniu pełnego korpusu powtórzyć testy akceptacyjne na
-   pełnych danych.
-\n
+1. Wczytać pełny korpus (`data/Polish2018Bible.xml`) i sprawdzić
+   wyszukiwanie na pełnych danych (także opcjonalne testy
+   `real_e2e` z prawdziwymi modelami).
+2. Przejść ręczną listę kontrolną interfejsu w przeglądarce
+   (klikanie wyników, „szukaj w rozdziale", strony wyników).
+3. Zmierzyć czasy odpowiedzi na pełnym korpusie względem celu
+   500 ms i budżetu 2 s (D-S-7); w razie potrzeby strojenie
+   (np. wyłączenie rerankera w konfiguracji).
+
 ---
 
 # DODATEK: CR-3 — dlaczego nie trzeba go implementować

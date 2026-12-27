@@ -77,9 +77,29 @@ i przykładowe wersety sprawdzisz poleceniem `curl`.
 
 ## Wyszukiwanie
 
-Wyszukiwanie po treści (leksykalne i semantyczne) jest w przygotowaniu —
-patrz `docs/SPEC-SEARCH.md`. Ta wersja projektu zawiera wyłącznie ładowanie
-danych do bazy.
+Po zbudowaniu indeksu uruchom serwer wyszukiwania:
+
+```bash
+python -m app.search
+```
+
+Serwer domyślnie słucha na `http://127.0.0.1:8000` (zmienne `HOST`
+i `PORT` zmieniają adres) i obsługuje:
+
+- `http://127.0.0.1:8000/` — interfejs wyszukiwarki (dwie kolumny:
+  wyniki i rozdział; bez bibliotek JS),
+- `GET /api/search?q=...&mode=...&testament=...&book=...&page=...` —
+  wyszukiwanie (`mode`: `sens` / `slowa` / `oba`, domyślnie `oba`;
+  rozpoznanie odniesienia typu „J 3,16" działa automatycznie),
+- `GET /api/chapter?book=...&chapter=...` — tekst rozdziału,
+- `GET /api/books` — lista ksiąg (dla filtru w interfejsie).
+
+Odpowiedzi są w JSON; wszystkie stany aplikacji (brak wyników,
+błędne odniesienie, niedostępna baza) wracają z kodem HTTP 200
+i rozstrzygnięciem w polu `status`.
+
+Parametry strojenia (liczba wyników na stronę, próg zapasu ASCII,
+włączenie rerankera) można zmienić w pliku `config/search.toml`.
 
 ## Testy
 

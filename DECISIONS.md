@@ -121,3 +121,29 @@ Każdy krok w planie pracy musi być zgodny z decyzjami z tego pliku. Aby zmieni
 **Dlaczego.** Model jest wymieniony w specyfikacji (D-S-3) jako przykład, jest wielojęzyczny (dobry dla polskiego) i zgodny ze stosem fastembed/ONNX już używanym w projekcie. Ocenia tylko 25 par zapytanie-werset na zapytanie, więc nadaje się do uruchomienia na laptopie; w razie problemu z wydajnością można go wyłączyć konfiguracją.
 
 **Odrzucona alternatywa.** `BAAI/bge-reranker-base` (mniejszy, ale słabszy jakościowo dla polskiego) oraz bardzo małe modele anglojęzyczne (np. MiniLM) — odrzucone z powodu gorszej jakości dla polskiego tekstu biblijnego.
+
+## ADR-14 | 2026-12-27 | Licznik i stronicowanie z jednej listy rankingowej
+
+**Wybór.** Każde żądanie wyszukiwania wykonuje DOKŁADNIE JEDNO zapytanie
+fused do Qdrant (głębokość 10 000, W-S-7) z projekcją potrzebnych pól
+(`HIT_PAYLOAD_FIELDS`). Z tej jednej listy pochodzą: strona wyników
+(wycinek), licznik wersetów, licznik fragmentów i punkt odcięcia dla
+dopisku „cd.". Nie używamy osobnego zapytania `count` ani przesunięcia
+(offset) po stronie Qdrant; metoda `SearchRepository.search` z limit/offset
+została usunięta — zostaje `ranking`.
+
+**Dlaczego.** Dwa fakty z testów akceptacyjnych (S8): (1) licznik Qdrant
+(`count`) nie umie zastosować zapytania — liczyłby WSZYSTKIE wersety
+w zakresie filtrów, nie trafienia, więc licznik i lista opisywałyby różne
+zbiory (sprzeczne z celem D-S-9: „licznik mówi prawdę o liczbie trafień");
+(2) kolejność RRF w Qdrant nie jest stabilna przy różnych limitach —
+strony liczone osobnymi zapytaniami z limit/offset odtwarzały tego samego
+weseta na dwóch stronach i gubiły inne (zmierzone na liście 37 trafień).
+Jedna lista rankingowej gwarantuje spójność stron i liczników z definicji.
+
+**Odrzucona alternatywa.** Wierność literze D-S-9 (osobne zapytanie
+zliczające `count` + przesunięcie w zapytaniu strony). Odrzucamy, bo
+wymaga dwóch zapytań o różnej głębokości, których kolejności nie da się
+pogodzić (punkty znikają i pojawiają się między stronami), a licznik
+i tak by kłamał. Odchylenie od litery D-S-9 przy zachowaniu jego celu;
+potwierdzone testami akceptacyjnymi (kryterium 7: brak luk i powtórzeń).
