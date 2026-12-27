@@ -1,0 +1,208 @@
+"""Search orchestration (SPEC-SEARCH W-S-2..13, D-S-1/3/7/9).
+
+Deterministic and read-only. Reference recognition runs before any model
+call and ignores filters (W-S-2); text search shares one filter set between
+page query, count and global fragment ranking (D-S-9).
+"""
+
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
+
+from app.load.books import chapter_count, get_book
+from app.search.config import SearchConfig
+from app.search.embedding import QueryEmbedder
+from app.search.normalize import normalize_query
+from app.search.reference import Reference, parse_reference
+from app.search.repository import SearchFilters, SearchRepository
+from app.search.rerank import Reranker
+from app.search.shaping import FRAGMENT_COUNT_DEPTH, fragment_count, shape_page
+
+MODES = frozenset({"sens", "słowa", "oba"})
+RERANK_MODES = frozenset({"sens", "oba"})
+TESTAMENTS = frozenset({"Stary Testament", "Nowy Testament"})
+
+NO_MATCH_SUGGESTIONS = ["zmień tryb dopasowania", "usuń filtry", "sprawdź pisownię"]
+INVALID_REF_MESSAGE = "Nie ma takiego miejsca w tej księdze."
+INVALID_REF_SUGGESTIONS = ["sprawdź numer rozdziału", "wybierz księgę z listy"]
+DB_ERROR_MESSAGE = "Baza danych jest niedostępna. Spróbuj ponownie."
+VERSE_OUT_OF_RANGE_NOTICE = "w tym rozdziale nie ma takiego wersetu"
+
+
+def normalize_mode(mode: str | None) -> str:
+    value = (mode or "").strip().lower()
+    if value in {"slowa", "słowa"}:
+        return "słowa"
+    return value if value in MODES else "oba"  # default mode (Z-S-6)
+
+
+def _positive_int(value: int | str | None, default: int) -> int:
+    try:
+        return max(1, int(value))  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return default
+
+
+def build_filters(testament: str | None, book: int | str | None) -> SearchFilters | None:
+    t = testament if testament in TESTAMENTS else None
+    b: int | None = None
+    if book is not None:
+        try:
+            candidate = int(book)
+        except (TypeError, ValueError):
+            candidate = 0
+        try:
+            chapter_count(candidate)
+        except ValueError:
+            pass
+        else:
+            b = candidate
+    return SearchFilters(testament=t, book_number=b) if (t or b is not None) else None
+
+
+class SearchService:
+    def __init__(
+        self,
+        *,
+        repo: SearchRepository,
+        embedder: QueryEmbedder,
+        reranker: Reranker,
+        config: SearchConfig,
+    ) -> None:
+        self._repo = repo
+        self._embedder = embedder
+        self._reranker = reranker
+        self._config = config
+
+    def chapter(self, *, book: int | str, chapter: int | str) -> dict[str, Any]:
+        try:
+            book_num = int(book)
+            chapter_num = int(chapter)
+            max_chapter = chapter_count(book_num)
+        except (TypeError, ValueError):
+            return self._invalid_ref()
+        if not 1 <= chapter_num <= max_chapter:
+            return self._invalid_ref()
+        try:
+            return {"status": "ok", "chapter": self._chapter_payload(book_num, chapter_num)}
+        except Exception:
+            return {"status": "error", "message": DB_ERROR_MESSAGE}
+
+    def search(
+        self,
+        *,
+        query: str,
+        mode: str | None = None,
+        testament: str | None = None,
+        book: int | str | None = None,
+        page: int | str = 1,
+    ) -> dict[str, Any]:
+        canonical_mode = normalize_mode(mode)
+        parsed = parse_reference(query)  # W-S-2: before models, ignores filters
+        if parsed.kind == "invalid_ref":
+            return self._invalid_ref()
+        if parsed.kind == "reference" and parsed.reference is not None:
+            return self._reference_view(parsed.reference)
+
+        normalized = normalize_query(query)
+        if not normalized:
+            return self._no_matches()
+
+        p = _positive_int(page, 1)
+        per_page = self._config.results_per_page
+        offset = (p - 1) * per_page
+        filters = build_filters(testament, book)
+        qv = self._embedder.embed_query(query)
+
+        try:
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                f_count = pool.submit(self._repo.count, filters=filters)
+                f_search = pool.submit(
+                    self._repo.search,
+                    query=qv,
+                    mode=canonical_mode,
+                    filters=filters,
+                    limit=per_page,
+                    offset=offset,
+                    ascii_fallback_threshold=self._config.ascii_fallback_threshold,
+                )
+                f_ranking = pool.submit(
+                    self._repo.ranking,
+                    query=qv,
+                    mode=canonical_mode,
+                    filters=filters,
+                    depth=FRAGMENT_COUNT_DEPTH,
+                    ascii_fallback_threshold=self._config.ascii_fallback_threshold,
+                )
+                total_verses = f_count.result()
+                hits = f_search.result()
+                ranking = f_ranking.result()
+        except Exception:
+            return {"status": "error", "message": DB_ERROR_MESSAGE}
+
+        if total_verses == 0 or not hits:
+            return self._no_matches()
+
+        # W-S-6: rerank only the first page, and never in "słowa" mode.
+        if p == 1 and canonical_mode in RERANK_MODES:
+            hits = self._reranker.rerank(normalized, hits)
+
+        continued_from = None
+        if offset > 0 and offset - 1 < len(ranking):
+            previous = ranking[offset - 1]
+            continued_from = (int(previous["book_number"]), int(previous["chapter"]))
+
+        result = shape_page(
+            hits,
+            query=normalized,
+            page=p,
+            results_per_page=per_page,
+            total_verses=total_verses,
+            total_fragments=fragment_count(ranking),
+            continued_from=continued_from,
+        )
+        return {"status": "ok", "type": "results", **result}
+
+    def _chapter_payload(self, book_number: int, chapter: int) -> dict[str, Any]:
+        number, name, abbr = get_book(book_number)
+        rows = self._repo.chapter(book_number=book_number, chapter=chapter)
+        verses = [
+            {"verse": int(row.get("verse", 0)), "text": str(row.get("text", ""))} for row in rows
+        ]
+        return {
+            "book_number": number,
+            "book_name": name,
+            "book_abbr": abbr,
+            "chapter": chapter,
+            "verses": verses,
+        }
+
+    def _reference_view(self, ref: Reference) -> dict[str, Any]:
+        response = self.chapter(book=ref.book_number, chapter=ref.chapter)
+        if response["status"] != "ok":
+            return response
+        chapter = response["chapter"]
+        max_verse = max((v["verse"] for v in chapter["verses"]), default=0)
+        highlight = ref.verse if ref.verse is not None and 1 <= ref.verse <= max_verse else None
+        return {
+            "status": "ok",
+            "type": "chapter_view",
+            "chapter": chapter,
+            "highlight": highlight,
+            "notice": VERSE_OUT_OF_RANGE_NOTICE
+            if ref.verse is not None and highlight is None
+            else None,
+        }
+
+    @staticmethod
+    def _no_matches() -> dict[str, Any]:
+        return {"status": "no_matches", "suggestions": list(NO_MATCH_SUGGESTIONS)}
+
+    @staticmethod
+    def _invalid_ref() -> dict[str, Any]:
+        return {
+            "status": "invalid_ref",
+            "message": INVALID_REF_MESSAGE,
+            "suggestions": list(INVALID_REF_SUGGESTIONS),
+        }

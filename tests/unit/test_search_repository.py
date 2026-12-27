@@ -136,7 +136,7 @@ def test_ws5_slowa_diacritic_uses_raw_lemma_then_fallback_ascii() -> None:
 
     hits = repo.search(
         query=_qv(diacritic=True),
-        mode="slowa",
+        mode="słowa",
         filters=None,
         limit=25,
         ascii_fallback_threshold=2,
@@ -165,7 +165,7 @@ def test_ws5_slowa_diacritic_no_fallback_when_hits_at_threshold() -> None:
 
     hits = repo.search(
         query=_qv(diacritic=True),
-        mode="slowa",
+        mode="słowa",
         filters=None,
         limit=25,
         ascii_fallback_threshold=2,
@@ -182,7 +182,7 @@ def test_ws5_slowa_no_diacritic_includes_ascii_from_start() -> None:
 
     hits = repo.search(
         query=_qv(diacritic=False),
-        mode="slowa",
+        mode="słowa",
         filters=None,
         limit=10,
         ascii_fallback_threshold=10,
@@ -228,7 +228,7 @@ def test_filters_are_applied_to_search_and_count_identically() -> None:
 
     repo.search(
         query=_qv(diacritic=True),
-        mode="slowa",
+        mode="słowa",
         filters=filters,
         limit=10,
         ascii_fallback_threshold=10,
@@ -272,7 +272,7 @@ def test_pagination_limit_and_offset() -> None:
 
     hits = repo.search(
         query=_qv(diacritic=True),
-        mode="slowa",
+        mode="słowa",
         limit=2,
         offset=2,
         ascii_fallback_threshold=0,

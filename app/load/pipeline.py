@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from app.load.ascii_fold import fold
 from app.load.books import get_book
 from app.load.embeddings import Embedder
 from app.load.hashing import doc_hash, verse_hash
@@ -90,7 +91,7 @@ def run_load(
         batch = verses[start : start + batch_size]
         texts = [v.text for v in batch]
         lemmas = [lem.lemmatize(t) for t in texts]
-        vectors_list = emb.embed_many(texts, lemmas, ascii_texts=texts)
+        vectors_list = emb.embed_many(texts, lemmas, ascii_texts=[fold(t) for t in texts])
 
         chunk_points: list[Any] = []
         for v, text_lemma, vectors in zip(batch, lemmas, vectors_list, strict=True):

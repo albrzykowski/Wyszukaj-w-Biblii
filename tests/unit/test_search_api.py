@@ -1,0 +1,143 @@
+from __future__ import annotations
+
+import io
+import json
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlencode
+
+import pytest
+
+bottle = pytest.importorskip("bottle")
+
+from app.search.api import create_app  # noqa: E402
+
+
+def _get(app: Any, path: str, **params: str | int) -> tuple[str, dict[str, str], bytes]:
+    query = urlencode(params) if params else ""
+    environ = {
+        "REQUEST_METHOD": "GET",
+        "PATH_INFO": path,
+        "QUERY_STRING": query,
+        "SERVER_NAME": "localhost",
+        "SERVER_PORT": "80",
+        "SERVER_PROTOCOL": "HTTP/1.1",
+        "wsgi.version": (1, 0),
+        "wsgi.url_scheme": "http",
+        "wsgi.input": io.BytesIO(b""),
+        "wsgi.errors": io.StringIO(),
+        "wsgi.multithread": False,
+        "wsgi.multiprocess": False,
+        "wsgi.run_once": False,
+    }
+    captured: dict[str, Any] = {}
+
+    def start_response(status: str, headers: list[tuple[str, str]], exc_info: Any = None) -> None:
+        captured["status"] = status
+        captured["headers"] = dict(headers)
+
+    body = b"".join(app(environ, start_response))
+    return captured["status"], captured["headers"], body
+
+
+class _StubService:
+    def __init__(self) -> None:
+        self.search_calls: list[dict[str, Any]] = []
+        self.chapter_calls: list[dict[str, Any]] = []
+        self.crash = False
+
+    def search(self, **kwargs: Any) -> dict[str, Any]:
+        self.search_calls.append(kwargs)
+        if self.crash:
+            raise RuntimeError("unhandled")
+        if "Rdz" in kwargs["query"]:
+            return {
+                "status": "ok",
+                "type": "chapter_view",
+                "chapter": {
+                    "book_abbr": "Rdz",
+                    "chapter": 1,
+                    "verses": [{"verse": 3, "text": "światłość"}],
+                },
+                "highlight": 3,
+                "notice": None,
+            }
+        return {
+            "status": "ok",
+            "type": "results",
+            "items": [],
+            "counts": {"verses": 0, "fragments": 0},
+            "paging": {"page": 1, "total_pages": 1},
+        }
+
+    def chapter(self, **kwargs: Any) -> dict[str, Any]:
+        self.chapter_calls.append(kwargs)
+        return {"status": "ok", "chapter": {"book_number": 1, "chapter": 1, "verses": []}}
+
+
+def _app(tmp_path: Path):
+    service = _StubService()
+    (tmp_path / "index.html").write_text("<html>GUI</html>", encoding="utf-8")
+    (tmp_path / "app.js").write_text("console.log('ok');", encoding="utf-8")
+    return create_app(service=service, static_dir=tmp_path), service
+
+
+def test_ds1_get_search_passes_params_and_returns_utf8_json(tmp_path: Path) -> None:
+    app, service = _app(tmp_path)
+
+    status, headers, body = _get(
+        app,
+        "/api/search",
+        q="Rdz 1,3",
+        mode="oba",
+        testament="Stary Testament",
+        book=1,
+        page=2,
+    )
+
+    assert status == "200 OK"
+    assert "application/json" in headers["Content-Type"]
+    assert "światłość".encode() in body
+    data = json.loads(body.decode("utf-8"))
+    assert data["status"] == "ok"
+    assert data["type"] == "chapter_view"
+    assert service.search_calls == [
+        {
+            "query": "Rdz 1,3",
+            "mode": "oba",
+            "testament": "Stary Testament",
+            "book": "1",
+            "page": "2",
+        }
+    ]
+
+
+def test_ds1_get_chapter_and_error_states_stay_http_200(tmp_path: Path) -> None:
+    app, service = _app(tmp_path)
+    status, _, body = _get(app, "/api/chapter", book=1, chapter=1)
+    assert status == "200 OK"
+    assert json.loads(body.decode("utf-8"))["status"] == "ok"
+    assert service.chapter_calls == [{"book": "1", "chapter": "1"}]
+
+
+def test_ds1_unhandled_crash_is_http_500_json(tmp_path: Path) -> None:
+    app, service = _app(tmp_path)
+    service.crash = True
+
+    status, headers, body = _get(app, "/api/search", q="światło")
+
+    assert status == "500 Internal Server Error"
+    assert "application/json" in headers["Content-Type"]
+    assert json.loads(body.decode("utf-8"))["status"] == "error"
+
+
+def test_q3_static_gui_served_from_same_app(tmp_path: Path) -> None:
+    app, _ = _app(tmp_path)
+
+    status, _, body = _get(app, "/")
+    assert status == "200 OK"
+    assert b"<html>GUI</html>" in body
+
+    status, _, body = _get(app, "/static/app.js")
+    assert status == "200 OK"
+    assert b"console.log" in body

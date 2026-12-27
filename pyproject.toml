@@ -4,12 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wyszukaj-w-biblii"
-version = "0.6.0"
+version = "0.7.0"
 description = "Wyszukiwarka biblijna (SNP 2018)"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
 dependencies = [
+  "bottle>=0.12",
   "qdrant-client>=1.9",
   "fastembed>=0.3",
   "spacy>=3.8",

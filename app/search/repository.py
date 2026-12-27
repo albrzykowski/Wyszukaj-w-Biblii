@@ -22,7 +22,7 @@ from app.load.store import (
 )
 from app.search.embedding import QueryVectors
 
-MODES = frozenset({"sens", "slowa", "oba"})
+MODES = frozenset({"sens", "słowa", "oba"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,32 +108,85 @@ class SearchRepository:
         offset: int = 0,
         ascii_fallback_threshold: int,
     ) -> list[SearchHit]:
-        if mode not in MODES:
-            raise ValueError(f"unknown search mode: {mode}")
         if limit < 0 or offset < 0:
             raise ValueError("limit and offset must be non-negative")
         if limit == 0:
             return []
-
-        qfilter = _build_filter(filters)
         # Fetch enough candidates to support pagination and post-merge offset.
-        fetch_limit = limit + offset
-        lexical = not query.has_diacritics
+        hits = self._execute(
+            query,
+            mode,
+            _build_filter(filters),
+            limit=limit + offset,
+            ascii_fallback_threshold=ascii_fallback_threshold,
+        )
+        return hits[offset : offset + limit]
 
+    def ranking(
+        self,
+        *,
+        query: QueryVectors,
+        mode: str,
+        filters: SearchFilters | None = None,
+        depth: int = 10_000,
+        ascii_fallback_threshold: int,
+    ) -> list[dict[str, Any]]:
+        """Payload-light global ranking for fragment count and cd. context (W-S-7)."""
+        if depth < 0:
+            raise ValueError("depth must be non-negative")
+        hits = self._execute(
+            query,
+            mode,
+            _build_filter(filters),
+            limit=depth,
+            payload_fields=["book_number", "chapter"],
+            collect_sources=False,
+            ascii_fallback_threshold=ascii_fallback_threshold,
+        )
+        return [hit.payload for hit in hits]
+
+    def _execute(
+        self,
+        query: QueryVectors,
+        mode: str,
+        qfilter: models.Filter | None,
+        *,
+        limit: int,
+        payload_fields: bool | list[str] = True,
+        collect_sources: bool = True,
+        ascii_fallback_threshold: int,
+    ) -> list[SearchHit]:
+        if mode not in MODES:
+            raise ValueError(f"unknown search mode: {mode}")
+        if limit == 0:
+            return []
         if mode == "sens":
-            hits = self._query_dense(query, limit=fetch_limit, qfilter=qfilter)
-            return hits[offset : offset + limit]
+            return self._query_dense(
+                query, limit=limit, qfilter=qfilter, payload_fields=payload_fields
+            )
 
-        names = self._lexical_names(include_ascii=lexical)
+        names = self._lexical_names(include_ascii=not query.has_diacritics)
         hits = self._fused_search(
-            query, names, include_dense=(mode == "oba"), limit=fetch_limit, qfilter=qfilter
+            query,
+            names,
+            include_dense=(mode == "oba"),
+            limit=limit,
+            qfilter=qfilter,
+            payload_fields=payload_fields,
+            collect_sources=collect_sources,
         )
         if query.has_diacritics and len(hits) < ascii_fallback_threshold:
             names = self._lexical_names(include_ascii=True)
             hits = self._fused_search(
-                query, names, include_dense=(mode == "oba"), limit=fetch_limit, qfilter=qfilter
+                query,
+                names,
+                include_dense=(mode == "oba"),
+                limit=limit,
+                qfilter=qfilter,
+                payload_fields=payload_fields,
+                collect_sources=collect_sources,
             )
-        return hits[offset : offset + limit]
+        return hits
 
     @staticmethod
     def _lexical_names(*, include_ascii: bool) -> list[str]:
@@ -152,7 +205,12 @@ class SearchRepository:
         }[name]
 
     def _query_dense(
-        self, query: QueryVectors, *, limit: int, qfilter: models.Filter | None
+        self,
+        query: QueryVectors,
+        *,
+        limit: int,
+        qfilter: models.Filter | None,
+        payload_fields: bool | list[str] = True,
     ) -> list[SearchHit]:
         response = self._client.query_points(
             collection_name=self._collection,
@@ -160,10 +218,11 @@ class SearchRepository:
             using=DENSE_NAME,
             query_filter=qfilter,
             limit=limit,
-            with_payload=True,
+            with_payload=payload_fields,
             with_vectors=False,
         )
-        return [_hit(p, {DENSE_NAME}) for p in response.points]
+        # Cosine 0 means no semantic relation; drop Qdrant's zero-score fillers.
+        return [_hit(p, {DENSE_NAME}) for p in response.points if (p.score or 0.0) > 0.0]
 
     def _fused_search(
         self,
@@ -173,6 +232,8 @@ class SearchRepository:
         include_dense: bool,
         limit: int,
         qfilter: models.Filter | None,
+        payload_fields: bool | list[str] = True,
+        collect_sources: bool = True,
     ) -> list[SearchHit]:
         # Dense first, then lexical, matching W-S-5 index order.
         used = ([DENSE_NAME] if include_dense else []) + names
@@ -191,12 +252,20 @@ class SearchRepository:
             query=models.FusionQuery(fusion=models.Fusion.RRF),
             query_filter=qfilter,
             limit=limit,
-            with_payload=True,
+            with_payload=payload_fields,
             with_vectors=False,
             with_prefetch_scores=True,
         )
         hits: list[SearchHit] = []
         for p in response.points:
-            sources = {used[i] for i, result in enumerate(p.prefetch or []) if result is not None}
+            # A point is a real hit only if at least one index gave a positive score.
+            positive = [
+                i
+                for i, r in enumerate(p.prefetch or [])
+                if r is not None and (r.score or 0.0) > 0.0
+            ]
+            if not positive:
+                continue
+            sources = {used[i] for i in positive} if collect_sources else set()
             hits.append(_hit(p, sources))
         return hits

@@ -53,10 +53,14 @@ class FakeEmbedder:
         self.calls = []
 
     def embed(self, text, lemma, ascii_texts=None):
+        self.calls.append((text, ascii_texts))
         return {"dense": [0.0] * 1024, "bm25_raw": {"text": text}, "bm25_lemma": {"lemma": lemma}}
 
     def embed_many(self, texts, lemmas, ascii_texts=None, *, batch_size=128):
-        return [self.embed(t, lm, ascii_texts) for t, lm in zip(texts, lemmas, strict=True)]
+        return [
+            self.embed(t, lm, ascii_texts[i] if ascii_texts else None)
+            for i, (t, lm) in enumerate(zip(texts, lemmas, strict=True))
+        ]
 
 
 def _run(
@@ -208,3 +212,32 @@ def test_model_error_no_db_mutation(
     assert "model down" in err
     assert client.upserts == []
     assert client.exists is False
+
+
+def test_cr1_ascii_texts_are_folded_for_bm25_ascii(
+    tmp_path: Path, fixtures_dir: Path, monkeypatch
+) -> None:
+    source = tmp_path / "diacritics.xml"
+    source.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?><bible><testament name="Old">'
+        '<book number="1"><chapter number="1">'
+        '<verse number="1">Łaska i światłość</verse>'
+        "</chapter></book></testament></bible>",
+        encoding="utf-8",
+    )
+    client = FakeClient()
+    emb = FakeEmbedder()
+
+    assert (
+        _run(
+            tmp_path,
+            source,
+            client=client,
+            lem=FakeLemmatizer(),
+            emb=emb,
+            monkeypatch=monkeypatch,
+        )
+        == 0
+    )
+    assert emb.calls == [("Łaska i światłość", "Laska i swiatlosc")]
+    assert client.upserts[0]["points"][0].payload["text_ascii"] == "Laska i swiatlosc"
