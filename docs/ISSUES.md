@@ -186,3 +186,24 @@ i naprawę = decyzja użytkownika + osobny plan.
   udokumentować ograniczenie w interfejsie.
 - **Naprawa:** brak (oczekuje na decyzję; przy opcji (a) osobny plan
   CR-4 i osobny cykl wdrożenia).
+
+## ISSUE-11 | 2026-12-28 | Zapytanie bez znaków słownych (tylko interpunkcja) zwraca trafienia gęste
+
+- **Status:** otwarte — do decyzji.
+- **Klasa:** drobny / UX / luka specyfikacji (W-S-3 nie definiuje zapytania
+  bez znaków słownych).
+- **Opis:** zapytanie `  ,,  ` (tylko przecinki, bez żadnego znaku słowa)
+  przechodzi przez cały proces: normalizacja daje `,,` (niepuste), więc
+  liczone są wektory i wykonywane zapytanie; realny BGE-M3 daje kosinus
+  ≥ 0.4 (próg CR-3) dla 15 wersetów — użytkownik dostaje 15 trafień
+  „sens" na zapytanie bez ani jednego słowa. Niespójnie: inne znaki
+  interpunkcyjne (`---`, `...`, `???`) dają poprawnie „no_matches"
+  (słaby kosinus po progu CR-3).
+- **Zmierzono (pentest końcowy 2026-12-28):** `  ,,  ` → ok/results,
+  counts = {verses: 15, fragments: 4}, plakietka „sens"; `---` →
+  no_matches; `!!!` → ok, 2 trafienia.
+- **Opcje do decyzji:** (a) zapytanie bez żadnego znaku słownego
+  (`\w`) → od razu „no_matches" (spójne z traktowaniem białych znaków),
+  (b) wyżej ustawić próg CR-3 (nie rozwiązuje przypadku w pełni),
+  (c) zostawić (deterministyczne; licznik mówi prawdę).
+- **Naprawa:** brak (oczekuje na decyzję; wtedy osobny plan).
