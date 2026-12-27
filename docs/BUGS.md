@@ -1,7 +1,11 @@
 # BUGS — zarejestrowane błędy
 
-Rejestr błędów znalezionych podczas testowania. Jeden błąd = jedna sekcja;
-status aktualizujemy w miejscu (nowe / w naprawie / naprawiony w commit X).
+Rejestr błędów znalezionych podczas testowania. **Bug = niezgodność
+implementacji ze specyfikacją** (specyfikacja jest źródłem prawdy);
+naprawa = doprowadzenie kodu do zgodności + test regresyjny. Zmiana
+specyfikacji lub nowa funkcja to CR (`docs/CHANGE-REQUESTS.md`), nie bug.
+Jeden błąd = jedna sekcja; status aktualizujemy w miejscu
+(nowe / w naprawie / naprawiony w commit X).
 
 ## BUG-1 | 2026-12-27 | Klik w wynik z innej księgi nie przeładowuje rozdziału
 

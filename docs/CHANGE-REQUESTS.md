@@ -3,10 +3,12 @@
 Wszystkie zgłoszenia zmian (ang. Change Request, CR) do obu specyfikacji
 (`SPEC-LOAD.md`, `SPEC-SEARCH.md`) trzymamy w tym jednym pliku: jedna
 sekcja na jedno zgłoszenie, nowe dodajemy na końcu (dodaje je użytkownik).
+**CR = propozycja zmiany specyfikacji lub nowej funkcji** — wdrażany po
+akceptacji użytkownika; wsteczne CR (CR-4..CR-11) dokumentują zmiany już
+wdrożone, których specyfikacja jeszcze nie opisuje (treść do wbudowania
+w specyfikację przy jej następnej rewizji).
 Specyfikacje odwołują się do zgłoszeń przez identyfikator (np. „CR-1");
 ten plik jest częścią źródła prawdy (hierarchia: `AGENTS.md`).
-Nagłówek i treść sekcji CR przenosimy bez zmian (słowo w słowo);
-nad sekcją podajemy tylko metadane: plik źródłowy i stan wdrożenia.
 
 *Plik źródłowy: `docs/SPEC-LOAD.md` (sekcja 8) · Stan: zaimplementowany (v0.6)*
 
@@ -102,3 +104,159 @@ wartość progu: MIN_DENSE_SCORE = 0.4 (konfiguracja, D-S-10); do strojenia)*
   strojenie na bazie testowej; asymetria ASCII z CR-1 bez zmian.
 - **Alternatywa odrzucona (wstępnie):** brak progu + tylko uporządkowanie
   (obecny stan) — odrzucona, bo licznik i pager wprowadzają w błąd.
+
+### CR-4 | 2026-12-28 | Walidacja parametrów żądania (mode, testament)
+
+*(wdrożony wstecznie 2026-12-27 (commit `268df30`); treść do wbudowania
+w specyfikację przy jej następnej rewizji)*
+
+- **Status:** wdrożony wstecznie — decyzja: normalizacja + HTTP 400
+  (opcja c).
+- **Problem:** nieznany `mode` cicho stawał się domyślnym `oba` (Z-S-6
+  dotyczy braku trybu, nie wartości błędnej), a nieznany/małymi literami
+  `testament` był cicho ignorowany — filtr odpadał; literówka dawała cicho
+  inne wyniki.
+- **Rozwiązanie (zaimplementowane):** `mode` i `testament` normalizowane
+  (wielkość liter, ogonki: „SŁOWA", „nowy testament" działają); wartości
+  nieznane → HTTP 400 z JSON `{status: "bad_request", message}`; stany
+  aplikacyjne D-S-1 dalej HTTP 200. GUI pokazuje komunikat serwera
+  z „spróbuj ponownie".
+- **Wpływ na specyfikację:** D-S-1 (walidacja parametrów wejściowych),
+  W-S-5 pkt 5 (filtry), W-S-10 (wartości filtrów).
+- **Ryzyko:** brak (GUI wysyła wyłącznie poprawne wartości).
+
+### CR-5 | 2026-12-28 | Licznik wyników z polską odmianą
+
+*(wdrożony wstecznie 2026-12-27 (commit `22084a9`))*
+
+- **Status:** wdrożony wstecznie.
+- **Problem:** licznik zawsze pisał liczbę mnogą: „znaleziono: 1 wersetów
+  w 1 fragmentach".
+- **Rozwiązanie (zaimplementowane):** odmiana po stronie frontendu
+  (`formatPlural`): „1 werset w 1 fragmencie" / „23 wersety w 2
+  fragmentach" / „112 wersetów w 5 fragmentach" — zasady identyczne jak
+  w etykietach fragmentów backendu.
+- **Wpływ na specyfikację:** W-S-10 (treść licznika), W-S-13.
+- **Ryzyko:** brak.
+
+### CR-6 | 2026-12-28 | Limit długości zapytania
+
+*(wdrożony wstecznie 2026-12-27 (commit `b68842d`))*
+
+- **Status:** wdrożony wstecznie — decyzja: opcja (a) twardy limit.
+- **Problem:** zapytanie 5000 znaków → ~23 s (embedding BGE-M3 na CPU);
+  budżet D-S-7 (2 s) jest bezwzględny; długie zapytanie to prosty sposób
+  przeciążenia serwera.
+- **Rozwiązanie (zaimplementowane):** stała `MAX_QUERY_LENGTH = 500`
+  (D-S-10: klucz `max_query_length`, wartość w `config/search.toml`);
+  dłuższe zapytanie → HTTP 400 „Zapytanie jest zbyt długie (limit 500
+  znaków)"; dokładnie 500 przechodzi.
+- **Wpływ na specyfikację:** D-S-10 (nowa stała), D-S-1, W-S-3.
+- **Ryzyko:** za mały limit ucina długie, ale sensowne zapytania —
+  500 znaków wielokrotnie przekracza realne frazy.
+
+### CR-7 | 2026-12-28 | Ścisła walidacja numeru strony
+
+*(wdrożony wstecznie 2026-12-27 (commit `7703ee7`))*
+
+- **Status:** wdrożony wstecznie — decyzja: opcja (b) HTTP 400 (spójnie
+  z CR-4/CR-6).
+- **Problem:** `page=0/-5/abc` cicho stawało się stroną 1; brak sygnału
+  dla wywołującego.
+- **Rozwiązanie (zaimplementowane):** `page` musi być dodatnią liczbą
+  całkowitą, inaczej HTTP 400; brak parametru = strona 1; wielka, ale
+  poprawna liczba pozostaje poprawna (wynik „no_matches").
+- **Wpływ na specyfikację:** W-S-13, D-S-1.
+- **Ryzyko:** brak (GUI zawsze wysyła poprawne numery stron).
+
+### CR-8 | 2026-12-28 | Ikona favikony w interfejsie
+
+*(wdrożony wstecznie 2026-12-27 (commit `879be7f`))*
+
+- **Status:** wdrożony wstecznie — decyzja: opcja (a) inline data URI.
+- **Problem:** przeglądarka żądała `/favicon.ico` przy każdym uruchomieniu
+  strony → 404 (szum w konsoli i logach).
+- **Rozwiązanie (zaimplementowane):** `link rel="icon"` z ikoną SVG jako
+  data URI w `index.html` — zero dodatkowych żądań.
+- **Wpływ na specyfikację:** D-S-6 (szablon interfejsu).
+- **Ryzyko:** brak.
+
+### CR-9 | 2026-12-28 | Komunikat dla miejsca nieobecnego w indeksie
+
+*(wdrożony wstecznie 2026-12-27 (commit `990982b`))*
+
+- **Status:** wdrożony wstecznie — decyzja: opcja (a) dedykowany komunikat.
+- **Problem:** odniesienie poprawne wg tabeli ksiąg, ale nieobecne
+  w indeksie (rozdział z 0 wersetami; np. „1 J 3,16" na bazie testowej)
+  pokazywało mylące „w tym rozdziale nie ma takiego wersetu".
+- **Rozwiązanie (zaimplementowane):** rozdział z 0 wersetami → nota
+  „tego miejsca nie ma w indeksie"; rozdział obecny zachowuje komunikat
+  o wersem poza zakresem; bez nowego stanu API (D-S-1: „chapter_view"
+  z notą).
+- **Wpływ na specyfikację:** W-S-2 krok 5, D-S-1.
+- **Ryzyko:** artefakt znika z pełnym korpusem; komunikat zostaje
+  poprawny także wtedy.
+
+### CR-10 | 2026-12-28 | Sukces czyści komunikat niepowodzenia
+
+*(wdrożony wstecznie 2026-12-27 (commit `9749fdd`))*
+
+- **Status:** wdrożony wstecznie.
+- **Problem:** po nieudanym wczytaniu rozdziału komunikat błędu zostawał
+  na ekranie także po następnym UDANYM wczytaniu — interfejs wyglądał
+  na zepsuty, choć działał.
+- **Rozwiązanie (zaimplementowane):** stan „error"/„retry" jest
+  unieważniany przez sukces (`hideStatusIfTransient`); legenda (W-S-8,
+  BUG-5) i podpowiedzi zachowują swoje reguły.
+- **Wpływ na specyfikację:** W-S-12, W-S-9.
+- **Ryzyko:** brak.
+
+### CR-11 | 2026-12-28 | Zmiana trybu przy pustym polu wyszukiwania
+
+*(wdrożony wstecznie 2026-12-27 (commit `d354c01`))*
+
+- **Status:** wdrożony wstecznie — decyzja: opcja (a) no-op.
+- **Problem:** przy wynikach na ekranie i pustym polu klik w tryb
+  aktywował przycisk i zmieniał stan BEZ wysłania zapytania — interfejs
+  sugerował tryb, z którego wyniki nie pochodziły.
+- **Rozwiązanie (zaimplementowane):** przy pustym polu i wyświetlonych
+  wynikach zmiana trybu jest no-op (tryb, który dał wyniki, pozostaje
+  aktywny); na świeżej stronie (bez zapytania) wyprzedzający wybór trybu
+  działa.
+- **Wpływ na specyfikację:** W-S-1, Z-S-5.
+- **Ryzyko:** użytkownik musi wpisać zapytanie ponownie, by zmienić tryb
+  (spójne z „tryb jest częścią zapytania").
+
+### CR-12 | 2026-12-28 | Trzeci styl podkreślenia dla trafień lematycznych
+
+*(szkic — do decyzji użytkownika; bez wdrożenia)*
+
+- **Status:** szkic — do decyzji.
+- **Problem:** trafienia pasujące TYLKO przez lemat (np. zapytanie „co"
+  trafia „czego"/„czym": lemat „co") mają plakietkę „słowa", ale PUSTE
+  podkreślenia — W-S-8 zna tylko style: pełne (dokładne) i kropkowane
+  (ASCII); powód trafienia jest niewidoczny (duch Z-S-3: „każdy wynik
+  pokazuje powód trafienia").
+- **Proponowane rozwiązanie:** trzeci styl podkreślenia (np. kreskowany)
+  dla trafień lematycznych + rozszerzenie legendy i tooltipów; backend
+  (`shaping`) paruje lematy zapytania z formami powierzchniowymi wersetu
+  (payload `text_lemma`, D-1) i podkreśla odmienione słowo.
+- **Wpływ na specyfikację:** W-S-8, Z-S-3, D-S-1 (pole `underlines`).
+- **Ryzyko:** dołożenie porównania lematów do `shaping` (koszt pomijalny);
+  legenda rośnie do trzech przykładów.
+
+### CR-13 | 2026-12-28 | Zapytanie bez znaków słownych → „no_matches"
+
+*(szkic — do decyzji użytkownika; bez wdrożenia)*
+
+- **Status:** szkic — do decyzji.
+- **Problem:** zapytanie złożone wyłącznie z interpunkcji („  ,,  ")
+  przechodzi przez cały proces (normalizacja daje niepusty tekst) i realny
+  BGE-M3 daje kosinus ≥ progu (CR-3) dla kilkunastu wersetów — użytkownik
+  dostaje trafienia „sens" bez ani jednego słowa; inne ciągi („---",
+  „???") dają poprawnie „no_matches" (niespójnie).
+- **Proponowane rozwiązanie:** zapytanie bez żadnego znaku słownego
+  (`\w`) → od razu „no_matches" (spójne z traktowaniem samych białych
+  znaków, W-S-11).
+- **Wpływ na specyfikację:** W-S-3 (normalizacja), W-S-11.
+- **Ryzyko:** brak — zapytanie bez liter/cyfr nie ma czego wyszukiwać.
