@@ -3,6 +3,7 @@
 pkgs.mkShell {
   buildInputs = [
     pkgs.python312
+    pkgs.nodejs # JS syntax gate + DOM tests (skip when absent)
     pkgs.wget
     pkgs.cacert
     pkgs.stdenv.cc.cc.lib
