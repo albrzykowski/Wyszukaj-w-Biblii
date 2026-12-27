@@ -1,0 +1,273 @@
+<!doctype html>
+<!--
+  BIBLE SEARCH GUI TEMPLATE (reference for implementation)
+
+  Purpose: a reference of layout, structure and interaction for the
+  agent implementing the search UI. This is NOT production code:
+  all data (verses, counts, filters) is sample data, hard-coded.
+
+  Design rules (agreed; do not change without discussion):
+  1. One screen, two columns: results on the left, chapter on the
+     right. Clicking a result highlights the verse in the chapter
+     WITHOUT leaving the results list.
+  2. Results grouped into passages (per chapter), not single verses.
+  3. Each result carries a match-mode badge: both / meaning / words.
+  4. Match-mode switch: meaning / words / both (default: both).
+  5. Underlined text in a result = query hit (the <mark> element).
+  6. Nothing covers the results or the text; no overlays, no modals.
+
+  Technical conventions: colors as CSS variables; Bible text in a
+  serif font, UI in a sans-serif font; simple class names
+  (BEM-lite: block--modifier); verses get ids like id="mt-6-14",
+  results refer to them via data-verse.
+  UI texts stay Polish; code and comments are English (project rule).
+-->
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wyszukiwarka Biblijna - szablon GUI</title>
+  <style>
+    :root {
+      /* template colors (adopt or adjust in the implementation) */
+      --color-bg: #f5f3ee;
+      --color-card: #ffffff;
+      --color-border: #e2dfd6;
+      --color-accent: #34558b;       /* navy: actions, references, active mode */
+      --color-selected-bg: #eef3f8;  /* background of the selected result */
+      --color-highlight: #fff3c2;    /* yellow background of the selected verse */
+      --color-group: #f4f1e8;        /* background of a result-group header */
+      --color-words: #7a6ea8;        /* "words" badge */
+      --color-sense: #4a8b5c;        /* "meaning" badge */
+      --color-text: #2b2b2b;
+      --color-text-muted: #8a877e;
+      --font-ui: Verdana, Arial, sans-serif;
+      --font-bible: Georgia, "Times New Roman", serif;
+    }
+    * { box-sizing: border-box; margin: 0; }
+    body {
+      background: var(--color-bg);
+      color: var(--color-text);
+      font-family: var(--font-ui);
+      font-size: 14px;
+      padding: 20px;
+    }
+    .layout { display: grid; gap: 16px; max-width: 1280px; margin: 0 auto; }
+
+    /* ===== HEADER: search box + modes + filters (always visible) ===== */
+    .header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .logo { font-weight: bold; font-size: 18px; }
+    .logo small { color: var(--color-text-muted); font-size: 12px; font-weight: normal; }
+    .search-box {
+      flex: 1 1 340px; display: flex; align-items: center; gap: 10px;
+      background: var(--color-card); border: 1px solid #d8d5cc;
+      border-radius: 23px; padding: 12px 18px;
+    }
+    .search-box input { border: none; outline: none; font: inherit; flex: 1; background: transparent; }
+    .modes { display: flex; gap: 6px; }
+    .mode {
+      border: 1px solid #d8d5cc; background: var(--color-card); color: #5a574e;
+      border-radius: 10px; padding: 12px 18px; font: inherit; cursor: pointer;
+    }
+    .mode--active { background: var(--color-accent); border-color: var(--color-accent); color: #fff; font-weight: bold; }
+    .filter-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .pill {
+      border: 1px solid #d8d5cc; background: var(--color-card); color: #5a574e;
+      border-radius: 15px; padding: 7px 16px; cursor: pointer;
+    }
+    .result-count { color: var(--color-text-muted); margin-left: auto; }
+
+    /* ===== TWO COLUMNS: results + chapter ===== */
+    .columns { display: grid; grid-template-columns: 430px 1fr; gap: 16px; align-items: start; }
+    @media (max-width: 960px) { .columns { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--color-card); border: 1px solid var(--color-border);
+      border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+
+    /* --- LEFT: results --- */
+    .results { padding: 16px; }
+    .results h2 { font-size: 13px; letter-spacing: 1.5px; color: var(--color-text-muted); margin-bottom: 8px; }
+    .result-group {
+      background: var(--color-group); border-radius: 6px;
+      padding: 7px 12px; font-size: 13px; font-weight: bold; color: #5a574e;
+    }
+    .result { padding: 14px 4px; border-radius: 8px; cursor: pointer; }
+    .result:hover { background: #f8f6f0; }
+    .result--selected { background: var(--color-selected-bg); border: 1.5px solid var(--color-accent); padding: 14px 12px; }
+    .result-header { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+    .reference { color: var(--color-accent); font-weight: bold; font-size: 15px; }
+    .badge {
+      font-size: 11px; color: #fff; font-weight: bold;
+      border-radius: 10px; padding: 2px 10px;
+    }
+    .badge--both { background: var(--color-accent); }
+    .badge--sense { background: var(--color-sense); }
+    .badge--words { background: var(--color-words); }
+    .result p, .result .text { font-family: var(--font-bible); font-size: 13px; line-height: 1.5; }
+    mark { background: transparent; text-decoration: underline; font-weight: 600; }
+
+    /* --- RIGHT: chapter --- */
+    .chapter { padding: 16px 20px; }
+    .chapter-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .chapter-header h2 { font-size: 16px; }
+    .small-button {
+      border: 1px solid #d8d5cc; background: var(--color-card); color: #5a574e;
+      border-radius: 15px; padding: 6px 14px; font: inherit; font-size: 12px; cursor: pointer;
+    }
+    .ellipsis { text-align: center; color: #b0ada3; margin: 10px 0; }
+    .verse {
+      font-family: var(--font-bible); font-size: 14px; line-height: 1.7;
+      padding: 3px 8px; border-radius: 6px; position: relative;
+    }
+    .verse sup { color: var(--color-accent); font-weight: bold; font-size: 10px; margin-right: 4px; }
+    .verse--selected { background: var(--color-highlight); border: 1.5px solid var(--color-accent); }
+    .verse--selected::after {
+      content: "wynik wybrany"; position: absolute; top: 6px; right: 8px;
+      background: var(--color-accent); color: #fff; font-family: var(--font-ui);
+      font-size: 11px; font-weight: bold; border-radius: 4px; padding: 2px 8px;
+    }
+    .footer-note { color: var(--color-text-muted); font-size: 11px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <main class="layout">
+
+    <!-- ===== HEADER: one search box for all query types.
+         Implementation: the box recognizes a reference (e.g. "J 3,16")
+         and then opens the chapter directly, without a results list. -->
+    <header class="header">
+      <div class="logo">Wyszukiwarka Biblijna <small>SNP 2018</small></div>
+      <div class="search-box">
+        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+          <circle cx="7" cy="7" r="6" fill="none" stroke="#8a877e" stroke-width="2"/>
+          <line x1="12" y1="12" x2="16" y2="16" stroke="#8a877e" stroke-width="2"/>
+        </svg>
+        <input type="search" value="przebaczenie" aria-label="Zapytanie" />
+      </div>
+      <!-- Match-mode switch; default "both" (hybrid search) -->
+      <div class="modes" role="group" aria-label="Tryb dopasowania">
+        <button class="mode" data-mode="sense">sens</button>
+        <button class="mode" data-mode="words">słowa</button>
+        <button class="mode mode--active" data-mode="both">oba</button>
+      </div>
+    </header>
+
+    <div class="filter-bar">
+      <button class="pill">Testament: oba ▾</button>
+      <button class="pill">Księga: wszystkie ▾</button>
+      <span class="result-count">znaleziono: 128 wersetów w 47 fragmentach</span>
+    </div>
+
+    <div class="columns">
+
+      <!-- ===== LEFT COLUMN: results grouped into passages.
+           data-verse links a result to the verse in the chapter (id). -->
+      <section class="card results" aria-label="Wyniki wyszukiwania">
+        <h2>WYNIKI · 128</h2>
+
+        <div class="result-group">Mateusz 6 · 3 trafienia</div>
+        <article class="result result--selected" data-verse="mt-6-14">
+          <div class="result-header">
+            <span class="reference">Mt 6,14</span>
+            <span class="badge badge--both">oba</span>
+          </div>
+          <p>Jeśli bowiem <mark>przeaczycie</mark> ludziom ich przewinienia,
+             to i wam <mark>przebaczy</mark> Ojciec wasz niebiański.</p>
+        </article>
+        <article class="result" data-verse="mt-6-15">
+          <div class="result-header">
+            <span class="reference">Mt 6,15</span>
+            <span class="badge badge--sense">sens</span>
+          </div>
+          <p>Jeśli zaś nie <mark>przeaczycie</mark> ludziom, to i Ojciec wasz
+             nie przebaczy wam waszych przewinień.</p>
+        </article>
+
+        <div class="result-group">Efezjan 4 · 2 trafienia</div>
+        <article class="result" data-verse="ef-4-32">
+          <div class="result-header">
+            <span class="reference">Ef 4,32</span>
+            <span class="badge badge--words">słowa</span>
+          </div>
+          <p>Bądźcie dla siebie dobrani i miłosierni! <mark>Przeaczajcie</mark>
+             sobie nawzajem, tak jak Bóg wam przebaczył.</p>
+        </article>
+
+        <div class="result-group">Kolosan 3 · 2 trafienia</div>
+        <article class="result" data-verse="kol-3-13">
+          <div class="result-header">
+            <span class="reference">Kol 3,13</span>
+            <span class="badge badge--both">oba</span>
+          </div>
+          <p>Wspierajcie się nawzajem i <mark>przeaczajcie</mark> sobie, gdyby ktoś
+             miał coś przeciw drugiemu. Jak Pan przebaczył wam, tak i wy przebaczajcie.</p>
+        </article>
+      </section>
+
+      <!-- ===== RIGHT COLUMN: persistent chapter view.
+           Clicking a result highlights the verse (verse--selected)
+           and scrolls to it. A verse id looks like "mt-6-14". -->
+      <section class="card chapter" aria-label="Rozdział">
+        <div class="chapter-header">
+          <h2>Ewangelia według św. Mateusza · rozdział 6</h2>
+          <button class="small-button">szukaj w rozdziale</button>
+        </div>
+
+        <p class="verse" id="mt-6-1"><sup>1</sup>Baczcie, abyście nie dali jałmużny przed ludźmi, aby was widzieli…</p>
+        <p class="verse" id="mt-6-2"><sup>2</sup>Gdy więc dajesz jałmużnę, nie trąb przed sobą, jak obłudnicy…</p>
+        <p class="ellipsis">· · ·</p>
+        <p class="verse" id="mt-6-12"><sup>12</sup>i <mark>przebacz</mark> nam nasze winy, jak i my przebaczamy tym, którzy nam winni są.</p>
+        <p class="verse" id="mt-6-13"><sup>13</sup>i nie dopuść, abyśmy ulegli pokusie, ale nas zachowaj od złego.</p>
+        <p class="verse verse--selected" id="mt-6-14"><sup>14</sup>Jeśli bowiem <mark>przeaczycie</mark> ludziom ich przewinienia, to i wam <mark>przebaczy</mark> Ojciec wasz niebiański.</p>
+        <p class="verse" id="mt-6-15"><sup>15</sup>Jeśli zaś nie <mark>przeaczycie</mark> ludziom, i Ojciec wasz nie przebaczy wam waszych przewinień.</p>
+        <p class="verse" id="mt-6-16"><sup>16</sup>Gdy poszczecie, nie bądźcie smutni jak obłudnicy…</p>
+        <p class="ellipsis">· · ·</p>
+        <p class="verse" id="mt-6-19"><sup>19</sup>Nie gromadźcie sobie skarbów na ziemi, gdzie mól i rdza niszczą…</p>
+        <p class="verse" id="mt-6-20"><sup>20</sup>Gromadźcie sobie skarby w niebie, gdzie ani mól, ani rdza nie niszczą…</p>
+        <p class="verse" id="mt-6-21"><sup>21</sup>Bo gdzie jest skarb twój, tam będzie i serce twoje.</p>
+        <p class="verse" id="mt-6-22"><sup>22</sup>Lampą ciała jest oko. Jeśli więc twoje oko jest zdrowe…</p>
+        <p class="verse" id="mt-6-23"><sup>23</sup>Nikt nie może dwóm panom służyć. Albo bowiem jednego będzie nienawidził…</p>
+        <p class="verse" id="mt-6-24"><sup>24</sup>Dlatego powiadam wam: nie troszczcie się o życie wasze…</p>
+
+        <p class="footer-note">Szablon GUI (wzorzec dla implementacji). Teksty wersetów przykładowe;
+           podkreślenie = trafienie zapytania; plakietka = tryb dopasowania (oba / sens / słowa).</p>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    // INTERACTION PATTERN (to be reproduced in the implementation):
+    // 1. Clicking a result -> highlight the verse in the chapter and
+    //    scroll to it, without reloading and without leaving the list.
+    // 2. Match-mode switch -> move the active state to the clicked button.
+    // Data is sample data; the implementation fetches it from the search API.
+
+    document.querySelectorAll(".result").forEach(function (result) {
+      result.addEventListener("click", function () {
+        document.querySelectorAll(".result--selected").forEach(function (el) {
+          el.classList.remove("result--selected");
+        });
+        document.querySelectorAll(".verse--selected").forEach(function (el) {
+          el.classList.remove("verse--selected");
+        });
+        result.classList.add("result--selected");
+        var verse = document.getElementById(result.dataset.verse);
+        if (verse) {
+          verse.classList.add("verse--selected");
+          verse.scrollIntoView({ block: "center", behavior: "smooth" });
+        }
+      });
+    });
+
+    document.querySelectorAll(".mode").forEach(function (button) {
+      button.addEventListener("click", function () {
+        document.querySelectorAll(".mode").forEach(function (el) {
+          el.classList.remove("mode--active");
+        });
+        button.classList.add("mode--active");
+      });
+    });
+  </script>
+</body>
+</html>
