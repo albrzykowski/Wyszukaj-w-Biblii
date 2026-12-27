@@ -175,6 +175,7 @@ class SearchService:
                 filters=filters,
                 depth=FRAGMENT_COUNT_DEPTH,
                 ascii_fallback_threshold=self._config.ascii_fallback_threshold,
+                min_dense_score=self._config.min_dense_score,
             )
         except Exception:
             return {"status": "error", "message": DB_ERROR_MESSAGE}

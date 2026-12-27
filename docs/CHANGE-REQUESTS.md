@@ -72,11 +72,13 @@ nad sekcją podajemy tylko metadane: plik źródłowy i stan wdrożenia.
 
 ### CR-3 | 2026-12-27 | Próg podobieństwa dla trafień gęstych (tryby `sens`/`oba`)
 
-*(szkic zgłoszenia; do decyzji użytkownika — bez zmian w kodzie do czasu
-przyjęcia; znalezisko pentestu z 2026-12-27)*
+*(przyjęty i wdrożony 2026-12-27 (v0.7); znalezisko pentestu z 2026-12-27;
+wartość progu: MIN_DENSE_SCORE = 0.4 (konfiguracja, D-S-10); do strojenia)*
 
-- **Status:** proponowany — treść do decyzji użytkownika; wartość progu
-  do strojenia.
+- **Status:** przyjęty i wdrożony — progu pilnują testy jednostkowe
+  (repozytorium) i akceptacyjne; filtr działa w repozytorium, więc
+  licznik, fragmenty i „cd." liczone są z przefiltrowanej listy
+  (spójność D-S-9 z definicji).
 - **Problem:** kosinus podobieństwa BGE-M3 jest > 0 dla dowolnej pary
   polskich tekstów, więc w trybach `sens`/`oba` TRAFIA WSZYSTKO:
   bezsensowne zapytanie `zxqjvkw` dało 103/103 „trafienia" na bazie

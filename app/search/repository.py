@@ -106,11 +106,14 @@ class SearchRepository:
         filters: SearchFilters | None = None,
         depth: int = 10_000,
         ascii_fallback_threshold: int,
+        min_dense_score: float,
     ) -> list[SearchHit]:
         """Full ranking up to `depth`: one stable order for pages and counts.
 
         The service slices pages from this list, counts matched verses and
         fragments (W-S-7) and reads the previous hit for the "cd." marker.
+        Dense-only hits below `min_dense_score` are dropped (CR-3); lexical
+        hits are never thresholded.
         """
         if depth < 0:
             raise ValueError("depth must be non-negative")
@@ -120,6 +123,7 @@ class SearchRepository:
             _build_filter(filters),
             limit=depth,
             ascii_fallback_threshold=ascii_fallback_threshold,
+            min_dense_score=min_dense_score,
         )
 
     def _execute(
@@ -130,22 +134,35 @@ class SearchRepository:
         *,
         limit: int,
         ascii_fallback_threshold: int,
+        min_dense_score: float,
     ) -> list[SearchHit]:
         if mode not in MODES:
             raise ValueError(f"unknown search mode: {mode}")
         if limit == 0:
             return []
         if mode == "sens":
-            return self._query_dense(query, limit=limit, qfilter=qfilter)
+            return self._query_dense(
+                query, limit=limit, qfilter=qfilter, min_dense_score=min_dense_score
+            )
 
         names = self._lexical_names(include_ascii=not query.has_diacritics)
         hits = self._fused_search(
-            query, names, include_dense=(mode == "oba"), limit=limit, qfilter=qfilter
+            query,
+            names,
+            include_dense=(mode == "oba"),
+            limit=limit,
+            qfilter=qfilter,
+            min_dense_score=min_dense_score,
         )
         if query.has_diacritics and len(hits) < ascii_fallback_threshold:
             names = self._lexical_names(include_ascii=True)
             hits = self._fused_search(
-                query, names, include_dense=(mode == "oba"), limit=limit, qfilter=qfilter
+                query,
+                names,
+                include_dense=(mode == "oba"),
+                limit=limit,
+                qfilter=qfilter,
+                min_dense_score=min_dense_score,
             )
         return hits
 
@@ -166,7 +183,12 @@ class SearchRepository:
         }[name]
 
     def _query_dense(
-        self, query: QueryVectors, *, limit: int, qfilter: models.Filter | None
+        self,
+        query: QueryVectors,
+        *,
+        limit: int,
+        qfilter: models.Filter | None,
+        min_dense_score: float,
     ) -> list[SearchHit]:
         response = self._client.query_points(
             collection_name=self._collection,
@@ -177,8 +199,13 @@ class SearchRepository:
             with_payload=HIT_PAYLOAD_FIELDS,
             with_vectors=False,
         )
-        # Cosine 0 means no semantic relation; drop Qdrant's zero-score fillers.
-        return [_hit(p, {DENSE_NAME}) for p in response.points if (p.score or 0.0) > 0.0]
+        # The score IS the cosine: drop zero-score fillers and, per CR-3,
+        # hits below the similarity threshold.
+        return [
+            _hit(p, {DENSE_NAME})
+            for p in response.points
+            if (p.score or 0.0) > 0.0 and (p.score or 0.0) >= min_dense_score
+        ]
 
     def _fused_search(
         self,
@@ -188,6 +215,7 @@ class SearchRepository:
         include_dense: bool,
         limit: int,
         qfilter: models.Filter | None,
+        min_dense_score: float,
     ) -> list[SearchHit]:
         # Dense first, then lexical, matching W-S-5 index order.
         used = ([DENSE_NAME] if include_dense else []) + names
@@ -220,5 +248,13 @@ class SearchRepository:
             ]
             if not positive:
                 continue
-            hits.append(_hit(p, {used[i] for i in positive}))
+            sources = {used[i] for i in positive}
+            # CR-3: a DENSE-ONLY hit must clear the similarity threshold.
+            # The fused RRF score is a rank sum, not a cosine — the cosine
+            # lives in the dense prefetch result.
+            if sources == {DENSE_NAME}:
+                dense_score = float(p.prefetch[used.index(DENSE_NAME)].score or 0.0)
+                if dense_score < min_dense_score:
+                    continue
+            hits.append(_hit(p, sources))
         return hits

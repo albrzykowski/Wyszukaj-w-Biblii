@@ -100,7 +100,11 @@ def test_ws5_sens_mode_queries_dense_only_no_fusion() -> None:
     repo = SearchRepository(client)
 
     hits = repo.ranking(
-        query=_qv(diacritic=True), mode="sens", filters=_filters(), ascii_fallback_threshold=10
+        query=_qv(diacritic=True),
+        mode="sens",
+        filters=_filters(),
+        ascii_fallback_threshold=10,
+        min_dense_score=0.0,
     )
 
     assert [h.point_id for h in hits] == ["p1"]
@@ -124,7 +128,11 @@ def test_ws5_slowa_diacritic_uses_raw_lemma_then_fallback_ascii() -> None:
     repo = SearchRepository(client)
 
     hits = repo.ranking(
-        query=_qv(diacritic=True), mode="słowa", filters=None, ascii_fallback_threshold=2
+        query=_qv(diacritic=True),
+        mode="słowa",
+        filters=None,
+        ascii_fallback_threshold=2,
+        min_dense_score=0.0,
     )
 
     assert [h.point_id for h in hits] == ["a", "b"]
@@ -149,7 +157,11 @@ def test_ws5_slowa_diacritic_no_fallback_when_hits_at_threshold() -> None:
     repo = SearchRepository(client)
 
     hits = repo.ranking(
-        query=_qv(diacritic=True), mode="słowa", filters=None, ascii_fallback_threshold=2
+        query=_qv(diacritic=True),
+        mode="słowa",
+        filters=None,
+        ascii_fallback_threshold=2,
+        min_dense_score=0.0,
     )
 
     assert len(hits) == 2
@@ -162,7 +174,11 @@ def test_ws5_slowa_no_diacritic_includes_ascii_from_start() -> None:
     repo = SearchRepository(client)
 
     hits = repo.ranking(
-        query=_qv(diacritic=False), mode="słowa", filters=None, ascii_fallback_threshold=10
+        query=_qv(diacritic=False),
+        mode="słowa",
+        filters=None,
+        ascii_fallback_threshold=10,
+        min_dense_score=0.0,
     )
 
     assert [h.point_id for h in hits] == ["a"]
@@ -184,7 +200,11 @@ def test_ws5_oba_includes_dense_and_lexical() -> None:
     repo = SearchRepository(client)
 
     hits = repo.ranking(
-        query=_qv(diacritic=False), mode="oba", filters=None, ascii_fallback_threshold=10
+        query=_qv(diacritic=False),
+        mode="oba",
+        filters=None,
+        ascii_fallback_threshold=10,
+        min_dense_score=0.0,
     )
 
     assert [h.point_id for h in hits] == ["a", "b"]
@@ -213,7 +233,11 @@ def test_ws5_zero_score_filler_points_are_dropped() -> None:
     repo = SearchRepository(client)
 
     hits = repo.ranking(
-        query=_qv(diacritic=True), mode="słowa", filters=None, ascii_fallback_threshold=10
+        query=_qv(diacritic=True),
+        mode="słowa",
+        filters=None,
+        ascii_fallback_threshold=10,
+        min_dense_score=0.0,
     )
 
     assert [h.point_id for h in hits] == ["a"]
@@ -224,7 +248,11 @@ def test_filters_are_attached_to_every_prefetch_and_the_query() -> None:
     repo = SearchRepository(client)
 
     repo.ranking(
-        query=_qv(diacritic=True), mode="słowa", filters=_filters(), ascii_fallback_threshold=10
+        query=_qv(diacritic=True),
+        mode="słowa",
+        filters=_filters(),
+        ascii_fallback_threshold=10,
+        min_dense_score=0.0,
     )
 
     search_filter = client.calls[0]["query_filter"]
@@ -240,7 +268,12 @@ def test_ranking_depth_caps_the_fetched_list() -> None:
     repo = SearchRepository(client)
 
     hits = repo.ranking(
-        query=_qv(diacritic=True), mode="słowa", filters=None, depth=3, ascii_fallback_threshold=0
+        query=_qv(diacritic=True),
+        mode="słowa",
+        filters=None,
+        depth=3,
+        ascii_fallback_threshold=0,
+        min_dense_score=0.0,
     )
 
     assert [h.point_id for h in hits] == ["p0", "p1", "p2"]
@@ -272,4 +305,145 @@ def test_chapter_fetch_uses_scroll_and_sorts_by_verse() -> None:
 def test_unknown_mode_is_rejected(mode: str) -> None:
     repo = SearchRepository(FakeQdrantClient())
     with pytest.raises(ValueError, match="unknown search mode"):
-        repo.ranking(query=_qv(diacritic=True), mode=mode, ascii_fallback_threshold=10)
+        repo.ranking(
+            query=_qv(diacritic=True), mode=mode, ascii_fallback_threshold=10, min_dense_score=0.0
+        )
+
+
+def test_cr3_dense_only_hits_below_threshold_are_dropped() -> None:
+    # Dense-only hit with a weak cosine is not a "hit" (CR-3).
+    client = FakeQdrantClient(
+        responses=[
+            [
+                _Point(
+                    id="weak",
+                    score=0.9,
+                    payload={"reference": "w"},
+                    prefetch=[models.PrefetchResult(score=0.2)],
+                ),
+                _Point(
+                    id="strong",
+                    score=0.8,
+                    payload={"reference": "s"},
+                    prefetch=[models.PrefetchResult(score=0.5)],
+                ),
+            ],
+            [
+                _Point(
+                    id="weak",
+                    score=0.9,
+                    payload={"reference": "w"},
+                    prefetch=[models.PrefetchResult(score=0.2)],
+                ),
+                _Point(
+                    id="strong",
+                    score=0.8,
+                    payload={"reference": "s"},
+                    prefetch=[models.PrefetchResult(score=0.5)],
+                ),
+            ],
+        ]
+    )
+    repo = SearchRepository(client)
+
+    hits = repo.ranking(
+        query=_qv(diacritic=True),
+        mode="oba",
+        filters=None,
+        ascii_fallback_threshold=10,
+        min_dense_score=0.4,
+    )
+
+    assert [h.point_id for h in hits] == ["strong"]
+
+
+def test_cr3_lexical_hits_are_never_thresholded() -> None:
+    # A hit with any lexical source stays regardless of the dense score.
+    client = FakeQdrantClient(
+        responses=[
+            [
+                _Point(
+                    id="mixed",
+                    score=0.9,
+                    payload={"reference": "m"},
+                    prefetch=[models.PrefetchResult(score=0.05), models.PrefetchResult(score=3.0)],
+                )
+            ],
+            [
+                _Point(
+                    id="mixed",
+                    score=0.9,
+                    payload={"reference": "m"},
+                    prefetch=[models.PrefetchResult(score=0.05), models.PrefetchResult(score=3.0)],
+                )
+            ],
+        ]
+    )
+    repo = SearchRepository(client)
+
+    hits = repo.ranking(
+        query=_qv(diacritic=True),
+        mode="oba",
+        filters=None,
+        ascii_fallback_threshold=10,
+        min_dense_score=0.4,
+    )
+
+    assert [h.point_id for h in hits] == ["mixed"]
+    assert hits[0].sources == {DENSE_NAME, BM25_RAW}
+
+
+def test_cr3_sens_mode_respects_the_threshold() -> None:
+    client = FakeQdrantClient(
+        responses=[
+            [
+                _Point(id="weak", score=0.2, payload={"reference": "w"}),
+                _Point(id="strong", score=0.6, payload={"reference": "s"}),
+            ]
+        ]
+    )
+    repo = SearchRepository(client)
+
+    hits = repo.ranking(
+        query=_qv(diacritic=True),
+        mode="sens",
+        filters=None,
+        ascii_fallback_threshold=10,
+        min_dense_score=0.4,
+    )
+
+    assert [h.point_id for h in hits] == ["strong"]
+
+
+def test_cr3_threshold_zero_disables_filtering() -> None:
+    client = FakeQdrantClient(
+        responses=[
+            [
+                _Point(
+                    id="weak",
+                    score=0.9,
+                    payload={"reference": "w"},
+                    prefetch=[models.PrefetchResult(score=0.05)],
+                )
+            ],
+            [
+                _Point(
+                    id="weak",
+                    score=0.9,
+                    payload={"reference": "w"},
+                    prefetch=[models.PrefetchResult(score=0.05)],
+                )
+            ],
+        ]
+    )
+    repo = SearchRepository(client)
+
+    hits = repo.ranking(
+        query=_qv(diacritic=True),
+        mode="oba",
+        filters=None,
+        ascii_fallback_threshold=10,
+        min_dense_score=0.0,
+    )
+
+    assert [h.point_id for h in hits] == ["weak"]

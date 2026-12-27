@@ -99,7 +99,8 @@ błędne odniesienie, niedostępna baza) wracają z kodem HTTP 200
 i rozstrzygnięciem w polu `status`.
 
 Parametry strojenia (liczba wyników na stronę, próg zapasu ASCII,
-włączenie rerankera) można zmienić w pliku `config/search.toml`.
+włączenie rerankera, próg podobieństwa gęstego `min_dense_score` — CR-3)
+można zmienić w pliku `config/search.toml`.
 
 ## Wyszukiwanie w Dockerze
 
