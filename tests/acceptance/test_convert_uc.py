@@ -126,3 +126,24 @@ def test_cr18_real_bg1875_module(tmp_path: Path) -> None:
     )
     assert "<RF" not in dst.read_text(encoding="utf-8-sig")
     assert "<TS" not in dst.read_text(encoding="utf-8-sig")
+
+
+@pytest.mark.real_e2e
+def test_cr18_real_wujek1599_module(tmp_path: Path) -> None:
+    src = REPO_ROOT / "data" / "Biblia Jakuba Wujka_1599_-_v.bbl.mybible"
+    if not src.is_file():
+        pytest.skip("data/Biblia Jakuba Wujka_1599_-_v.bbl.mybible not available")
+    dst = tmp_path / "wujek1599.xml"
+    run = _cli(f"--input={src}", f"--output={dst}")
+    assert run.returncode == 0, run.stderr
+    assert "Converted 66 books, 1189 chapters, 31102 verses." in run.stdout
+    assert "Removed markup blocks: 0" in run.stdout
+    assert "Warnings: 0" in run.stdout
+    records = parse_bible_xml(dst)
+    by_ref = {(r.book_number, r.chapter, r.verse): r.text for r in records}
+    assert by_ref[(1, 1, 1)] == "Na początku stworzył Bóg niebo i ziemię."
+    assert (
+        by_ref[(43, 3, 16)]
+        == "Abowiem tak Bóg umiłował świat, że Syna swego jednorodzonego dał, "
+        "aby wszelki, kto wierzy weń, nie zginął, ale miał żywot wieczny."
+    )
