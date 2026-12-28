@@ -229,9 +229,11 @@ w specyfikację przy jej następnej rewizji)*
 
 ### CR-12 | 2026-12-28 | Trzeci styl podkreślenia dla trafień lematycznych
 
-*(przyjęty przez użytkownika 2026-12-28; do wdrożenia)*
+*(przyjęty przez użytkownika 2026-12-28; WDROŻONY 2026-12-28 (v0.7); commit `5bb9f9b`; plan: `cr12-implementation.md`)*
 
-- **Status:** przyjęty — do wdrożenia (plan powstaje przy wykonywaniu).
+- **Status:** wdrożony — kreskowane podkreślenia trafień lematycznych
+  (payload `text_lemma` + lematyzowane zapytanie), trzeci przykład
+  w legendzie i tooltip.
 - **Problem:** trafienia pasujące TYLKO przez lemat (np. zapytanie „co"
   trafia „czego"/„czym": lemat „co") mają plakietkę „słowa", ale PUSTE
   podkreślenia — W-S-8 zna tylko style: pełne (dokładne) i kropkowane
@@ -247,9 +249,10 @@ w specyfikację przy jej następnej rewizji)*
 
 ### CR-13 | 2026-12-28 | Zapytanie bez znaków słownych → „no_matches"
 
-*(przyjęty przez użytkownika 2026-12-28; do wdrożenia)*
+*(przyjęty przez użytkownika 2026-12-28; WDROŻONY 2026-12-28 (v0.7); commit `1f959bc`; plan: `cr13-implementation.md`)*
 
-- **Status:** przyjęty — do wdrożenia (plan powstaje przy wykonywaniu).
+- **Status:** wdrożony — zapytanie bez znaku `\w` daje od razu
+  `no_matches`, bez wywołań modeli i bazy (W-S-3, W-S-11).
 - **Problem:** zapytanie złożone wyłącznie z interpunkcji („  ,,  ")
   przechodzi przez cały proces (normalizacja daje niepusty tekst) i realny
   BGE-M3 daje kosinus ≥ progu (CR-3) dla kilkunastu wersetów — użytkownik
@@ -376,10 +379,11 @@ decyzje: ADR-14)*
 
 ### CR-17 | 2026-12-28 | Znak dolnego oszacowania liczników (próg głębokości 10 000)
 
-*(przyjęty przez użytkownika 2026-12-28; do wdrożenia — plan:
-`cr17-implementation.md`)*
+*(przyjęty przez użytkownika 2026-12-28; WDROŻONY 2026-12-28 (v0.7); commit `60cf2bc`; plan: `cr17-implementation.md`)*
 
-- **Status:** przyjęty — do wdrożenia.
+- **Status:** wdrożony — API dodaje `counts_capped: true` przy osiągnięciu
+  głębokości 10 000; GUI pokazuje znak `+` przy licznikach i pagerze
+  („10 000+ wersetów", „400+ stron").
 - **Problem:** przy zapytaniu z >10 000 trafień (pełny korpus) OBA liczniki
   (wersety i fragmenty) są dolnym oszacowaniem pokazywanym jak dokładne:
   counts.verses = 10 000, pager = 400 stron, strony 401+ → „no_matches".

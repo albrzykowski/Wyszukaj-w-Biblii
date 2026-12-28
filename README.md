@@ -89,14 +89,27 @@ i `PORT` zmieniają adres) i obsługuje:
 - `http://127.0.0.1:8000/` — interfejs wyszukiwarki (dwie kolumny:
   wyniki i rozdział; bez bibliotek JS),
 - `GET /api/search?q=...&mode=...&testament=...&book=...&page=...` —
-  wyszukiwanie (`mode`: `sens` / `slowa` / `oba`, domyślnie `oba`;
-  rozpoznanie odniesienia typu „J 3,16" działa automatycznie),
+  wyszukiwanie (`mode`: `sens` / `słowa` (również `slowa`) / `oba`,
+  domyślnie `oba`; rozpoznanie odniesienia typu „J 3,16" działa
+  automatycznie),
 - `GET /api/chapter?book=...&chapter=...` — tekst rozdziału,
 - `GET /api/books` — lista ksiąg (dla filtru w interfejsie).
 
 Odpowiedzi są w JSON; wszystkie stany aplikacji (brak wyników,
 błędne odniesienie, niedostępna baza) wracają z kodem HTTP 200
 i rozstrzygnięciem w polu `status`.
+
+Podkreślenia dopasowanych słów mają trzy style: pełne (dopasowanie
+dokładne), kropkowane (uproszczenie ASCII) i kreskowane (odmieniona
+forma, dopasowanie po lemacie — CR-12). Gdy wyniki zawierają styl
+kropkowany lub kreskowany, nad listą pojawia się legenda, a najechanie
+kursorem na podkreślony fragment wyjaśnia powód trafienia.
+
+Zapytanie bez żadnego znaku słownego (`\w`, np. same znaki
+interpunkcyjne) zwraca od razu `no_matches` (CR-13). Gdy ranking
+osiągnie głębokość 10 000, odpowiedź zawiera `counts_capped: true`,
+a licznik i pager w interfejsie oznaczają dolne oszacowanie znakiem
+`+` (np. `10 000+`, `400+ stron` — CR-17).
 
 Parametry strojenia (liczba wyników na stronę, próg zapasu ASCII,
 włączenie rerankera, próg podobieństwa gęstego `min_dense_score` — CR-3)

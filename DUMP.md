@@ -28,10 +28,11 @@ słowne BM25), a także otworzyć miejsce w Biblii po odniesieniu
    i `books` (JSON). Łączy wyniki z kilku indeksów metodą RRF,
    porządkuje je ponownie modelem BGE (tylko w trybach „sens"
    i „oba"), grupuje w fragmenty rozdziałów i oznacza powód
-   trafienia (plakietki: „oba", „sens", „słowa"). Rozpoznaje też
-   odniesienia (np. „J 3,16") i otwiera rozdział. Serwer i ładowanie
-   są też dostępne jako usługi Dockera (`docker compose up search`,
-   `docker compose run --rm load`; ADR-15).
+   trafienia (plakietki: „oba", „sens", „słowa") oraz podkreśla
+   dopasowane słowa trzema stylami (pełne, kropkowane, kreskowane —
+   CR-12). Rozpoznaje też odniesienia (np. „J 3,16") i otwiera
+   rozdział. Serwer i ładowanie są też dostępne jako usługi Dockera
+   (`docker compose up search`, `docker compose run --rm load`; ADR-15).
 3. **Interfejs użytkownika** (`app/search/static/`, gotowe) —
    czysty JavaScript bez bibliotek, według wzorca
    `docs/szablon-gui-wyszukiwarki-html.html`. Dwie kolumny: wyniki
@@ -63,6 +64,9 @@ Jedna kolekcja Qdrant: `bible_snp`. Jeden werset = jeden wpis.
 | CR-1: pole `text_ascii`, indeks `bm25_ascii` | zaimplementowane |
 | CR-2: partie, równoległość, postęp ładowania | zaimplementowane |
 | CR-3: małe litery w indeksach | rozwiązane badaniem: tokenizer już to robi; dedykowany test tokenizatora: nadal do dodania (ADR-11 opiera się dziś na teście akceptacyjnym „laska”) |
+| CR-12: kreskowane podkreślenia trafień lematycznych | zaimplementowane |
+| CR-13: zapytanie bez znaków słownych → `no_matches` | zaimplementowane |
+| CR-17: znak `+` przy ograniczonych licznikach | zaimplementowane |
 | Specyfikacja wyszukiwania (SPEC-SEARCH v0.4) | gotowa i zaimplementowana |
 | Interfejs użytkownika | zaimplementowany (czysty JS, wg wzorca) |
 
@@ -102,7 +106,7 @@ z interfejsem).
 - Testy jednostkowe: baza i modele są udawane (mockowane); uruchamiamy
   je w środowisku nix (z node).
 - Testy GUI (jsdom): prawdziwy `index.html` + prawdziwy `app.js` w jsdom
-  z atrapą `fetch` (16 testów); wymagają jednorazowego `npm install`
+  z atrapą `fetch` (19 testów); wymagają jednorazowego `npm install`
   i node z nix-shell; wrapper pytest uruchamia je automatycznie, gdy
   są dostępne. Przed każdą zmianą `app/search/static/` przechodzimy
   też listę `tests/manual/gui-checklist.md`.
