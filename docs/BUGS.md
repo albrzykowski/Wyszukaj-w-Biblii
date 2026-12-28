@@ -44,8 +44,10 @@ Jeden błąd = jedna sekcja; status aktualizujemy w miejscu
 
 ## BUG-2 | 2026-12-27 | Odniesienie z separatorem spacji nie jest rozpoznawane
 
-- **Status:** w naprawie — poprawiona w kodzie i wdrożona; czeka na
-  potwierdzenie użytkownika w przeglądarce.
+- **Status:** NAPRAWIONY (2026-12-27; naprawa `17fe82a`: prefiksy ksiąg
+  longest-first z fallbackiem; wdrożone w kontenerze, zweryfikowane:
+  `rdz 1 3` → rozdział 1; potwierdzone — użytkownik kontynuował testy bez
+  nawrotu objawu).
 - **Objaw:** wyszukanie `rdz 1 3` daje listę wyników (tekst), a ma otworzyć
   Rdz 1 z podświetlonym wersem 3. `Rdz 1,3` działa poprawnie.
 - **Oczekiwanie:** W-S-2 krok 3 — „jeśli po niej stoi kolejna liczba
