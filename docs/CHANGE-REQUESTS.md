@@ -414,7 +414,8 @@ dostępny do wglądu i zweryfikowany bezpośrednio — patrz pkt „Ustalenie
 z weryfikacji"; zakres na wyraźne polecenie użytkownika: TYLKO konwerter,
 bez zmian w architekturze bazy)*
 
-- **Status:** wdrożony 2026-12-28 (`6e2b6ea`; plan: `cr18-implementation.md`).
+- **Status:** wdrożony 2026-12-28 (`6e2b6ea`; rozszerzenie z testów
+  BW/BWP/NBG: `c51a055`; plan: `cr18-implementation.md`).
 - **Ustalenie z weryfikacji (2026-12-28):** `data/BG1875.bbl.mybible`,
   mimo rozszerzenia `.mybible`, jest modułem **MySword** (tabele
   `Bible(Book, Chapter, Verse, Scripture)` i `Details`; numery ksiąg
@@ -530,3 +531,36 @@ bez zmian w architekturze bazy)*
   ślepego mapowania numerów); przekłady z inną wersyfikacją
   przerwią konwersję na warunku liczby rozdziałów (celowe:
   dane niezgodne z tabelą ksiąg nie mogą wejść do bazy cicho).
+- **Rozszerzenie z testów na modułach BW / BWP / NBG (2026-12-28,
+  decyzja użytkownika: zaktualizować CR-18 i zaimplementować ponownie):**
+  testy na pięciu nowych modułach MySword ujawniły trzy przypadki
+  brzegowe; zasady ich obsługi (deterministyczne, wpisane do CR):
+  1. *Znaczniki układu* `<CM>` (koniec akapitu), `<CL>` (łamanie
+     wiersza), `<CI>` (separator) — zgodnie ze specyfikacją MySword
+     to znaczniki układu, nie treść: usuwane, treść zostaje,
+     `<CI>` daje spację; zliczane w raporcie jako „odcinek
+     znaczników" (inna kategoria niż bloki usuwane z treścią).
+  2. *Zdublowany tekst przy `<CM>`* (BW): moduł BW 1975 zawiera
+     714 wersetów, w których tekst przed `<CM>` jest dokładnym
+     powtórzeniem (A + spacja + A); to wada danych modułu, nie
+     reguła przekładu. Reguła: jeżeli werset zawierał znacznik
+     układu, a tekst po oczyszczeniu jest dokładnym podwojeniem
+     (A + opcjonalna spacja + A), zapad się do A; zliczone w
+     raporcie („zdublowane wersety"). Wersety bez podwojenia
+     zostają bez zmian; puste po oczyszczeniu → ostrzeżenie
+     (istniejąca reguła).
+  3. *Literały w nawiasach ostrokątnych* (BWP, Ap 16,15): ciąg
+     `<...>` jest traktowany jak znacznik tylko, gdy po sparsowaniu
+     ma poprawną budowę znacznika (nazwa ASCII + opcjonalne
+     atrybuty `atrybut=wartość`); w przeciwnym razie jest tekstem
+     dosłownym (zapisany z escapowaniem `&lt;`/`&gt;`). Samotny `<`
+     bez zamykającego `>` nadal przerywa konwersję (świadomość
+     uszkodzonych danych); nieznany, ale poprawny znacznik nadal
+     przerywa (strażnik z CR pkt 4 bez zmian).
+  4. *Wersyfikacja* (NBG: Jl ma 4 rozdziały, Ml — 3, zgodnie
+     z wersyfikacją hebrajską): luka w numeracji rozdziałów
+     w środku księgi → nadal PRZERWANIE (uszkodzenie danych);
+     różnica samej liczby rozdziałów względem `books.py` (bez luk)
+     → OSTRZEŻENIE, konwersja trwa ( zmiana względem pkt 5:
+     różna wersyfikacja jest cechą przekładu, nie błędem
+     konwersji; ostrzeżenie zachowuje widoczność).
