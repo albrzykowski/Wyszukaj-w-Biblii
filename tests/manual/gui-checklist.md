@@ -32,6 +32,8 @@ Na każdym kroku konsola przeglądarki (F12) ma być czysta — bez błędów.
       przejdź na następną stronę i wróć: wyniki, licznik i zaznaczenie
       są spójne (bez luk i powtórzeń).
 - [ ] Przyciski „poprzednia/następna strona" wyłączają się na krańcach.
+- [ ] Wyniki poniżej progu 10 000 nie mają znaku `+` przy licznikach;
+      przy wynikach sięgających progu licznik i pager pokazują `+` (CR-17).
 
 ## 4. Odniesienia i stany specjalne
 

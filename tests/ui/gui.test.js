@@ -310,6 +310,38 @@ test("cr12_legend_shows_for_dashed_results_and_survives_chapter_click", async ()
   assert.equal(gui.document.getElementById("status").hidden, false);
 });
 
+// CR-17: capped counters show the "+" lower-bound marker while paging uses
+// the real numbers.
+test("cr17_capped_counters_show_lower_bound_marker", async () => {
+  const gui = await loadGui([]);
+  const verse = shapedVerse("p1", 1, 1, 1, "światło", "oba");
+  gui.window.handleSearchResponse(
+    resultsPayload(
+      [resultItem(1, 1, [verse])],
+      { verses: 10000, fragments: 1200 },
+      { page: 1, total_pages: 400 },
+      true
+    )
+  );
+
+  assert.equal(
+    gui.document.getElementById("result-count").textContent,
+    "znaleziono: 10 000+ wersetów w 1 200+ fragmentach"
+  );
+  assert.equal(gui.document.getElementById("results-title").textContent, "WYNIKI · 10 000+");
+  assert.equal(gui.document.getElementById("page-info").textContent, "strona 1 z 400+ stron");
+  assert.equal(gui.window.state.totalPages, 400);
+
+  gui.window.handleSearchResponse(
+    resultsPayload([resultItem(1, 1, [verse])], { verses: 23, fragments: 2 }, { page: 1, total_pages: 2 })
+  );
+  assert.equal(
+    gui.document.getElementById("result-count").textContent,
+    "znaleziono: 23 wersety w 2 fragmentach"
+  );
+  assert.equal(gui.document.getElementById("page-info").textContent, "strona 1 z 2");
+});
+
 // ISSUE-2: the counter line uses correct Polish plural forms.
 test("issue2_counter_uses_polish_plural_forms", async () => {
   const gui = await loadGui([]);

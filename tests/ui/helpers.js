@@ -34,13 +34,14 @@ function abbr(bookNumber) {
   return { 1: "Rdz", 2: "Wj" }[bookNumber] || "??";
 }
 
-function resultsPayload(items, counts, paging) {
+function resultsPayload(items, counts, paging, countsCapped) {
   return {
     status: "ok",
     type: "results",
     items,
     counts: counts || { verses: 2, fragments: 1 },
     paging: paging || { page: 1, total_pages: 1 },
+    ...(countsCapped ? { counts_capped: true } : {}),
   };
 }
 

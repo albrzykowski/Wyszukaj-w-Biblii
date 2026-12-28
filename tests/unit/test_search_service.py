@@ -275,6 +275,21 @@ def test_cr13_wordless_queries_return_no_matches_without_model_calls() -> None:
     assert repo.calls == []
 
 
+def test_cr17_service_marks_capped_ranking(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.search.shaping as shaping_module
+
+    monkeypatch.setattr(shaping_module, "FRAGMENT_COUNT_DEPTH", 3)
+    svc, repo, _, _ = _service()
+    repo.ranking_hits = [_hit(i) for i in range(1, 4)]
+
+    result = svc.search(query="światło", mode="słowa")
+    assert result["counts_capped"] is True
+    assert result["counts"]["verses"] == 3
+
+    repo.ranking_hits = repo.ranking_hits[:2]
+    assert "counts_capped" not in svc.search(query="światło", mode="słowa")
+
+
 def test_ws11_page_past_the_end_is_no_matches() -> None:
     svc, repo, _, _ = _service(config=SearchConfig(results_per_page=2))
     repo.ranking_hits = [_hit(1)]

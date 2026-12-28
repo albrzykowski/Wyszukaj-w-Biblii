@@ -236,3 +236,27 @@ def test_ds1_shape_page_has_items_counts_and_paging() -> None:
     assert item["label"] == "Rdz 1 · cd. · 2 trafienia"
     assert [v["badge"] for v in item["verses"]] == ["sens", "słowa"]
     assert item["verses"][0]["underlines"] == [{"start": 0, "length": 3, "style": "dotted"}]
+
+
+def test_cr17_counts_capped_flag_only_at_depth_boundary() -> None:
+    page = shape_page(
+        [_hit("p1")],
+        query="bog",
+        page=1,
+        results_per_page=25,
+        total_verses=FRAGMENT_COUNT_DEPTH,
+        total_fragments=300,
+    )
+    assert page["counts_capped"] is True
+    assert page["counts"] == {"verses": FRAGMENT_COUNT_DEPTH, "fragments": 300}
+    assert page["paging"]["total_pages"] == FRAGMENT_COUNT_DEPTH // 25
+
+    uncapped = shape_page(
+        [_hit("p1")],
+        query="bog",
+        page=1,
+        results_per_page=25,
+        total_verses=FRAGMENT_COUNT_DEPTH - 1,
+        total_fragments=300,
+    )
+    assert "counts_capped" not in uncapped

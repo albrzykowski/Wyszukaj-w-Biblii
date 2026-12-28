@@ -198,8 +198,12 @@ def shape_page(
         }
         for f in fragments
     ]
-    return {
+    payload: dict[str, Any] = {
         "items": items,
         "counts": {"verses": total_verses, "fragments": total_fragments},
         "paging": {"page": page, "total_pages": total_pages(total_verses, results_per_page)},
     }
+    if total_verses >= FRAGMENT_COUNT_DEPTH:
+        # CR-17: the ranking reached its depth, so both counters are lower bounds.
+        payload["counts_capped"] = True
+    return payload

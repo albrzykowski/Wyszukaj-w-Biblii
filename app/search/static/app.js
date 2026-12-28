@@ -164,18 +164,28 @@ function formatPlural(count, one, few, many) {
   return many;
 }
 
+// Polish thousands separator (space), deterministic across runtimes.
+function formatNumber(count) {
+  return String(count).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+}
+
 function renderResults(data) {
   var list = $("results-list");
   var fragment = document.createDocumentFragment();
   var count = data.counts || { verses: 0, fragments: 0 };
-  $("results-title").textContent = "WYNIKI · " + count.verses;
+  // CR-17: when the ranking hit its depth, both counters and the pager are
+  // lower bounds — show the "+" marker, but keep real numbers for paging.
+  var lowerBound = data.counts_capped === true ? "+" : "";
+  $("results-title").textContent = "WYNIKI · " + formatNumber(count.verses) + lowerBound;
   $("result-count").textContent =
     "znaleziono: " +
-    count.verses +
+    formatNumber(count.verses) +
+    lowerBound +
     " " +
     formatPlural(count.verses, "werset", "wersety", "wersetów") +
     " w " +
-    count.fragments +
+    formatNumber(count.fragments) +
+    lowerBound +
     " " +
     formatPlural(count.fragments, "fragmencie", "fragmentach", "fragmentach");
 
@@ -220,7 +230,9 @@ function renderResults(data) {
   var pager = $("pager");
   pager.hidden = data.paging.total_pages <= 1;
   state.totalPages = data.paging.total_pages;
-  $("page-info").textContent = "strona " + data.paging.page + " z " + data.paging.total_pages;
+  $("page-info").textContent =
+    "strona " + data.paging.page + " z " + formatNumber(data.paging.total_pages) + lowerBound +
+    (lowerBound ? " stron" : "");
   $("prev-page").disabled = data.paging.page <= 1;
   $("next-page").disabled = data.paging.page >= data.paging.total_pages;
 
