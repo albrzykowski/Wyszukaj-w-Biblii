@@ -24,7 +24,7 @@ def test_embedder_returns_named_vectors() -> None:
     assert res["bm25_raw"]["indices"] == [1]
     assert res["bm25_raw"]["values"] == [1.0]
     assert res["bm25_lemma"]["indices"] == [1]
-    assert raw.calls == [["Na początku było słowo."], ["Na początku było słowo."]]
+    assert raw.calls == [["Na początku było słowo."]]
     assert lemma.calls == [["na początek być słowo"]]
 
 
@@ -44,13 +44,10 @@ def test_embedder_batches_in_chunks_preserving_order() -> None:
 
     assert len(res) == 5
     assert res[4]["bm25_raw"]["indices"] == [1]  # last chunk has 1 item, local numbering restarts
-    # raw is called twice per chunk: once for text, once for ascii (defaults to text)
+    # one raw call per chunk (CR-21: no separate ascii pass)
     assert raw.calls == [
         ["t0", "t1"],
-        ["t0", "t1"],
         ["t2", "t3"],
-        ["t2", "t3"],
-        ["t4"],
         ["t4"],
     ]
 
@@ -66,24 +63,16 @@ def test_embedder_batch_size_validation() -> None:
         emb.embed_many(["a"], ["a"], batch_size=0)
     with pytest.raises(ValueError, match="same length"):
         emb.embed_many(["a", "b"], ["a"])
-    with pytest.raises(ValueError, match="same length"):
-        emb.embed_many(["a"], ["a"], ascii_texts=["x", "y"])
 
 
-def test_embedder_ascii_vector() -> None:
+def test_cr21_embedder_returns_two_sparse_vectors_only() -> None:
     raw = FakeSparse("raw")
-    emb = Embedder(sparse_raw_model=raw, sparse_lemma_model=FakeSparse("lemma"))
+    lemma = FakeSparse("lemma")
+    emb = Embedder(sparse_raw_model=raw, sparse_lemma_model=lemma)
 
-    res = emb.embed("Kraków", "kraków", ascii_texts=["Krakow"])
+    res = emb.embed("Kraków", "kraków")
 
-    assert res["bm25_ascii"]["indices"] == [1]
-    assert raw.calls == [["Kraków"], ["Krakow"]]
-
-
-def test_embedder_ascii_defaults_to_text() -> None:
-    raw = FakeSparse("raw")
-    emb = Embedder(sparse_raw_model=raw, sparse_lemma_model=FakeSparse("lemma"))
-
-    emb.embed("abc", "abc")
-
-    assert raw.calls == [["abc"], ["abc"]]
+    assert set(res) == {"bm25_raw", "bm25_lemma"}  # CR-21: bm25_ascii removed
+    assert res["bm25_raw"]["indices"] == [1]
+    assert raw.calls == [["Kraków"]]  # one call per sparse space, no ascii pass
+    assert lemma.calls == [["kraków"]]

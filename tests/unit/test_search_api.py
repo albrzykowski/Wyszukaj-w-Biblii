@@ -49,9 +49,17 @@ class _StubService:
 
     def search(self, **kwargs: Any) -> dict[str, Any]:
         self.search_calls.append(kwargs)
-        # Mirror the real service contract (ISSUE-1): invalid parameters raise.
+        # Mirror the real service contract (CR-21): invalid parameters raise.
         if "mode" in kwargs:
             raise AssertionError("mode must not reach the service (CR-19)")
+        match = (kwargs.get("match") or "").strip().lower()
+        if match not in {"exact", "exact_ascii", "forms", "forms_ascii"}:
+            raise ValueError(f"unknown match mode: {kwargs.get('match')}")
+        ignore_case = kwargs.get("ignore_case", False)
+        if isinstance(ignore_case, str) and ignore_case.lower() not in ("true", "false"):
+            raise ValueError(f"invalid ignore_case value: {ignore_case}")
+        if ignore_case in (True, "true", "True") and match not in {"exact", "exact_ascii"}:
+            raise ValueError("ignore_case is only allowed with match=exact or match=exact_ascii")
         testament = kwargs.get("testament")
         if testament and testament not in {"Stary Testament", "Nowy Testament"}:
             raise ValueError(f"unknown testament filter: {testament}")
@@ -102,6 +110,7 @@ def test_ds1_get_search_passes_params_and_returns_utf8_json(tmp_path: Path) -> N
         app,
         "/api/search",
         q="Rdz 1,3",
+        match="exact",
         testament="Stary Testament",
         book=1,
         page=2,
@@ -116,6 +125,8 @@ def test_ds1_get_search_passes_params_and_returns_utf8_json(tmp_path: Path) -> N
     assert service.search_calls == [
         {
             "query": "Rdz 1,3",
+            "match": "exact",
+            "ignore_case": False,
             "testament": "Stary Testament",
             "book": "1",
             "page": "2",
@@ -135,7 +146,7 @@ def test_ds1_unhandled_crash_is_http_500_json(tmp_path: Path) -> None:
     app, service = _app(tmp_path)
     service.crash = True
 
-    status, headers, body = _get(app, "/api/search", q="światło")
+    status, headers, body = _get(app, "/api/search", q="światło", match="exact")
 
     assert status == "500 Internal Server Error"
     assert "application/json" in headers["Content-Type"]
@@ -172,18 +183,45 @@ def test_books_endpoint_serves_book_table(tmp_path: Path) -> None:
 def test_issue1_invalid_params_return_http_400_json(tmp_path: Path) -> None:
     app, _ = _app(tmp_path)
 
-    status, _, body = _get(app, "/api/search", q="x", testament="nieznany")
+    status, _, body = _get(app, "/api/search", q="x", match="exact", testament="nieznany")
     assert status == "400 Bad Request"
     assert json.loads(body.decode("utf-8"))["status"] == "bad_request"
 
 
+def test_cr21_match_parameter_matrix(tmp_path: Path) -> None:
+    # Wzorcowy 9: match is REQUIRED; ignore_case only with literal modes.
+    app, service = _app(tmp_path)
+
+    for bad in (None, "", "words", "abc"):
+        kwargs = {"q": "x", "match": bad} if bad is not None else {"q": "x"}
+        status, headers, body = _get(app, "/api/search", **kwargs)
+        assert status == "400 Bad Request", (bad, body)
+        assert "application/json" in headers["Content-Type"]
+        assert json.loads(body.decode("utf-8"))["status"] == "bad_request"
+
+    # ignore_case with forms modes and with invalid values -> 400
+    status, _, _ = _get(app, "/api/search", q="x", match="forms", ignore_case="true")
+    assert status == "400 Bad Request"
+    status, _, _ = _get(app, "/api/search", q="x", match="exact", ignore_case="moze")
+    assert status == "400 Bad Request"
+    # every rejected request got JSON bad_request (asserted above per case)
+
+    # valid requests pass through with the params intact
+    status, _, _ = _get(app, "/api/search", q="x", match="exact")
+    assert status == "200 OK"
+    status, _, _ = _get(
+        app, "/api/search", q="x", match="EXACT_ASCII", ignore_case="TRUE"
+    )
+    assert status == "200 OK"
+    assert service.search_calls[-1]["ignore_case"] == "TRUE"  # normalized downstream
+
+
 def test_cr19_mode_parameter_is_rejected_with_http_400(tmp_path: Path) -> None:
-    # CR-19: the mode switch is gone; stale links fail loudly (no silent
-    # remapping), and the request never reaches the service.
+    # CR-19: the old mode switch is gone; stale links fail loudly.
     app, service = _app(tmp_path)
 
     for mode in ("oba", "sens", "SŁOWA", "bogus"):
-        status, headers, body = _get(app, "/api/search", q="x", mode=mode)
+        status, headers, body = _get(app, "/api/search", q="x", match="exact", mode=mode)
         assert status == "400 Bad Request"
         assert "application/json" in headers["Content-Type"]
         data = json.loads(body.decode("utf-8"))
@@ -196,7 +234,7 @@ def test_issue3_overlong_query_returns_http_400(tmp_path: Path) -> None:
     app, service = _app(tmp_path)
     long_query = "a" * 501
 
-    status, headers, body = _get(app, "/api/search", q=long_query)
+    status, headers, body = _get(app, "/api/search", q=long_query, match="exact")
 
     assert status == "400 Bad Request"
     assert "application/json" in headers["Content-Type"]
@@ -205,21 +243,21 @@ def test_issue3_overlong_query_returns_http_400(tmp_path: Path) -> None:
     assert "500" in data["message"]
     assert service.search_calls == []  # rejected before the service runs
 
-    status, _, _ = _get(app, "/api/search", q="a" * 500)
+    status, _, _ = _get(app, "/api/search", q="a" * 500, match="exact")
     assert status == "200 OK"  # the limit is inclusive
 
 
 def test_issue4_invalid_page_returns_http_400(tmp_path: Path) -> None:
     app, service = _app(tmp_path)
 
-    status, _, body = _get(app, "/api/search", q="x", page="abc")
+    status, _, body = _get(app, "/api/search", q="x", match="exact", page="abc")
     assert status == "400 Bad Request"
     assert json.loads(body.decode("utf-8"))["status"] == "bad_request"
 
-    status, _, _ = _get(app, "/api/search", q="x", page="0")
+    status, _, _ = _get(app, "/api/search", q="x", match="exact", page="0")
     assert status == "400 Bad Request"
 
-    status, _, _ = _get(app, "/api/search", q="x", page="2")
+    status, _, _ = _get(app, "/api/search", q="x", match="exact", page="2")
     assert status == "200 OK"
     assert service.search_calls[-1]["page"] == "2"
 

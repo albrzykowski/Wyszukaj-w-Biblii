@@ -76,6 +76,8 @@ def create_app(
         try:
             payload = service.search(
                 query=query,
+                match=params.get("match"),
+                ignore_case=params.get("ignore_case", False),
                 testament=params.get("testament"),
                 book=params.get("book"),
                 page=params.get("page", "1"),

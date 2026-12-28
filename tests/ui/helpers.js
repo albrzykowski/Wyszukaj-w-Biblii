@@ -17,7 +17,7 @@ function chapterPayload(bookNumber, bookName, abbr, chapter, verses) {
   return { book_number: bookNumber, book_name: bookName, book_abbr: abbr, chapter, verses };
 }
 
-function shapedVerse(pointId, bookNumber, chapter, verse, text, badge, underlines) {
+function shapedVerse(pointId, bookNumber, chapter, verse, text, underlines) {
   return {
     point_id: pointId,
     book_number: bookNumber,
@@ -25,7 +25,6 @@ function shapedVerse(pointId, bookNumber, chapter, verse, text, badge, underline
     verse,
     reference: `${abbr(bookNumber)} ${chapter},${verse}`,
     text,
-    badge,
     underlines: underlines || [],
   };
 }

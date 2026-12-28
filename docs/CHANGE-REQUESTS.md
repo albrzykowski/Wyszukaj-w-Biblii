@@ -639,3 +639,300 @@ z analizy redukcji kodu; konwerter zostaje w repo)*
   czyszczenie tekstu, walidacje brzegowe).
 - **Wynik:** repo bez utraty pokrycia zewnętrznego, mniejszy koszt
   utrzymania testów.
+
+### CR-21 | 2026-12-28 | Cztery tryby dopasowania twardego (parametr `match`), opcja wielkości liter, przebudowa kolekcji
+
+*(zgłoszone przez użytkownika 2026-12-28 po rozmowie projektowej; semantyka
+trybów, mechanizm dwustopniowy i opcja wielkości liter ustalone i potwierdzone
+przez użytkownika punkt po punkcie; etykiety GUI oraz reguły podkreśleń są
+propozycją do zatwierdzenia przy akceptacji tego CR)*
+
+- **Status:** przyjęty przez użytkownika 2026-12-28 — do wdrożenia
+  (podkreślenia zatwierdzone: pełny/kreskowany, kropkowane znikają;
+  plan: `cr21-hard-match-modes.md`).
+
+- **Problem:** po CR-19 wyszukiwanie ma jeden tryb: miękkie BM25 z fuzją RRF
+  (`bm25_raw`/`bm25_lemma`/`bm25_ascii`) i zapasem ASCII (CR-1). Ten tryb nie
+  daje żadnej gwarancji dopasowania: słowa zapytania mogą stać w wersecie
+  w dowolnym miejscu i kolejności (miękka suma), wielkość liter i interpunkcja
+  są ignorowane, a licznik opisuje listę rankingową, nie dokładny zbiór
+  trafień. Użytkownik nie ma możliwości: (1) wyszukania dosłownego fragmentu
+  znak po znaku (z przecinkami, wielkością liter, granicami słów), (2)
+  dopasowania odpornego na brak ogonków w obie strony, (3) dopasowania po
+  formach podstawowych (odmiany słów) z gwarancją kompletności. Cel:
+  maksymalna konfigurowalność wyszukiwania słownego przy twardych gwarancjach
+  (komplet z definicji, dokładny licznik, jedna stabilna lista).
+
+- **Rozwiązanie:**
+
+  **1. Parametr `match`: cztery tryby, bez wartości domyślnej w API.**
+  Punkt `search` dostaje parametr `match` (obowiązkowy) o wartościach
+  `exact`, `exact_ascii`, `forms`, `forms_ascii`. Brak parametru, pusta
+  wartość albo wartość nieznana (w tym dawne `words`) to HTTP 400
+  (spójnie z CR-4/6/7/19; żadnych cichych wartości domyślnych).
+  W GUI: przełącznik czteropozycyjny, domyślnie zaznaczone „dokładnie".
+
+  **Tabela 1. Semantyka trybów (co trafia).**
+
+  | Cecha | `exact` | `exact_ascii` | `forms` | `forms_ascii` |
+  |---|---|---|---|---|
+  | Etykieta w GUI (propozycja) | „dokładnie" (domyślna) | „dokładnie bez ogonków" | „formy" | „formy bez ogonków" |
+  | Reguła trafienia | dosłowny, ciąły podciąg zapytania w tekście wersetu, ograniczony granicami słów | jak `exact`, ale obie strony po złożeniu ogonków jedną funkcją fold | sekwencja lematów zapytania występuje w warstwie lematów wersetu koło siebie, w tej samej kolejności | jak `forms`, ale obie strony po złożeniu ogonków |
+  | Wielkość liter | znacząca; opcja `ignore_case` ją wyłącza | znacząca; opcja `ignore_case` ją wyłącza | bez znaczenia (zawsze) | bez znaczenia (zawsze) |
+  | Ogony (ą, ć, ę, ł, ń, ó, ś, ź, ż) | znaczące | ignorowane, symetrycznie w obie strony | znaczące | ignorowane, symetrycznie w obie strony |
+  | Interpunkcja między słowami | łamie frazę: „Baranek, Boży" NIE trafia dla zapytania „Baranek Boży" | łamie frazę | nie łamie frazy: „Baranek, Boży" TRAFIA | nie łamie frazy |
+  | Interpunkcja w zapytaniu | dosłowna: „Światło!" szuka z wykrzyknikiem; cudzysłowy przy słowie nie przeszkadzają („«Światło»" trafia) | dosłowna (po fold) | nieistotna | nieistotna |
+  | Białe znaki | dosłowne: podwójna spacja to podwójna spacja | dosłowne | nieistotne | nieistotne |
+  | Kolejność słów | zachowana (sąsiedztwo) | zachowana | zachowana | zachowana |
+  | Degradacja uczciwa | nie dotyczy | nie dotyczy | słowo niezmienione przez lematyzator (literówka, archaizm) jest szukane takie, jakie jest; brak trafień = brak trafień | forma odmieniona bez ogonków („Swiatla") może nie trafić w „światła", bo lematyzator nie zna form bez ogonków; forma podstawowa („Swiatlo") trafia; ograniczenie znane, udokumentowane |
+
+  Granica słowa (tryby dosłowne): fragment zaczyna się po znaku niebędącym
+  literą ani cyfrą (albo na początku tekstu) i kończy przed takim znakiem
+  (albo na końcu tekstu). Wewnątrz fragmentu wszystko jest dosłowne,
+  włącznie z interpunkcją i białymi znakami.
+
+  **Tabela 2. Mechanizm dwustopniowy (jak to liczy system).**
+
+  | Krok | `exact` | `exact_ascii` | `forms` | `forms_ascii` |
+  |---|---|---|---|---|
+  | Przekształcenie zapytania | brak (ciąg dosłowny) | fold(q) | lematyzacja q (spaCy `pl_core_news_lg`, ten sam model co loader, W-4) | fold(lematyzacja(q)) |
+  | Pole dopasowania (payload) | `text` | `text_ascii` | `text_lemma` | `text_lemma_ascii` (nowe) |
+  | Krok 1, przypomnienie: warunek `match_text` (AND wszystkich słów przekształconego zapytania) na polu dopasowania; indeks pełnotekstowy payload z `lowercase: true` | na `text` | na `text_ascii` | na `text_lemma` | na `text_lemma_ascii` |
+  | Krok 2, weryfikacja w back-endzie (Python): reguła z Tabeli 1; to ona rozstrzyga ostatecznie | dosłowny podciąg z granicami słów na `text`; przy `ignore_case` obie strony przez `.lower()` | to samo na `text_ascii` (fold zachowuje długość ciągu, offsety przeliczają się jeden do jednego na `text`) | sąsiedztwo sekwencji lematów na `text_lemma`, porównanie bez rozróżniania wielkości liter | to samo na `text_lemma_ascii` |
+
+  **Reguły wspólne dla wszystkich czterech trybów:**
+
+  - (a) Przypomnienie jest zawsze szersze niż ostateczny zbiór trafień
+    (ang. superset): jeśli w wersecie istnieje dopasowanie wg reguły trybu,
+    to wszystkie słowa zapytania są w wersecie obecne, więc po złożeniu
+    do małych liter filtr `match_text` ich nie przegapi. Dlatego jeden
+    indeks z `lowercase: true` obsługuje oba stany `ignore_case` bez
+    dodatkowych pól; o wielkości liter rozstrzyga weryfikacja. Koszt:
+    przy zapytaniach z wielką literą przypomnienie zwraca też fałszywych
+    kandydatów (odrzucanych w weryfikacji); głębokość 10 000 i „N+"
+    (CR-16/CR-17) bez zmian.
+  - (b) Weryfikacja w back-endzie daje ostateczny zbiór trafień: komplet
+    z definicji (to filtr, nie ranking).
+  - (c) Ranking i liczniki (bez zmian wobec ADR-14/CR-16/CR-17):
+    DOKŁADNIE JEDNO zapytanie rankingowe (fuzja RRF `bm25_raw` +
+    `bm25_lemma`, głębokość 10 000, projekcja `HIT_PAYLOAD_FIELDS`)
+    z doklejonym filtrem przypomnienia z Tabeli 2; wyniki rankingowe
+    przechodzą weryfikację; weryfikowany zbiór to jedna lista rankingowa;
+    strony to wycinki tej listy; liczniki wersetów i fragmentów pochodzą
+    z weryfikowanego zbioru; gdy lista rankingowa osiągnęła głębokość
+    10 000, odpowiedź ustawia `counts_capped: true` (GUI pokazuje znak
+    „N+", CR-17).
+  - (d) Parametr `ignore_case` (typ logiczny, domyślnie false):
+    dozwolony wyłącznie z `match=exact` lub `match=exact_ascii`.
+    HTTP 400 dla: `ignore_case` przy `match=forms`/`forms_ascii`;
+    wartość inna niż `true`/`false` (po normalizacji wielkości liter,
+    jak CR-4). Walidacja parametrów odbywa się przed obsługą zapytania;
+    rozpoznanie odniesień (W-S-2) i reguła zapytań bez znaków słownych
+    (CR-13) bez zmian.
+  - (e) GUI: przełącznik czteropozycyjny (etykiety z Tabeli 1), domyślnie
+    „dokładnie"; pole wyboru „bez rozróżniania wielkości liter" widoczne
+    tylko przy „dokładnie" i „dokładnie bez ogonków", domyślnie
+    niezaznaczone; zmiana trybu lub opcji wysyła zapytanie od nowa
+    i wraca do pierwszej strony (jak W-S-1); zachowanie stanu Z-S-5
+    bez zmian.
+
+  **Usunięcia:**
+
+  - Tryb „dowolne słowa" (miękki) znika całkowicie z API, GUI i kodu.
+    Fuzja RRF pozostaje wyłącznie do rankingu trafień (punkt c). Jedyne
+    zachowanie „słowa w dowolnej kolejności" znika świadomie (decyzja
+    użytkownika); potrzeba sum i iloczynów wróci z operatorami
+    boolowskimi w osobnym CR (furtka z W-S-3 zostaje).
+  - Asymetria CR-1 znika w całości: zapas ASCII, próg
+    `ASCII_FALLBACK_THRESHOLD` (D-S-10) i podkreślenia kropkowane. Jej
+    zadanie przejmuje tryb `exact_ascii` z twardą gwarancją. Usunięcie
+    klucza z kodu i `config/search.toml` w tym samym commicie (nieznany
+    klucz = błąd startu serwera, jak CR-19).
+  - Indeks rzadki `bm25_ascii` usuwamy ze schemy kolekcji, z loadera
+    i z kodu wyszukiwania (ranking zostaje na `bm25_raw` + `bm25_lemma`).
+  - Plakietki trybów trafień usuwamy (po CR-19 i tym CR nie ma już typów
+    trafień do odróżnienia); powód trafienia pokazują podkreślenia
+    (duch Z-S-3).
+
+  **Podkreślenia (propozycja do zatwierdzenia przy akceptacji):**
+
+  - `exact`, `exact_ascii`: styl pełny; zakresy = wszystkie wystąpienia
+    dopasowanego fragmentu w tekście wersetu (offsety poznajemy
+    w weryfikacji; offsety z `text_ascii` przeliczają się na `text`
+    jeden do jednego, bo fold zachowuje długość).
+  - `forms`, `forms_ascii`: styl kreskowany (machinery CR-12): parowanie
+    lematów zapytania z formami powierzchniowymi wersetu.
+  - Legenda kontekstowa: dwa przykłady (pełne, kreskowane) i etykieta
+    po najechaniu kursorem; styl kropkowany znika razem z asymetrią CR-1.
+  - Inne zakresy i style (np. podkreślanie pojedynczych słów zamiast
+    fragmentu): poza zakresem, osobne CR w razie potrzeby.
+
+  **Kolekcja: JEDNA przebudowa, łącznie z zaległą po CR-19:**
+
+  - nowe pole payload: `text_lemma_ascii` = fold(`text_lemma`)
+    (krok po W-4 w loaderze; ta sama funkcja fold co dla `text_ascii`,
+    ADR-10/D-S-5, jedna funkcja w kodzie);
+  - indeksy pełnotekstowe payload na czterech polach: `text`,
+    `text_ascii`, `text_lemma`, `text_lemma_ascii`, wszystkie
+    z `lowercase: true`;
+  - usunięcie `bm25_ascii`; zostają `bm25_raw` i `bm25_lemma`;
+  - przypięcie wersji obrazu Qdrant w `docker-compose.yml` (tag `latest`
+    pływa; Z-4; wersję dobrać przy implementacji na bieżącym wydaniu
+    stabilnym);
+  - przebudowa: `python -m app.load --force` (minuty po CR-19, bez
+    BGE-M3) + ręczny smoke test.
+
+  Natywne dopasowanie frazowe Qdranta (`phrase_matching`, wymaga 1.15)
+  NIE jest używane: działa na tokenach, a tokenizator wyrzuca
+  interpunkcję, więc „Baranek, Boży" byłoby dla bazy nierozróżnialne od
+  „Baranek Boży". Dlatego dokładna reguła żyje w weryfikacji
+  w back-endzie, a baza daje tylko przypomnienie.
+
+- **Wpływ na specyfikację (przy przejściu do v0.9.0):**
+  - SPEC-SEARCH: W-S-1 (przełącznik czteropozycyjny, pole wyboru
+    wielkości liter), W-S-3 (asymetria CR-1 znika w całości; nowe
+    rozdziały trybów twardych; furtka operatorowa zostaje), W-S-5
+    (dobór pól i mechanizm dwustopniowy wg Tabel 1 i 2), W-S-7/W-S-13
+    (liczniki z weryfikowanego zbioru; ADR-14 bez zmian), W-S-8
+    (plakietki znikają; style podkreśleń: pełne i kreskowane), Z-S-3
+    (powód trafienia realizują podkreślenia), Z-S-6 (brak domyślnego
+    trybu w API; w GUI domyślnie „dokładnie"), D-S-1 (parametry `match`,
+    `ignore_case`; walidacja HTTP 400), D-S-5 (fold bez zmian, jedno
+    źródło prawdy), D-S-9/D-S-10 (usunięcie `ASCII_FALLBACK_THRESHOLD`).
+  - SPEC-LOAD: W-3/D-1 (nowe pole `text_lemma_ascii`), W-4 (fold po
+    lematyzacji), W-6 (dwa indeksy słowne: `bm25_raw`, `bm25_lemma`;
+    `bm25_ascii` usunięty), D-1 (indeksy pełnotekstowe payload na
+    czterech polach tekstowych).
+  - Wersja: 0.9.0 (SemVer: nowa funkcja).
+
+- **Uzasadnienie:** teza: cztery tryby twarde w macierzy 2x2 (dosłowny
+  czy formy × ogonki znaczące czy ignorowane) dają pełną kontrolę nad
+  dopasowaniem słownym przy gwarancjach: komplet, dokładny licznik,
+  jedna lista. Antyteza 1: może wystarczy jeden tryb z opcjami albo
+  natywne dopasowanie frazowe bazy. Odpowiedź: natywne phrase_matching
+  pracuje na tokenach i nie odróżnia „Baranek, Boży" od „Baranek Boży",
+  więc reguła dosłowna jest niewyrażalna w bazie; opcje doklejane
+  zamiast osobnych trybów mnożąż ukryte stany, a przełącznik czterech
+  jawnych wartości jest czytelny dla użytkownika i dla API. Antyteza 2:
+  czy usuwać tryb miękki? Odpowiedź: jego cicha suma łamie obietnicę
+  kompletności i dokładnego licznika (licznik opisywał listę
+  rankingową, nie zbiór), a po wprowadzeniu trybów twardych nie ma
+  uzasadnienia; decyzja użytkownika. Wybór `lowercase: true` we wszystkich
+  indeksach: przypomnienie jest szersze niż weryfikacja w obu stanach
+  `ignore_case`, więc jeden indeks na pole wystarcza (KISS, żadnych
+  dodatkowych pól dla opcji wielkości liter). Wybór fold po lematyzacji
+  w `forms_ascii`: warstwa wersetu to fold(`text_lemma`), więc symetria
+  wymaga tej samej kolejności przekształceń po stronie zapytania. Ranking
+  BM25 trafionych pozostaje, bo użytkownik chce listy uporządkowanej,
+  nie zbioru bez kolejności.
+
+- **Ryzyko:**
+  - Lematyzator nie zna form bez ogonków: w `forms_ascii` odmienione
+    zapytanie bez ogonków może nie trafić (Tabela 1, ostatni wiersz).
+    Ograniczenie nieuniknione bez rozbudowy słownikowej, udokumentowane.
+  - Zachowanie `text_lemma` (kolejność słów, interpunkcja) jest
+    założeniem do sprawdzenia przy implementacji (przyjęte: kolejność
+    zachowana, interpunkcja nieistotna w trybach „formy"); niespójność
+    wymaga dostosowania weryfikacji w ramach tego samego CR, to detal
+    wykonania, nie zmiana semantyki.
+  - Fold musi zachowywać długość ciągu (mapowanie offsetów podkreśleń);
+    test na całym korpusie; naruszenie przerywa ładowowanie (głośno,
+    jak W-9).
+  - Łącznik w tokenizatorze („Swiatlo-cien"): przypomnienie może
+    nie zwrócić wersetu, gdyby tokenizator sklejał; do sprawdzenia
+    testem; ewentualne doprecyzowanie w ramach tego CR.
+  - Więksi kandydaci przy `lowercase: true` (odrzucani w weryfikacji):
+    głębokość 10 000 i „N+" bez zmian; budżet wydajnościowy D-S-7
+    (500 ms / 2 s) bez zmian, czasy per-etapowe w testach.
+  - Usunięcie trybu miękkiego zmienia zachowanie API: żądania bez
+    `match` dostaną HTTP 400 (celowe, jawne; GUI zawsze wysyła `match`).
+  - Czy Qdrant z `lowercase: true` składa do małych liter także stronę
+    zapytania `match_text`: przyjęte, potwierdzone dokumentacją, do
+    sprawdzenia testem trzech wariantów wielkości liter na początku
+    wdrożenia (gdyby nie: doprecyzowanie przekształcenia zapytania
+    w ramach tego CR).
+
+- **Zakres (czego NIE dotyczy):** operatorów boolowskich (furtka z W-S-3
+  zostaje; osobne CR, przebudowane pod tryby twarde); rozszerzenia fold
+  o literę é (osobne zgłoszenie; do czasu jego przyjęcia zapytanie
+  „Potem" nie trafi w „Potém" z BG1875, znane i udokumentowane przy
+  CR-18); powrotu wyszukiwania sens/oba (CR-19); architektury wielu
+  przekładów; konwertera CR-18; braku treści Jl 3,6-21 (BUG-8, wada
+  danych); zmian w zamrożonych specyfikacjach (wbudowanie przy rewizji
+  do v0.9.0).
+
+- **Przypadki wzorcowe (baza testowa Rdz 1-2, Wj 1-2; listy oczekiwane
+  agent buduje skryptem pomocniczym na pliku XML bazy testowej i wkleja
+  do testów akceptacyjnych):**
+
+  1. `match=exact`, zapytanie „światłość": trafione dokładnie wersety
+     zawierające „światłość" jako pełne słowo (wg przypadku wzorcowego
+     SPEC-SEARCH: Rdz 1,3-5); wersety z odmianą „światłości" NIE trafione.
+  2. `match=exact`, zapytanie „Baranek Boży" przy wersecie
+     „Baranek, Boży" (sztuczny, deterministyczny korpus w testach,
+     w duchu atrap z CR-18): brak trafienia (przecinek łamie frazę).
+  3. `match=exact`, zapytanie „Światło!": trafia tylko wersety
+     z dosłownym podciągiem „Światło!".
+  4. `match=exact`, zapytanie „Na początku": trafia wersety z tą frazą
+     dosłownie (wielka litera znacząca).
+  5. `match=exact` + `ignore_case=true`, zapytanie „NA POCZĄTKU":
+     te same trafienia co w pkt 4.
+  6. `match=exact_ascii`, zapytanie „Swiatlosc": trafia „światłość";
+     odwrotnie „światłość" trafia „swiatlosc" (symetria); wielkość liter
+     nadal znacząca.
+  7. `match=forms`, zapytanie „światłości": trafia wszystkie odmiany
+     lematu „światłość" (w tym „światło", „światłości"); wielkość liter
+     bez znaczenia.
+  8. `match=forms_ascii`, zapytanie „swiatlosc": trafia wszystkie
+     odmiany „światłość"; zapytanie „swiatlosci" (forma odmieniona bez
+     ogonków) NIE trafia: test znanygo ograniczenia.
+  9. Walidacja: brak `match`, pusty `match`, `match=words`,
+     `match=abc`, `ignore_case=true` przy `match=forms`,
+     `ignore_case=moze`: wszystkie HTTP 400 z JSON; poprawne żądania
+     HTTP 200.
+  10. Strony: zapytanie o wielu trafieniach: strona 1 i 2 bez powtórzeń
+      i luk (kryterium 7 SPEC-SEARCH); licznik zgodny z weryfikowanym
+      zbiorem; przy głębokości 10 000 `counts_capped: true`.
+
+- **Kroki wdrożenia (dla agenta implementującego):**
+  1. Loader: pole `text_lemma_ascii = fold(text_lemma)`; usunięcie
+     `bm25_ascii`; cztery indeksy pełnotekstowe payload
+     (`lowercase: true`). Sprawdzenie: test jednostkowy przekształceń
+     na atrapach; test długości fold (cały korpus, naruszenie =
+     przerwanie); test akceptacyjny pełnego ładowania bazy testowej:
+     każdy wpis ma cztery pola tekstowe, kolekcja ma cztery indeksy
+     pełnotekstowe i dwa wektory rzadkie; determinizm Z-4 (drugi
+     odczyt bez `--force` = pominięcie).
+  2. Przekształcenia zapytania (czysta logika, testy jednostkowe wg
+     CR-20): tabela 2, krok „przekształcenie zapytania"; lematyzacja
+     tym samym modelem co loader. Sprawdzenie: przypadki z Tabeli 1.
+  3. Weryfikacja (czysta logika, testy jednostkowe): dosłowny podciąg
+     z granicami słów (definicja granicy w tym CR), `ignore_case`,
+     sąsiedztwo lematów, mapowanie offsetów fold jeden do jednego.
+     Sprawdzenie: przypadki brzegowe z Tabeli 1 i przypadków
+     wzorcowych 2, 3, 8.
+  4. Przypomnienie i ranking (repository/service): filtr `match_text`
+     wg Tabeli 2 + jedno zapytanie RRF (`bm25_raw` + `bm25_lemma`,
+     głębokość 10 000, projekcja `HIT_PAYLOAD_FIELDS`) z doklejonym
+     filtrem (ADR-14). Sprawdzenie: test akceptacyjny HTTP na prawdziwym
+     Qdrancie: kompletność zbioru dla przypadków wzorcowych (porównanie
+     z listami oczekiwanymi), strony bez luk i powtórzeń,
+     `counts_capped`.
+  5. API: walidacja `match` i `ignore_case` (przypadek wzorcowy 9);
+     odpowiedź `search` z parametrami trybu w projekcji bez zmian poza
+     `underlines` i usunięciem plakietek.
+  6. GUI: przełącznik czteropozycyjny (domyślnie „dokładnie"), pole
+     wyboru widoczne tylko w trybach dosłownych, legenda dwóch stylów.
+     Sprawdzenie: testy GUI (jsdom) i checklist manualny: zmiana trybu
+     wysyła zapytanie od nowa i wraca do pierwszej strony; stan Z-S-5
+     zachowany.
+  7. Dokumentacja: `README.md`, `AGENTS.md`, wersja 0.9.0; usunięcie
+     `ASCII_FALLBACK_THRESHOLD` z `config/search.toml` (nieznany klucz
+     = błąd startu serwera); przypięcie wersji Qdrant
+     w `docker-compose.yml`.
+  8. Pełny cykl (RULES/AGENTS): implementacja → statyczna analiza
+     + testy → przegląd dialektyczny → refaktoryzacja → statyczna
+     analiza + testy; osobne commity z ID: `feat(cr-21): ...`.
+  9. Przebudowa kolekcji: `python -m app.load --force` (załatwia też
+     zaległą przebudowę po CR-19) + ręczny smoke test na pełnym
+     korpusie: przypadki wzorcowe 1, 6, 7, 8.

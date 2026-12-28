@@ -105,28 +105,37 @@ i `PORT` zmieniają adres) i obsługuje:
 
 - `http://127.0.0.1:8000/` — interfejs wyszukiwarki (dwie kolumny:
   wyniki i rozdział; bez bibliotek JS),
-- `GET /api/search?q=...&testament=...&book=...&page=...` —
-  wyszukiwanie leksykalne (tryb `słowa`; rozpoznanie odniesienia typu
-  „J 3,16" działa automatycznie; parametr `mode` został czasowo
-  wycofany razem z trybami `sens`/`oba` — CR-19 — i daje HTTP 400),
+- `GET /api/search?q=...&match=...&ignore_case=...&testament=...&book=...&page=...` —
+  wyszukiwanie z czterema twardymi trybami `match` (CR-21; parametr
+  obowiązkowy — brak lub nieznana wartość daje HTTP 400):
+  - `exact` — dosłowny fragment, znak po znaku (wielkość liter i ogonki
+    znaczące; interpunkcja w zapytaniu dosłowna),
+  - `exact_ascii` — jak `exact`, ale ogonki ignorowane symetrycznie
+    („swiatlo" trafia „światło"); wielkość liter nadal znacząca,
+  - `forms` — odmiany: sekwencja lematów w tej samej kolejności
+    („światło" trafia też „światła", „światłem"); wielkość liter bez
+    znaczenia; interpunkcja między słowami nie łamie frazy,
+  - `forms_ascii` — jak `forms`, ale bez ogonków (formy odmienione bez
+    ogonków mogą nie trafić — znane ograniczenie lematyzatora),
+  - `ignore_case=true` (tylko z `exact`/`exact_ascii`) wyłącza znaczenie
+    wielkości liter,
 - `GET /api/chapter?book=...&chapter=...` — tekst rozdziału,
 - `GET /api/books` — lista ksiąg (dla filtru w interfejsie).
 
 Odpowiedzi są w JSON; wszystkie stany aplikacji (brak wyników,
 błędne odniesienie, niedostępna baza) wracają z kodem HTTP 200
-i rozstrzygnięciem w polu `status`.
+i rozstrzygnięciem w polu `status`; błędne parametry żądania dają
+HTTP 400.
 
-Podkreślenia dopasowanych słów mają trzy style: pełne (dopasowanie
-dokładne), kropkowane (uproszczenie ASCII) i kreskowane (odmieniona
-forma, dopasowanie po lemacie — CR-12). Gdy wyniki zawierają styl
-kropkowany lub kreskowany, nad listą pojawia się legenda, a najechanie
-kursorem na podkreślony fragment wyjaśnia powód trafienia.
+Podkreślenia dopasowanych słów mają dwa style: pełne (tryby dosłowne)
+i kreskowane (odmieniona forma, dopasowanie po lemacie — CR-12).
+Gdy wyniki zawierają kreskowane podkreślenia, nad listą pojawia się
+legenda, a najechanie kursorem na podkreślony fragment wyjaśnia powód
+trafienia. Liczniki opisują zweryfikowany zbiór trafień (komplet),
+a przy głębokości rankingu 10 000 oznaczane są znakiem `+` (CR-17).
 
 Zapytanie bez żadnego znaku słownego (`\w`, np. same znaki
-interpunkcyjne) zwraca od razu `no_matches` (CR-13). Gdy ranking
-osiągnie głębokość 10 000, odpowiedź zawiera `counts_capped: true`,
-a licznik i pager w interfejsie oznaczają dolne oszacowanie znakiem
-`+` (np. `10 000+`, `400+ stron` — CR-17).
+interpunkcyjne) zwraca od razu `no_matches` (CR-13).
 
 Parametry strojenia (liczba wyników na stronę, próg zapasu ASCII)
 można zmienić w pliku `config/search.toml`. Wyszukiwanie semantyczne

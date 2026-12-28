@@ -46,42 +46,34 @@ class Embedder:
         self,
         text: str,
         text_lemma: str,
-        ascii_texts: list[str] | None = None,
     ) -> dict[str, Any]:
-        return self.embed_many([text], [text_lemma], ascii_texts)[0]
+        return self.embed_many([text], [text_lemma])[0]
 
     def embed_many(
         self,
         texts: list[str],
         lemmas: list[str],
-        ascii_texts: list[str] | None = None,
         *,
         batch_size: int = 128,
     ) -> list[dict[str, Any]]:
         if len(texts) != len(lemmas):
             raise ValueError("texts and lemmas must have the same length")
-        if ascii_texts is not None and len(ascii_texts) != len(texts):
-            raise ValueError("ascii_texts must have the same length as texts")
         if batch_size < 1:
             raise ValueError("batch_size must be at least 1")
 
-        ascii_vecs = ascii_texts if ascii_texts is not None else texts
         results: list[dict[str, Any]] = []
         for start in range(0, len(texts), batch_size):
             end = start + batch_size
             chunk_text = texts[start:end]
             chunk_lemma = lemmas[start:end]
-            chunk_ascii = ascii_vecs[start:end]
             raw = list(self._get_sparse_raw().embed(chunk_text))
             lemma = list(self._get_sparse_lemma().embed(chunk_lemma))
-            ascii_sparse = list(self._get_sparse_raw().embed(chunk_ascii))
             results.extend(
                 {
                     "bm25_raw": self._to_plain(r),
                     "bm25_lemma": self._to_plain(lemmat),
-                    "bm25_ascii": self._to_plain(a),
                 }
-                for r, lemmat, a in zip(raw, lemma, ascii_sparse, strict=True)
+                for r, lemmat in zip(raw, lemma, strict=True)
             )
         return results
 

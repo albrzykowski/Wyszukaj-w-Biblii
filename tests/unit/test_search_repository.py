@@ -1,3 +1,5 @@
+"""Repository unit tests: query construction with fake Qdrant models."""
+
 from __future__ import annotations
 
 import sys
@@ -7,9 +9,10 @@ from typing import Any
 
 import pytest
 
-from app.load.store import BM25_ASCII, BM25_LEMMA, BM25_RAW, COLLECTION
+from app.load.store import BM25_LEMMA, BM25_RAW, COLLECTION
 from app.search import repository
 from app.search.embedding import QueryVectors
+from app.search.match_mode import MatchSpec
 from app.search.repository import SearchFilters, SearchRepository
 
 models: Any = None  # set by the qdrant_models fixture (real qdrant_client or a fake)
@@ -25,8 +28,9 @@ def qdrant_models(monkeypatch):
             Filter=lambda **kw: SimpleNamespace(**kw),
             FieldCondition=lambda **kw: SimpleNamespace(**kw),
             MatchValue=lambda **kw: SimpleNamespace(**kw),
+            MatchText=lambda **kw: SimpleNamespace(**kw),
+            TextQuery=lambda **kw: SimpleNamespace(**kw),
             Prefetch=lambda **kw: SimpleNamespace(**kw),
-            PrefetchResult=lambda **kw: SimpleNamespace(**kw),
             FusionQuery=lambda **kw: SimpleNamespace(**kw),
             Fusion=SimpleNamespace(RRF="RRF"),
         )
@@ -40,7 +44,6 @@ class _Point:
     id: Any
     score: float | None = None
     payload: dict[str, Any] | None = None
-    prefetch: list[Any] | None = None
 
 
 @dataclass
@@ -49,32 +52,36 @@ class _Response:
 
 
 class FakeQdrantClient:
-    def __init__(self, responses: list[list[_Point]] | None = None):
-        self.responses = list(responses or [])
+    def __init__(self, points: list[_Point] | None = None):
+        self.points = points or []
         self.calls: list[dict[str, Any]] = []
         self.scroll_calls: list[dict[str, Any]] = []
 
     def query_points(self, **kwargs):
         self.calls.append(kwargs)
-        points = self.responses.pop(0) if self.responses else []
-        limit = kwargs.get("limit")
-        if limit is not None:
-            points = points[:limit]
-        return _Response(points=points)
+        return _Response(points=self.points)
 
     def scroll(self, **kwargs):
         self.scroll_calls.append(kwargs)
         return ([_Point(id=1, payload={"verse": 2}), _Point(id=2, payload={"verse": 1})], None)
 
 
-def _qv(*, diacritic: bool) -> QueryVectors:
+def _qv() -> QueryVectors:
     return QueryVectors(
-        normalized="światłość" if diacritic else "swiatlosc",
-        has_diacritics=diacritic,
+        normalized="światłość",
         bm25_raw={"indices": [1], "values": [1.0]},
         bm25_lemma={"indices": [2], "values": [1.0]},
-        bm25_ascii={"indices": [3], "values": [1.0]},
-        ascii_query="swiatlosc",
+        lemma_query="światłość",
+    )
+
+
+def _spec(mode: str = "exact") -> MatchSpec:
+    return MatchSpec(
+        mode=mode,
+        field="text" if mode == "exact" else "text_lemma",
+        needle="światłość" if mode == "exact" else "",
+        tokens=["światłość"],
+        query_lemmas=["światłość"],
     )
 
 
@@ -82,135 +89,95 @@ def _filters() -> SearchFilters:
     return SearchFilters(testament="Stary Testament", book_number=1)
 
 
-def _fused_point(point_id: str, score: float, *present: bool) -> _Point:
-    # One prefetch result slot per index; None means the point did not hit it.
-    return _Point(
-        id=point_id,
-        score=score,
-        payload={"reference": point_id},
-        prefetch=[models.PrefetchResult(score=0.1) if ok else None for ok in present],
-    )
-
-
-def test_ws5_slowa_diacritic_uses_raw_lemma_then_fallback_ascii() -> None:
-    client = FakeQdrantClient(
-        responses=[
-            [_fused_point("a", 0.7, True, False)],
-            [_fused_point("a", 0.8, True, False), _fused_point("b", 0.6, False, False, True)],
-        ]
-    )
+def test_cr21_ranking_fuses_two_sparse_vectors_with_match_filter() -> None:
+    client = FakeQdrantClient(points=[_Point(id="p1", score=0.7, payload={"reference": "Rdz 1,1"})])
     repo = SearchRepository(client)
 
-    hits = repo.ranking(
-        query=_qv(diacritic=True),
-        filters=None,
-        ascii_fallback_threshold=2,
+    hits = repo.ranking(query=_qv(), spec=_spec(), filters=_filters())
+
+    assert [h.point_id for h in hits] == ["p1"]
+    call = client.calls[0]
+    assert call["collection_name"] == COLLECTION
+    # CR-21: exactly two sparse prefetches (bm25_ascii and the ASCII
+    # fallback are gone with the soft mode).
+    assert [p.using for p in call["prefetch"]] == [BM25_RAW, BM25_LEMMA]
+    assert call["query"] == models.FusionQuery(fusion=models.Fusion.RRF)
+    # with_prefetch_scores is gone with the badges (CR-21 removals).
+    assert "with_prefetch_scores" not in call
+
+
+def test_cr21_match_text_filter_is_anded_per_word_and_attached_everywhere() -> None:
+    client = FakeQdrantClient()
+    repo = SearchRepository(client)
+
+    repo.ranking(query=_qv(), spec=_spec(), filters=_filters())
+
+    qfilter = client.calls[0]["query_filter"]
+    # one MatchText per recall word, ANDed with the user filters
+    match_conditions = [(c.key, c.match.text) for c in qfilter.must if hasattr(c.match, "text")]
+    assert match_conditions == [("text", "światłość")]
+    assert len(qfilter.must) == 3  # + testament, book_number (MatchValue)
+    # attached to every prefetch and to the query itself
+    assert all(p.filter == qfilter for p in client.calls[0]["prefetch"])
+
+
+def test_cr21_recall_words_lowered() -> None:
+    client = FakeQdrantClient()
+    repo = SearchRepository(client)
+    spec = MatchSpec(
+        mode="exact", field="text", needle="Na początku",
+        tokens=["Na", "Początku"], query_lemmas=["Na", "Początku"],
     )
 
-    assert [h.point_id for h in hits] == ["a", "b"]
-    assert hits[0].sources == {BM25_RAW}
-    assert hits[1].sources == {BM25_ASCII}
-    assert len(client.calls) == 2
-    assert [p.using for p in client.calls[0]["prefetch"]] == [BM25_RAW, BM25_LEMMA]
-    assert [p.using for p in client.calls[1]["prefetch"]] == [
-        BM25_RAW,
-        BM25_LEMMA,
-        BM25_ASCII,
+    repo.ranking(query=_qv(), spec=spec)
+
+    qfilter = client.calls[0]["query_filter"]
+    assert [(c.key, c.match.text) for c in qfilter.must] == [
+        ("text", "na"),
+        ("text", "początku"),
     ]
-    assert all(c["with_prefetch_scores"] is True for c in client.calls)
-    expected_fusion = models.FusionQuery(fusion=models.Fusion.RRF)
-    assert all(c["query"] == expected_fusion for c in client.calls)
-
-
-def test_ws5_slowa_diacritic_no_fallback_when_hits_at_threshold() -> None:
-    client = FakeQdrantClient(
-        responses=[[_fused_point("a", 0.7, True, True), _fused_point("b", 0.6, False, True)]]
-    )
-    repo = SearchRepository(client)
-
-    hits = repo.ranking(
-        query=_qv(diacritic=True),
-        filters=None,
-        ascii_fallback_threshold=2,
-    )
-
-    assert len(hits) == 2
-    assert len(client.calls) == 1
-    assert [p.using for p in client.calls[0]["prefetch"]] == [BM25_RAW, BM25_LEMMA]
-
-
-def test_ws5_slowa_no_diacritic_includes_ascii_from_start() -> None:
-    client = FakeQdrantClient(responses=[[_fused_point("a", 0.8, True, False, True)]])
-    repo = SearchRepository(client)
-
-    hits = repo.ranking(
-        query=_qv(diacritic=False),
-        filters=None,
-        ascii_fallback_threshold=10,
-    )
-
-    assert [h.point_id for h in hits] == ["a"]
-    assert hits[0].sources == {BM25_RAW, BM25_ASCII}
-    fused = client.calls[0]
-    assert [p.using for p in fused["prefetch"]] == [BM25_RAW, BM25_LEMMA, BM25_ASCII]
-    assert len(client.calls) == 1
-
-
-def test_ws5_zero_score_filler_points_are_dropped() -> None:
-    # Empty prefetch slots mean "no match", not a hit.
-    # The diacritic query with 1 hit also triggers the ASCII fallback (W-S-5).
-    client = FakeQdrantClient(
-        responses=[
-            [
-                _Point(id="zero", score=0.0, payload={"reference": "z"}, prefetch=None),
-                _fused_point("a", 0.8, True, True),
-            ],
-            [_fused_point("a", 0.8, True, True)],
-        ]
-    )
-    repo = SearchRepository(client)
-
-    hits = repo.ranking(
-        query=_qv(diacritic=True),
-        filters=None,
-        ascii_fallback_threshold=10,
-    )
-
-    assert [h.point_id for h in hits] == ["a"]
-
-
-def test_filters_are_attached_to_every_prefetch_and_the_query() -> None:
-    client = FakeQdrantClient(responses=[[_fused_point("a", 0.8, True, True)]])
-    repo = SearchRepository(client)
-
-    repo.ranking(
-        query=_qv(diacritic=True),
-        filters=_filters(),
-        ascii_fallback_threshold=10,
-    )
-
-    search_filter = client.calls[0]["query_filter"]
-    keys = {(c.key, c.match.value) for c in search_filter.must}
-    assert keys == {("testament", "Stary Testament"), ("book_number", 1)}
-    assert all(p.filter == search_filter for p in client.calls[0]["prefetch"])
 
 
 def test_ranking_depth_caps_the_fetched_list() -> None:
-    client = FakeQdrantClient(
-        responses=[[_fused_point(f"p{i}", 1.0 - i / 100, True, True) for i in range(5)]]
-    )
+    client = FakeQdrantClient()
     repo = SearchRepository(client)
 
-    hits = repo.ranking(
-        query=_qv(diacritic=True),
-        filters=None,
-        depth=3,
-        ascii_fallback_threshold=0,
-    )
+    repo.ranking(query=_qv(), spec=_spec(), depth=3)
 
-    assert [h.point_id for h in hits] == ["p0", "p1", "p2"]
     assert client.calls[0]["limit"] == 3
     assert client.calls[0]["prefetch"][0].limit == 3
+
+
+def test_cr21_folded_modes_rank_via_text_query_not_sparse_vectors() -> None:
+    # Option B: folded modes have zero sparse-vector overlap (query without
+    # ogonki vs text with ogonki); ranking rides on the payload text index.
+    client = FakeQdrantClient(points=[_Point(id="p1", score=1.2, payload={"reference": "Rdz 1,3"})])
+    repo = SearchRepository(client)
+    spec = MatchSpec(
+        mode="exact_ascii",
+        field="text_ascii",
+        needle="swiatlo",
+        tokens=["swiatlo"],
+        query_lemmas=[],
+    )
+
+    hits = repo.ranking(query=_qv(), spec=spec)
+
+    call = client.calls[0]
+    assert call["query"] == models.TextQuery(text="swiatlo")
+    assert call["using"] == "text_ascii"
+    assert "prefetch" not in call
+    assert [h.point_id for h in hits] == ["p1"]
+
+    # forms_ascii: TextQuery on text_lemma_ascii, tokens joined
+    spec = MatchSpec(
+        mode="forms_ascii", field="text_lemma_ascii", needle="",
+        tokens=["swiatlosc", "boska"], query_lemmas=[],
+    )
+    repo.ranking(query=_qv(), spec=spec)
+    call = client.calls[-1]
+    assert call["query"] == models.TextQuery(text="swiatlosc boska")
+    assert call["using"] == "text_lemma_ascii"
 
 
 def test_read_only_repository_has_no_write_methods() -> None:
@@ -231,10 +198,3 @@ def test_chapter_fetch_uses_scroll_and_sorts_by_verse() -> None:
     assert call["collection_name"] == COLLECTION
     assert call["with_payload"] is True
     assert call["with_vectors"] is False
-
-
-def test_cr19_repository_has_no_mode_concept() -> None:
-    # CR-19: modes are gone; the repository signature has no mode parameter.
-    import inspect
-
-    assert "mode" not in inspect.signature(SearchRepository.ranking).parameters

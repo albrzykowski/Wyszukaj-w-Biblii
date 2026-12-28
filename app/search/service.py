@@ -14,10 +14,12 @@ from app.load.ascii_fold import fold
 from app.load.books import BOOKS, chapter_count, get_book
 from app.search.config import SearchConfig
 from app.search.embedding import QueryEmbedder
+from app.search.match_mode import MODES, transform_query
 from app.search.normalize import has_word_char, normalize_query
 from app.search.reference import Reference, parse_reference
-from app.search.repository import SearchFilters, SearchRepository
+from app.search.repository import SearchFilters, SearchHit, SearchRepository
 from app.search.shaping import FRAGMENT_COUNT_DEPTH, fragment_count, shape_page
+from app.search.verify import verify
 
 NO_MATCH_SUGGESTIONS = ["usuń filtry", "sprawdź pisownię"]
 INVALID_REF_MESSAGE = "Nie ma takiego miejsca w tej księdze."
@@ -26,6 +28,37 @@ DB_ERROR_MESSAGE = "Baza danych jest niedostępna. Spróbuj ponownie."
 VERSE_OUT_OF_RANGE_NOTICE = "w tym rozdziale nie ma takiego wersetu"
 PLACE_NOT_IN_INDEX_NOTICE = "tego miejsca nie ma w indeksie"
 OT_BOOKS = 39  # books 1-39 are the Old Testament, 40-66 the New Testament
+LITERAL_MODES = frozenset({"exact", "exact_ascii"})
+
+
+def validate_match(match: str | None) -> str:
+    """CR-21: `match` is REQUIRED, no default (no silent fallback).
+
+    Raises ValueError (API -> HTTP 400) for missing/empty/unknown values,
+    including the legacy `words`.
+    """
+    value = (match or "").strip().lower()
+    if not value:
+        raise ValueError("missing required parameter: match")
+    if value not in MODES:
+        raise ValueError(f"unknown match mode: {match}")
+    return value
+
+
+def validate_ignore_case(ignore_case: str | bool, mode: str) -> bool:
+    """CR-21: `ignore_case` is boolean, allowed only with literal modes."""
+    if isinstance(ignore_case, bool):
+        value = ignore_case
+    else:
+        text = str(ignore_case).strip().lower()
+        if text not in ("true", "false"):
+            raise ValueError(f"invalid ignore_case value: {ignore_case}")
+        value = text == "true"
+    if value and mode not in LITERAL_MODES:
+        raise ValueError(
+            "ignore_case is only allowed with match=exact or match=exact_ascii"
+        )
+    return value
 
 
 def book_list() -> list[dict[str, Any]]:
@@ -120,11 +153,17 @@ class SearchService:
         self,
         *,
         query: str,
+        match: str,
+        ignore_case: str | bool = False,
         testament: str | None = None,
         book: int | str | None = None,
         page: int | str = 1,
     ) -> dict[str, Any]:
         t0 = time.perf_counter()
+        # CR-21: parameter validation BEFORE query handling (W-S-2 stays).
+        mode = validate_match(match)
+        case_insensitive = validate_ignore_case(ignore_case, mode)
+
         parsed = parse_reference(query)  # W-S-2: before models, ignores filters
         if parsed.kind == "invalid_ref":
             return self._invalid_ref()
@@ -144,46 +183,62 @@ class SearchService:
 
         timings: dict[str, float] = {"normalize": time.perf_counter() - t0}
         qv = self._embedder.embed_query(query)
+        spec = transform_query(mode, query, qv.lemma_query)
         timings["embed"] = time.perf_counter() - t0 - sum(timings.values())
 
         try:
             ranking = self._repo.ranking(
                 query=qv,
+                spec=spec,
                 filters=filters,
                 depth=FRAGMENT_COUNT_DEPTH,
-                ascii_fallback_threshold=self._config.ascii_fallback_threshold,
             )
         except Exception:
             return {"status": "error", "message": DB_ERROR_MESSAGE}
         timings["query"] = time.perf_counter() - t0 - sum(timings.values())
 
-        # D-S-9/W-S-7: one stable ranking (depth 10 000) is the single source
-        # for the page slice, the verse counter and the fragment counter, so
-        # the counter always describes the same set as the list and pages
-        # cannot overlap (Qdrant's RRF order is not stable across different
-        # limits, so limit/offset pagination against separate queries can
-        # duplicate or skip hits at page boundaries).
-        total_verses = len(ranking)
-        hits = ranking[offset : offset + per_page]
+        # CR-21: verification decides the final hit set (complete by
+        # definition). D-S-9/W-S-7: one stable ranking is the single source
+        # for the page slice, the verse counter and the fragment counter;
+        # pages are slices of the VERIFIED list, so counters always describe
+        # the same set as the list.
+        underline_spans: dict[Any, list[tuple[int, int]]] = {}
+        verified: list[SearchHit] = []
+        for hit in ranking:
+            payload = hit.payload
+            spans = verify(
+                text=str(payload.get("text", "")),
+                text_ascii=str(payload.get("text_ascii", "")),
+                text_lemma=str(payload.get("text_lemma", "")),
+                text_lemma_ascii=str(payload.get("text_lemma_ascii", "")),
+                spec=spec,
+                ignore_case=case_insensitive,
+            )
+            if spans:
+                verified.append(hit)
+                underline_spans[hit.point_id] = spans
+
+        total_verses = len(verified)
+        hits = verified[offset : offset + per_page]
         if total_verses == 0 or not hits:
             self._store_timings(timings)
             return self._no_matches()
 
         continued_from = None
         if offset > 0:
-            previous = ranking[offset - 1].payload
+            previous = verified[offset - 1].payload
             continued_from = (int(previous["book_number"]), int(previous["chapter"]))
 
         result = shape_page(
             hits,
-            query=normalized,
             page=p,
             results_per_page=per_page,
             total_verses=total_verses,
             total_fragments=fragment_count(
-                (hit.payload["book_number"], hit.payload["chapter"]) for hit in ranking
+                (hit.payload["book_number"], hit.payload["chapter"]) for hit in verified
             ),
-            lemma_query=qv.lemma_query,
+            underline_spans=underline_spans,
+            spec=spec,
             continued_from=continued_from,
         )
         timings["shape"] = time.perf_counter() - t0 - sum(timings.values())

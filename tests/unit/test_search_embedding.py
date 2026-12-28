@@ -1,3 +1,5 @@
+"""Query embedder unit tests: lazy loading + model names (CR-21: 2 sparse)."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -14,7 +16,6 @@ class _FakeSparse:
         batch = list(texts)
         self.texts_seen.append(batch)
         for text in batch:
-            # deterministic pseudo-vector derived from text content
             idx = [ord(c) % 7 for c in text[:3]] or [0]
             vals = [float(len(text)) or 1.0]
             yield _FakeSparseVec(idx, vals)
@@ -32,7 +33,6 @@ class _FakeLemmatizer:
 
     def lemmatize(self, text: str) -> str:
         self.seen.append(text)
-        # minimal stand-in for spaCy lemmatization in tests
         return " ".join("swiatlosc" if "wiat" in t else t for t in text.split())
 
 
@@ -48,41 +48,17 @@ def test_ws4_embed_query_diacritic_query() -> None:
     qv = embedder.embed_query("  Światłość  ")
 
     assert qv.normalized == "światłość"
-    assert qv.has_diacritics is True
-    assert qv.ascii_query == "swiatlosc"
-    # lemma model receives normalized query; its result feeds CR-12 underlines
+    # lemma model receives the normalized query; feeds forms modes + CR-12
     assert lemma.seen == ["światłość"]
     assert qv.lemma_query == "swiatlosc"
-    # sparse called 3 times: raw, lemma, ascii (lemma gets lemmatized text)
-    assert sparse.texts_seen == [["światłość"], ["swiatlosc"], ["swiatlosc"]]
-
-
-def test_ws4_embed_query_no_diacritic_query() -> None:
-    embedder, sparse, lemma = _make_embedder()
-    qv = embedder.embed_query("swiatlosc")
-
-    assert qv.normalized == "swiatlosc"
-    assert qv.has_diacritics is False
-    assert qv.ascii_query == "swiatlosc"
-    assert lemma.seen == ["swiatlosc"]
-    # ascii uses folded (same here) text
-    assert sparse.texts_seen[2] == ["swiatlosc"]
-
-
-def test_ws4_embed_query_mixed_diacritic_treated_as_precise() -> None:
-    # W-S-3: one diacritic makes the whole query precise.
-    embedder, _sparse, _lemma = _make_embedder()
-    qv = embedder.embed_query("laska i pokoj")
-    assert qv.has_diacritics is False
-    qv2 = embedder.embed_query("łaska i pokoj")
-    assert qv2.has_diacritics is True
-    assert qv2.ascii_query == "laska i pokoj"
+    # sparse called 2 times: raw + lemma (CR-21: bm25_ascii is gone)
+    assert sparse.texts_seen == [["światłość"], ["swiatlosc"]]
 
 
 def test_ws4_sparse_vectors_are_plain_lists() -> None:
     embedder, *_ = _make_embedder()
     qv = embedder.embed_query("światłość")
-    for vec in (qv.bm25_raw, qv.bm25_lemma, qv.bm25_ascii):
+    for vec in (qv.bm25_raw, qv.bm25_lemma):
         assert isinstance(vec["indices"], list)
         assert isinstance(vec["values"], list)
 

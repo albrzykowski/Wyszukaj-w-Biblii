@@ -1,9 +1,9 @@
-"""Query vectorization (SPEC-SEARCH W-S-4, Z-S-4, D-S-4; lexical only, CR-19).
+"""Query vectorization (lexical only; CR-19/CR-21).
 
-Produces query vectors in the same spaces as the corpus: sparse BM25
-(raw/lemma/ascii). Uses the same model names and the same load-side loaders
-so query and index stay compatible (Z-S-4). Models are lazy singletons per
-QueryEmbedder instance; tests inject fakes.
+Produces the query's sparse vectors in the same spaces as the corpus
+(bm25_raw, bm25_lemma) and the lemmatized query text used by the match
+modes. Same model names as the load side (Z-S-4). Models are lazy
+singletons per QueryEmbedder instance; tests inject fakes.
 """
 
 from __future__ import annotations
@@ -14,21 +14,18 @@ from typing import Any
 from app.load.embeddings import _default_sparse_loader
 from app.load.lemmatize import MODEL_NAME as LEMMA_MODEL
 from app.load.lemmatize import Lemmatizer
-from app.search.normalize import fold, has_diacritics, normalize_query
+from app.search.normalize import normalize_query
 
 
 @dataclass(frozen=True, slots=True)
 class QueryVectors:
     normalized: str
-    has_diacritics: bool
     # Sparse vectors as {"indices": [...], "values": [...]} (qdrant-compatible).
     bm25_raw: dict[str, list]
     bm25_lemma: dict[str, list]
-    bm25_ascii: dict[str, list]
-    # Folded query text used to build bm25_ascii (W-S-5 fallback uses fold(query)).
-    ascii_query: str
-    # Lemmatized query text used for dashed underlines (CR-12).
-    lemma_query: str = ""
+    # Lemmatized query text (same lemmatizer as the loader, W-4); input to
+    # the `forms`/`forms_ascii` match modes and dashed underlines (CR-12).
+    lemma_query: str
 
 
 def _to_plain(sparse: Any) -> dict[str, list]:
@@ -62,24 +59,18 @@ class QueryEmbedder:
         return self._lemmatizer
 
     def embed_query(self, text: str) -> QueryVectors:
-        # W-S-3: the lowercase normalization drives the sparse indices and the
-        # lemma path. The BM25 tokenizer lowercases anyway (ADR-11).
+        # W-S-3: the lowercase normalization drives the sparse indices;
+        # the BM25 tokenizer lowercases anyway (ADR-11).
         normalized = normalize_query(text)
-        diacritic = has_diacritics(normalized)
-        ascii_query = fold(normalized)
         lemma_text = self._get_lemmatizer().lemmatize(normalized)
 
         sparse = self._get_sparse()
         raw = _to_plain(next(iter(sparse.embed([normalized]))))
         lemma = _to_plain(next(iter(sparse.embed([lemma_text]))))
-        ascii_vec = _to_plain(next(iter(sparse.embed([ascii_query]))))
 
         return QueryVectors(
             normalized=normalized,
-            has_diacritics=diacritic,
             bm25_raw=raw,
             bm25_lemma=lemma,
-            bm25_ascii=ascii_vec,
-            ascii_query=ascii_query,
             lemma_query=lemma_text,
         )

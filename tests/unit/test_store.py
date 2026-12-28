@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 from app.load.store import (
+    TEXT_INDEX_FIELDS,
     build_point,
     ensure_collection,
     get_existing_doc_hash,
@@ -21,6 +22,9 @@ class FakeClient:
 
     def create_collection(self, **kwargs):
         self.calls.append(("create_collection", kwargs))
+
+    def create_payload_index(self, **kwargs):
+        self.calls.append(("create_payload_index", kwargs))
 
     def delete_collection(self, name):
         self.calls.append(("delete_collection", name))
@@ -53,7 +57,7 @@ def test_build_point_has_payload_and_vectors(monkeypatch) -> None:
     point = build_point(
         verse_hash="1" * 64,
         payload={"reference": "Rdz 1,1", "verse_hash": "1" * 64},
-        vectors={"bm25_raw": "raw", "bm25_lemma": "lemma", "bm25_ascii": "ascii"},
+        vectors={"bm25_raw": "raw", "bm25_lemma": "lemma"},
     )
     assert point.id == point_id("1" * 64)
     assert point.payload["reference"] == "Rdz 1,1"
@@ -81,54 +85,49 @@ def test_get_existing_doc_hash_reads_payload() -> None:
     assert get_existing_doc_hash(client) == "abc"
 
 
-def test_ensure_collection_creates_when_missing(monkeypatch) -> None:
-    # avoid importing real qdrant models by passing fake constructors via module globals
+def _fake_qm():
+    return SimpleNamespace(
+        SparseVectorParams=lambda **kw: ("SparseVectorParams", kw),
+        Modifier=SimpleNamespace(IDF="IDF"),
+        TextIndexParams=lambda **kw: ("TextIndexParams", kw),
+        TextIndexType=SimpleNamespace(TEXT="text"),
+        TokenizerType=SimpleNamespace(WORD="word"),
+    )
+
+
+def test_cr21_ensure_collection_schema_two_sparse_four_text_indexes(monkeypatch) -> None:
     import app.load.store as store
 
-    monkeypatch.setattr(
-        store,
-        "_qm",
-        SimpleNamespace(
-            SparseVectorParams=lambda **kw: ("SparseVectorParams", kw),
-        ),
-    )
+    monkeypatch.setattr(store, "_qm", _fake_qm())
     client = FakeClient(exists=False)
     ensure_collection(client)
-    kinds = [c[0] for c in client.calls]
-    assert "create_collection" in kinds
-    assert "delete_collection" not in kinds
+
+    create = next(c for c in client.calls if c[0] == "create_collection")
+    sparse = create[1]["sparse_vectors_config"]
+    assert set(sparse) == {"bm25_raw", "bm25_lemma"}  # CR-21: bm25_ascii removed
+    assert "vectors_config" not in create[1] or not create[1]["vectors_config"]
+
+    indexes = [c for c in client.calls if c[0] == "create_payload_index"]
+    assert [c[1]["field_name"] for c in indexes] == list(TEXT_INDEX_FIELDS)
+    # CR-21: folded fields get ascii_folding + scoring (Option B ranking);
+    # literal fields stay plain (ogonki significant, no folded index).
+    by_field = {c[1]["field_name"]: c[1]["field_schema"] for c in indexes}
+    plain = ("TextIndexParams", {"type": "text", "tokenizer": "word", "lowercase": True,
+                                 "ascii_folding": None, "scoring": None})
+    folded = ("TextIndexParams", {"type": "text", "tokenizer": "word", "lowercase": True,
+                                  "ascii_folding": True, "scoring": True})
+    assert by_field["text"] == plain
+    assert by_field["text_lemma"] == plain
+    assert by_field["text_ascii"] == folded
+    assert by_field["text_lemma_ascii"] == folded
+    assert all(c[1]["wait"] is True for c in indexes)
 
 
 def test_recreate_collection_drops_then_creates(monkeypatch) -> None:
     import app.load.store as store
 
-    monkeypatch.setattr(
-        store,
-        "_qm",
-        SimpleNamespace(
-            SparseVectorParams=lambda **kw: ("SparseVectorParams", kw),
-            Modifier=SimpleNamespace(IDF="IDF"),
-        ),
-    )
+    monkeypatch.setattr(store, "_qm", _fake_qm())
     client = FakeClient(exists=True)
     store.recreate_collection(client)
     kinds = [c[0] for c in client.calls]
     assert kinds.index("delete_collection") < kinds.index("create_collection")
-
-
-def test_bm25_ascii_vector_in_schema(monkeypatch) -> None:
-    import app.load.store as store
-
-    monkeypatch.setattr(
-        store,
-        "_qm",
-        SimpleNamespace(
-            SparseVectorParams=lambda **kw: ("SparseVectorParams", kw),
-            Modifier=SimpleNamespace(IDF="IDF"),
-        ),
-    )
-    client = FakeClient(exists=False)
-    store.ensure_collection(client)
-    call = next(c for c in client.calls if c[0] == "create_collection")
-    assert "bm25_ascii" in call[1]["sparse_vectors_config"]
-    assert "vectors_config" not in call[1] or not call[1]["vectors_config"]

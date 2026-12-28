@@ -1,7 +1,8 @@
-"""Result shaping: badges, underlines, fragments, counts, paging (W-S-7/8/13).
+"""Result shaping: underlines, fragments, counts, paging (W-S-7/13).
 
 Pure and deterministic. The backend returns ready list items; the frontend
-only renders them (W-S-7).
+only renders them (W-S-7). CR-21: badges are gone; underline spans come
+from the backend verification (verify.py).
 """
 
 from __future__ import annotations
@@ -11,12 +12,10 @@ from dataclasses import asdict, dataclass
 from math import ceil
 from typing import Any
 
-from app.load.ascii_fold import fold
 from app.load.books import get_book
-from app.search.normalize import WORD_RE, normalize_query
+from app.search.match_mode import MatchSpec
 from app.search.repository import SearchHit
 
-LEXICAL_SOURCES = frozenset({"bm25_raw", "bm25_lemma", "bm25_ascii"})
 FRAGMENT_COUNT_DEPTH = 10_000
 
 
@@ -24,7 +23,7 @@ FRAGMENT_COUNT_DEPTH = 10_000
 class Underline:
     start: int
     length: int
-    style: str  # "full" | "dotted" (ASCII-folded) | "dashed" (lemma, CR-12)
+    style: str  # "full" (literal modes) | "dashed" (lemma modes, CR-12)
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,7 +34,6 @@ class ShapedVerse:
     reference: str
     verse: int
     text: str
-    badge: str
     underlines: list[Underline]
 
 
@@ -69,59 +67,28 @@ def format_hit_count(count: int) -> str:
     return f"{count} trafień"
 
 
-def badge_for(sources: set[str] | frozenset[str]) -> str:
-    if not sources & LEXICAL_SOURCES:
-        raise ValueError("hit has no search source")
-    return "słowa"
-
-
 def underlines_for(
-    text: str, query: str, lemma_query: str = "", text_lemma: str = ""
+    spans: list[tuple[int, int]], spec: MatchSpec
 ) -> list[Underline]:
-    """Match query words in verse text with character offsets (W-S-8, CR-12).
+    """Underline objects from verified char spans (CR-21).
 
-    Precedence per surface word: exact -> "full", ASCII-folded -> "dotted",
-    lemma match -> "dashed". Lemma matching aligns surface tokens with
-    `text_lemma` tokens by position (spaCy lemmatizes token-wise); mismatched
-    counts skip dashed underlines rather than risk underlining the wrong word.
+    exact/exact_ascii -> "full", forms/forms_ascii -> "dashed" (machinery
+    CR-12: paired lemma/surface tokens; see verify.py).
     """
-    qtokens = set(WORD_RE.findall(normalize_query(query)))
-    qfolded = {fold(token) for token in qtokens}
-    qlemmas = {fold(token) for token in WORD_RE.findall(normalize_query(lemma_query))}
-    if not qtokens and not qlemmas:
-        return []
-    surface = list(WORD_RE.finditer(text))
-    lemmas = WORD_RE.findall(text_lemma) if qlemmas else []
-    aligned = bool(qlemmas) and len(surface) == len(lemmas)
-    underlines: list[Underline] = []
-    for i, match in enumerate(surface):
-        token = match.group().lower()
-        if token in qtokens:
-            style = "full"
-        elif fold(token) in qfolded:
-            style = "dotted"
-        elif aligned and fold(lemmas[i].lower()) in qlemmas:
-            style = "dashed"
-        else:
-            continue
-        underlines.append(Underline(start=match.start(), length=len(token), style=style))
-    return underlines
+    style = "full" if spec.mode in ("exact", "exact_ascii") else "dashed"
+    return [Underline(start=s, length=e - s, style=style) for s, e in spans]
 
 
-def shape_verse(hit: SearchHit, query: str, lemma_query: str = "") -> ShapedVerse:
+def shape_verse(hit: SearchHit, underlines: list[Underline]) -> ShapedVerse:
     payload = hit.payload
-    text = str(payload.get("text", ""))
     return ShapedVerse(
         point_id=hit.point_id,
         book_number=int(payload.get("book_number", 0)),
         chapter=int(payload.get("chapter", 0)),
         reference=str(payload.get("reference", "")),
         verse=int(payload.get("verse", 0)),
-        text=text,
-        badge=badge_for(hit.sources),
-        underlines=underlines_for(
-            text, query, lemma_query=lemma_query, text_lemma=str(payload.get("text_lemma", ""))
-        ),
+        text=str(payload.get("text", "")),
+        underlines=underlines,
     )
 
 
@@ -167,16 +134,19 @@ def total_pages(total_verses: int, results_per_page: int) -> int:
 def shape_page(
     hits: list[SearchHit],
     *,
-    query: str,
     page: int,
     results_per_page: int,
     total_verses: int,
     total_fragments: int,
-    lemma_query: str = "",
+    underline_spans: dict[Any, list[tuple[int, int]]],
+    spec: MatchSpec,
     continued_from: tuple[int, int] | None = None,
 ) -> dict[str, Any]:
     """Build the D-S-1 `results` payload for one page of hits."""
-    verses = [shape_verse(hit, query, lemma_query=lemma_query) for hit in hits]
+    verses = [
+        shape_verse(hit, underlines_for(underline_spans.get(hit.point_id, []), spec))
+        for hit in hits
+    ]
     fragments = group_fragments(verses, continued_from=continued_from)
     items = [
         {

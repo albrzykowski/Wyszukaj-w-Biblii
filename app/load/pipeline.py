@@ -64,6 +64,17 @@ def build_payload(
     verse_hash_value: str,
 ) -> dict[str, Any]:
     number, book_name, book_abbr = get_book(book_number)
+    # CR-21: fold() MUST preserve string length — verification matches on
+    # text_ascii / text_lemma_ascii and maps offsets back 1:1 onto
+    # text / text_lemma. A violation means the offset guarantee is broken:
+    # abort the load loudly (W-9) instead of corrupting underlines.
+    for field_name, value in (("text", text), ("text_lemma", text_lemma)):
+        folded = fold(value)
+        if len(folded) != len(value):
+            raise ValueError(
+                f"fold() does not preserve length for {field_name} "
+                f"({book_abbr} {chapter},{verse}): {value!r} -> {folded!r}"
+            )
     return {
         "testament": TESTAMENT_MAP[testament],
         "book_number": number,
@@ -75,6 +86,7 @@ def build_payload(
         "text": text,
         "text_lemma": text_lemma,
         "text_ascii": fold(text),
+        "text_lemma_ascii": fold(text_lemma),
         "doc_hash": doc_hash,
         "verse_hash": verse_hash_value,
     }
@@ -143,7 +155,7 @@ def run_load(
         batch = verses[start : start + batch_size]
         texts = [v.text for v in batch]
         lemmas = [lem.lemmatize(t) for t in texts]
-        vectors_list = emb.embed_many(texts, lemmas, ascii_texts=[fold(t) for t in texts])
+        vectors_list = emb.embed_many(texts, lemmas)
 
         chunk_points: list[Any] = []
         for v, text_lemma, vectors in zip(batch, lemmas, vectors_list, strict=True):

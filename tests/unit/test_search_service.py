@@ -23,8 +23,10 @@ def _hit(verse: int, chapter: int = 1, book: int = 1) -> SearchHit:
             "verse": verse,
             "reference": f"Rdz {chapter},{verse}",
             "text": f"werset {verse} światło",
+            "text_lemma": f"werset {verse} światło",
+            "text_ascii": f"werset {verse} swiatlo",
+            "text_lemma_ascii": f"werset {verse} swiatlo",
         },
-        sources={"bm25_raw"},
     )
 
 
@@ -35,17 +37,14 @@ class _FakeRepo:
     calls: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
 
     def ranking(self, **kwargs: Any) -> list[SearchHit]:
-        self._record("ranking", **kwargs)
+        self.calls.append(("ranking", kwargs))
+        if self.fail:
+            raise RuntimeError("qdrant down")
         return list(self.ranking_hits)
 
     def chapter(self, **kwargs: Any) -> list[dict[str, Any]]:
-        self._record("chapter", **kwargs)
+        self.calls.append(("chapter", kwargs))
         return []
-
-    def _record(self, name: str, **kwargs: Any) -> None:
-        self.calls.append((name, kwargs))
-        if self.fail:
-            raise RuntimeError("qdrant down")
 
 
 class _FakeEmbedder:
@@ -55,18 +54,17 @@ class _FakeEmbedder:
         self.calls.append(text)
         return QueryVectors(
             normalized=text.strip().lower(),
-            has_diacritics=False,
             bm25_raw={"indices": [1], "values": [1.0]},
             bm25_lemma={"indices": [2], "values": [1.0]},
-            bm25_ascii={"indices": [3], "values": [1.0]},
-            ascii_query=text.strip().lower(),
             lemma_query=text.strip().lower(),
         )
 
 
 def _service(repo: _FakeRepo | None = None, config: SearchConfig | None = None):
     repo = repo or _FakeRepo()
-    return SearchService(repo=repo, embedder=_FakeEmbedder(), config=config or SearchConfig()), repo
+    return SearchService(
+        repo=repo, embedder=_FakeEmbedder(), config=config or SearchConfig()
+    ), repo
 
 
 def test_issue1_unknown_testament_raises_lowercase_is_normalized() -> None:
@@ -88,19 +86,28 @@ def test_issue4_invalid_page_raises_valid_pages_pass() -> None:
             parse_page(bad)
 
 
-def test_cr19_mode_parameter_removed_from_the_service() -> None:
+def test_cr21_match_is_required_without_silent_default() -> None:
     svc, _ = _service()
-    with pytest.raises(TypeError, match="mode"):
-        svc.search(query="światło", mode="oba")
+    for bad in (None, "", "words", "abc"):
+        with pytest.raises(ValueError, match="match"):
+            svc.search(query="światło", match=bad)  # type: ignore[arg-type]
+
+
+def test_cr21_ignore_case_only_with_literal_modes() -> None:
+    svc, _ = _service()
+    with pytest.raises(ValueError, match="ignore_case"):
+        svc.search(query="światło", match="forms", ignore_case="true")
+    with pytest.raises(ValueError, match="ignore_case"):
+        svc.search(query="światło", match="exact", ignore_case="moze")
 
 
 def test_ds9_one_ranking_query_is_the_single_source_for_pages_and_counts() -> None:
     svc, repo = _service()
     repo.ranking_hits = [_hit(i) for i in range(1, 8)]
 
-    result = svc.search(query="światło")
+    result = svc.search(query="światło", match="exact")
 
-    assert [name for name, _ in repo.calls] == ["ranking"]
+    assert [name for name, _ in repo.calls] == ["ranking"]  # exactly one query
     assert result["counts"] == {"verses": 7, "fragments": 1}
     assert repo.calls[0][1]["depth"] == 10_000
 
@@ -109,7 +116,18 @@ def test_ws12_db_failure_returns_error_status() -> None:
     svc, repo = _service(repo=_FakeRepo(fail=True))
     repo.ranking_hits = [_hit(1)]
 
-    result = svc.search(query="światło")
+    result = svc.search(query="światło", match="exact")
 
     assert result["status"] == "error"
     assert result["message"]
+
+
+def test_cr21_verification_filters_ranking_to_true_hits() -> None:
+    # Recall is a superset; verification drops the verse that only LOOKS
+    # like a match in the transformed space.
+    svc, repo = _service()
+    hit = _hit(1)
+    hit.payload["text"] = "światło"  # inflected: exact "światłość" must drop it
+    repo.ranking_hits = [hit]
+
+    assert svc.search(query="światłość", match="exact")["status"] == "no_matches"

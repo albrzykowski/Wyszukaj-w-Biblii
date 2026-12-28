@@ -6,7 +6,12 @@ from typing import Any
 COLLECTION = "bible_snp"
 BM25_RAW = "bm25_raw"
 BM25_LEMMA = "bm25_lemma"
-BM25_ASCII = "bm25_ascii"
+# CR-21: payload full-text index fields (recall filter `match_text`).
+TEXT = "text"
+TEXT_ASCII = "text_ascii"
+TEXT_LEMMA = "text_lemma"
+TEXT_LEMMA_ASCII = "text_lemma_ascii"
+TEXT_INDEX_FIELDS = (TEXT, TEXT_ASCII, TEXT_LEMMA, TEXT_LEMMA_ASCII)
 
 
 class _LazyModels:
@@ -65,9 +70,27 @@ def _create_collection(client: Any, collection: str) -> None:
         sparse_vectors_config={
             BM25_RAW: _qm.SparseVectorParams(modifier=modifier),
             BM25_LEMMA: _qm.SparseVectorParams(modifier=modifier),
-            BM25_ASCII: _qm.SparseVectorParams(modifier=modifier),
         },
     )
+    # CR-21: recall filter (`match_text`) runs on payload full-text indexes;
+    # lowercase on the index makes one index serve both ignore_case states.
+    # Folded fields (option B, user decision): ascii_folding folds BOTH sides
+    # (query with or without ogonki hits), scoring=True ranks the folded
+    # modes by BM25 on the index itself (TextQuery) instead of a sparse vector.
+    for field_name in TEXT_INDEX_FIELDS:
+        folded = field_name in (TEXT_ASCII, TEXT_LEMMA_ASCII)
+        client.create_payload_index(
+            collection_name=collection,
+            field_name=field_name,
+            field_schema=_qm.TextIndexParams(
+                type=_qm.TextIndexType.TEXT,
+                tokenizer=_qm.TokenizerType.WORD,
+                lowercase=True,
+                ascii_folding=True if folded else None,
+                scoring=True if folded else None,
+            ),
+            wait=True,
+        )
 
 
 def build_point(*, verse_hash: str, payload: dict[str, Any], vectors: dict[str, Any]) -> Any:

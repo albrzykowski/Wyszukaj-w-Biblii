@@ -11,6 +11,7 @@ class FakeClient:
         self.exists = False
         self.deleted = False
         self.upserts = []
+        self.indexes = []
         self.points_count = 0
         self.doc_hash = None
 
@@ -19,6 +20,9 @@ class FakeClient:
 
     def create_collection(self, **kwargs):
         self.exists = True
+
+    def create_payload_index(self, **kwargs):
+        self.indexes.append(kwargs)
 
     def delete_collection(self, name):
         self.deleted = True
@@ -52,15 +56,12 @@ class FakeEmbedder:
     def __init__(self):
         self.calls = []
 
-    def embed(self, text, lemma, ascii_texts=None):
-        self.calls.append((text, ascii_texts))
+    def embed(self, text, lemma):
+        self.calls.append(text)
         return {"bm25_raw": {"text": text}, "bm25_lemma": {"lemma": lemma}}
 
-    def embed_many(self, texts, lemmas, ascii_texts=None, *, batch_size=128):
-        return [
-            self.embed(t, lm, ascii_texts[i] if ascii_texts else None)
-            for i, (t, lm) in enumerate(zip(texts, lemmas, strict=True))
-        ]
+    def embed_many(self, texts, lemmas, *, batch_size=128):
+        return [self.embed(t, lm) for t, lm in zip(texts, lemmas, strict=True)]
 
 
 def _run(
@@ -79,11 +80,11 @@ def _run(
             "_qm",
             SimpleNamespace(
                 PointStruct=lambda **kw: SimpleNamespace(**kw),
-                Distance=SimpleNamespace(COSINE="Cosine"),
-                VectorParams=lambda **kw: ("VectorParams", kw),
                 SparseVectorParams=lambda **kw: ("SparseVectorParams", kw),
-                HnswConfigDiff=lambda **kw: ("HnswConfigDiff", kw),
                 Modifier=SimpleNamespace(IDF="IDF"),
+                TextIndexParams=lambda **kw: ("TextIndexParams", kw),
+                TextIndexType=SimpleNamespace(TEXT="text"),
+                TokenizerType=SimpleNamespace(WORD="word"),
             ),
         )
     logs = tmp_path / "logs"
@@ -196,7 +197,7 @@ def test_model_error_no_db_mutation(
     client = FakeClient()
 
     class BoomEmbedder:
-        def embed_many(self, texts, lemmas, ascii_texts=None, *, batch_size=128):
+        def embed_many(self, texts, lemmas, *, batch_size=128):
             raise RuntimeError("model down")
 
     code = _run(
@@ -214,7 +215,7 @@ def test_model_error_no_db_mutation(
     assert client.exists is False
 
 
-def test_cr1_ascii_texts_are_folded_for_bm25_ascii(
+def test_cr1_ascii_fields_are_folded_and_cr21_lemma_ascii_added(
     tmp_path: Path, fixtures_dir: Path, monkeypatch
 ) -> None:
     source = tmp_path / "diacritics.xml"
@@ -239,8 +240,11 @@ def test_cr1_ascii_texts_are_folded_for_bm25_ascii(
         )
         == 0
     )
-    assert emb.calls == [("Łaska i światłość", "Laska i swiatlosc")]
-    assert client.upserts[0]["points"][0].payload["text_ascii"] == "Laska i swiatlosc"
+    assert emb.calls == ["Łaska i światłość"]  # no separate ascii embedding call
+    payload = client.upserts[0]["points"][0].payload
+    assert payload["text_ascii"] == "Laska i swiatlosc"
+    # CR-21: lemmatized-then-folded payload field for the forms_ascii mode
+    assert payload["text_lemma_ascii"] == "laska i swiatlosc"
 
 
 def test_qdrant_url_env_is_honored_for_docker(monkeypatch) -> None:

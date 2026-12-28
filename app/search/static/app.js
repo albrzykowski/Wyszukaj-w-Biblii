@@ -10,10 +10,8 @@
 
 // Results per page comes from the server response (paging.total_pages),
 // so no constant is needed here.
-var BADGE_CLASS = { "słowa": "words" };
 var UNDERLINE_STYLE = {
   full: { className: "full", title: "dopasowanie dokładne" },
-  dotted: { className: "dotted", title: "dopasowanie po uproszczeniu (mniej pewne)" },
   dashed: { className: "dashed", title: "dopasowanie po formie podstawowej (odmienione słowo)" },
 };
 
@@ -21,6 +19,8 @@ var UNDERLINE_STYLE = {
 
 var state = {
   query: "",
+  match: "exact", // CR-21: the GUI always sends `match` (no API default)
+  ignoreCase: false,
   testament: "", // "" = both
   book: "", // "" = all books
   page: 1,
@@ -74,6 +74,8 @@ function fetchJson(url) {
 function searchUrl(params) {
   var query = new URLSearchParams();
   query.set("q", params.query);
+  query.set("match", params.match); // CR-21: required, no API default
+  if (params.ignoreCase) query.set("ignore_case", "true");
   if (params.testament) query.set("testament", params.testament);
   if (params.book) query.set("book", params.book);
   query.set("page", String(params.page || 1));
@@ -113,7 +115,7 @@ function hasReducedCertainty(resultsData) {
   return (resultsData.items || []).some(function (item) {
     return (item.verses || []).some(function (verse) {
       return (verse.underlines || []).some(function (u) {
-        return u.style === "dotted" || u.style === "dashed";
+        return u.style === "dashed";
       });
     });
   });
@@ -206,12 +208,9 @@ function renderResults(data) {
       var reference = document.createElement("span");
       reference.className = "reference";
       reference.textContent = verse.reference;
-      var badge = document.createElement("span");
-      badge.className = "badge badge--" + (BADGE_CLASS[verse.badge] || "words");
-      badge.textContent = verse.badge;
       header.appendChild(reference);
-      header.appendChild(badge);
 
+      // CR-21: no badges — the underline style explains the match reason.
       var text = document.createElement("p");
       text.appendChild(renderUnderlined(verse.text, verse.underlines));
 
@@ -234,7 +233,8 @@ function renderResults(data) {
   $("prev-page").disabled = data.paging.page <= 1;
   $("next-page").disabled = data.paging.page >= data.paging.total_pages;
 
-  // Legend only when dotted or dashed underlines are present (W-S-8, CR-12).
+  // Legend only when dashed underlines are present (W-S-8, CR-12; CR-21
+  // removed the dotted style together with the ASCII asymmetry).
   if (hasReducedCertainty(data)) {
     showStatus({ legend: true });
   } else if (showingLegendOnly()) {
@@ -310,7 +310,7 @@ function ensureChapter(book, chapter, highlightVerse) {
 }
 
 // Hide the status area when its content is obsolete. The legend (W-S-8,
-// BUG-5, CR-12) stays as long as displayed results contain dotted or dashed
+// BUG-5, CR-12) stays as long as displayed results contain dashed
 // underlines; an error/retry status is invalidated by a SUCCESSFUL chapter
 // load (ISSUE-8); suggestion statuses stay until the next search.
 function hideStatusIfTransient() {
@@ -320,7 +320,7 @@ function hideStatusIfTransient() {
     return;
   }
   if (options.legend) {
-    if (!document.querySelector(".result mark.dotted, .result mark.dashed")) {
+    if (!document.querySelector(".result mark.dashed")) {
       hideStatus();
     }
     return;
@@ -362,6 +362,8 @@ function clearSelection() {
 function loadPage(page) {
   var params = {
     query: state.query,
+    match: state.match,
+    ignoreCase: state.ignoreCase,
     testament: state.testament,
     book: state.book,
     page: page,
@@ -479,9 +481,34 @@ function onResultClick(result) {
 
 // ---- Events --------------------------------------------------------------
 
+function syncCaseOptionVisibility() {
+  // CR-21: the ignore-case checkbox exists only for the literal modes.
+  $("case-option").hidden = state.match !== "exact" && state.match !== "exact_ascii";
+}
+
 function bindEvents() {
   $("search-form").addEventListener("submit", function (event) {
     event.preventDefault();
+    submitSearch();
+  });
+
+  // CR-21: the match switch and the ignore-case checkbox are part of the
+  // query (W-S-1) — changing either re-queries from page 1.
+  document.querySelectorAll(".mode").forEach(function (button) {
+    button.addEventListener("click", function () {
+      if (button.classList.contains("mode--active")) return;
+      document.querySelectorAll(".mode").forEach(function (el) {
+        el.classList.remove("mode--active");
+      });
+      button.classList.add("mode--active");
+      state.match = button.dataset.match;
+      syncCaseOptionVisibility();
+      submitSearch();
+    });
+  });
+
+  $("ignore-case").addEventListener("change", function () {
+    state.ignoreCase = this.checked;
     submitSearch();
   });
 
@@ -558,6 +585,7 @@ function loadBooks() {
 
 function init() {
   bindEvents();
+  syncCaseOptionVisibility();
   loadBooks();
 }
 

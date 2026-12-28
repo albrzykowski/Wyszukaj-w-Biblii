@@ -18,7 +18,6 @@ DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "search.t
 @dataclass(frozen=True, slots=True)
 class SearchConfig:
     results_per_page: int = 25
-    ascii_fallback_threshold: int = 10
     search_time_budget_s: int = 2
     search_time_target_ms: int = 500
     # ISSUE-3: queries longer than this are rejected (HTTP 400) — a huge
@@ -28,7 +27,6 @@ class SearchConfig:
 
 _KNOWN_KEYS: dict[str, type] = {
     "results_per_page": int,
-    "ascii_fallback_threshold": int,
     "search_time_budget_s": int,
     "search_time_target_ms": int,
     "max_query_length": int,
@@ -36,7 +34,6 @@ _KNOWN_KEYS: dict[str, type] = {
 
 _MIN_VALUES = {
     "results_per_page": 1,
-    "ascii_fallback_threshold": 0,
     "search_time_budget_s": 1,
     "search_time_target_ms": 1,
     "max_query_length": 1,

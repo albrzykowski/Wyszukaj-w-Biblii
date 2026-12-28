@@ -48,8 +48,8 @@ test("result_click_loads_chapter_and_moves_selection", async () => {
     { status: 200, json: { status: "ok", chapter: WJ_1 } }, // clicked result's chapter
   ]);
   const verses = [
-    shapedVerse("p1", 1, 1, 3, "światło pierwsze", "słowa"),
-    shapedVerse("p2", 2, 1, 20, "tekst Wj", "słowa"),
+    shapedVerse("p1", 1, 1, 3, "światło pierwsze"),
+    shapedVerse("p2", 2, 1, 20, "tekst Wj"),
   ];
   gui.window.handleSearchResponse(
     resultsPayload([resultItem(1, 1, verses.slice(0, 1)), resultItem(2, 1, verses.slice(1))])
@@ -121,7 +121,7 @@ test("stale_chapter_response_does_not_overwrite_newer", async () => {
 test("no_matches_clears_list_and_shows_suggestions", async () => {
   const gui = await loadGui([]);
   gui.window.handleSearchResponse(
-    resultsPayload([resultItem(1, 1, [shapedVerse("p1", 1, 1, 1, "t", "słowa")])])
+    resultsPayload([resultItem(1, 1, [shapedVerse("p1", 1, 1, 1, "t")])])
   );
   assert.equal(gui.document.querySelectorAll(".result").length, 1);
 
@@ -166,19 +166,19 @@ test("chapter_view_single_column_with_highlight", async () => {
   assert.equal(selected[0].id, "b1-c1-v3");
 });
 
-// 6. Underlines: server offsets become mark.full / mark.dotted, in order.
-test("underlines_render_full_and_dotted_marks_from_offsets", async () => {
+// 6. Underlines: server offsets become mark.full / mark.dashed, in order.
+test("underlines_render_full_and_dashed_marks_from_offsets", async () => {
   const gui = await loadGui([]);
   const text = "Bóg stworzył światłość";
-  const verse = shapedVerse("p1", 1, 1, 3, text, "słowa", [
-    { start: 0, length: 3, style: "dotted" },
+  const verse = shapedVerse("p1", 1, 1, 3, text, [
+    { start: 0, length: 3, style: "dashed" },
     { start: 13, length: 9, style: "full" },
   ]);
   gui.window.handleSearchResponse(resultsPayload([resultItem(1, 1, [verse])]));
 
   const marks = gui.document.querySelectorAll(".result mark");
   assert.equal(marks.length, 2);
-  assert.equal(marks[0].className, "dotted");
+  assert.equal(marks[0].className, "dashed");
   assert.equal(marks[0].textContent, "Bóg");
   assert.equal(marks[1].className, "full");
   assert.equal(marks[1].textContent, "światłość");
@@ -202,31 +202,31 @@ test("click_with_missing_dataset_is_ignored", async () => {
 test("bug3_underline_marks_have_title_tooltips", async () => {
   const gui = await loadGui([]);
   const text = "Bóg stworzył światłość";
-  const verse = shapedVerse("p1", 1, 1, 3, text, "słowa", [
-    { start: 0, length: 3, style: "dotted" },
+  const verse = shapedVerse("p1", 1, 1, 3, text, [
+    { start: 0, length: 3, style: "dashed" },
     { start: 13, length: 9, style: "full" },
   ]);
   gui.window.handleSearchResponse(resultsPayload([resultItem(1, 1, [verse])]));
 
   const marks = gui.document.querySelectorAll(".result mark");
-  assert.equal(marks[0].title, "dopasowanie po uproszczeniu (mniej pewne)");
+  assert.equal(marks[0].title, "dopasowanie po formie podstawowej (odmienione słowo)");
   assert.equal(marks[1].title, "dopasowanie dokładne");
 });
 
-// BUG-5: the legend survives chapter loads while dotted results are shown.
-test("bug5_legend_survives_chapter_click_with_dotted_results", async () => {
+// BUG-5: the legend survives chapter loads while dashed results are shown.
+test("bug5_legend_survives_chapter_click_with_dashed_results", async () => {
   const RDZ = chapterPayload(1, "Księga Rodzaju", "Rdz", 1, [{ verse: 1, text: "a" }]);
   const WJ = chapterPayload(2, "Księga Wyjścia", "Wj", 1, [{ verse: 20, text: "b" }]);
-  const dotted = shapedVerse("p1", 1, 1, 3, "światłość", "słowa", [
-    { start: 0, length: 9, style: "dotted" },
+  const dashed = shapedVerse("p1", 1, 1, 3, "światłość", [
+    { start: 0, length: 9, style: "dashed" },
   ]);
-  const plain = shapedVerse("p2", 2, 1, 20, "tekst", "słowa", []);
+  const plain = shapedVerse("p2", 2, 1, 20, "tekst");
   const gui = await loadGui([
     { status: 200, json: { status: "ok", chapter: RDZ } }, // first hit's chapter
     { status: 200, json: { status: "ok", chapter: WJ } }, // clicked result's chapter
   ]);
   gui.window.handleSearchResponse(
-    resultsPayload([resultItem(1, 1, [dotted]), resultItem(2, 1, [plain])])
+    resultsPayload([resultItem(1, 1, [dashed]), resultItem(2, 1, [plain])])
   );
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(gui.document.getElementById("status").hidden, false); // legend shown
@@ -236,23 +236,23 @@ test("bug5_legend_survives_chapter_click_with_dotted_results", async () => {
   );
   await new Promise((resolve) => setTimeout(resolve, 0));
 
-  // Dotted results are still displayed, so the legend must stay (W-S-8).
-  assert.equal(gui.document.querySelectorAll(".result mark.dotted").length > 0, true);
+  // Dashed results are still displayed, so the legend must stay (W-S-8).
+  assert.equal(gui.document.querySelectorAll(".result mark.dashed").length > 0, true);
   assert.equal(gui.document.getElementById("status").hidden, false);
   assert.equal(gui.document.getElementById("legend").hidden, false);
 });
 
-// BUG-5: without dotted results the status area still hides on chapter load.
-test("bug5_status_hides_after_chapter_click_without_dotted_results", async () => {
+// BUG-5: without reduced-certainty results the status area still hides.
+test("bug5_status_hides_after_chapter_click_without_dashed_results", async () => {
   const RDZ = chapterPayload(1, "Księga Rodzaju", "Rdz", 1, [{ verse: 1, text: "a" }]);
   const WJ = chapterPayload(2, "Księga Wyjścia", "Wj", 1, [{ verse: 20, text: "b" }]);
   const gui = await loadGui([
     { status: 200, json: { status: "ok", chapter: RDZ } },
     { status: 200, json: { status: "ok", chapter: WJ } },
   ]);
-  gui.window.showStatus({ legend: true }); // legend-only, but no dotted results
+  gui.window.showStatus({ legend: true }); // legend-only, no dashed results
   gui.window.handleSearchResponse(
-    resultsPayload([resultItem(1, 1, [shapedVerse("p1", 1, 1, 3, "tekst", "słowa", [])])])
+    resultsPayload([resultItem(1, 1, [shapedVerse("p1", 1, 1, 3, "tekst")])])
   );
   await new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -268,7 +268,7 @@ test("bug5_status_hides_after_chapter_click_without_dotted_results", async () =>
 test("cr12_dashed_underline_renders_with_tooltip", async () => {
   const gui = await loadGui([]);
   const text = "po czym zagrzebał";
-  const verse = shapedVerse("p1", 2, 12, 12, text, "słowa", [
+  const verse = shapedVerse("p1", 2, 12, 12, text, [
     { start: 3, length: 4, style: "dashed" },
   ]);
   gui.window.handleSearchResponse(resultsPayload([resultItem(2, 12, [verse])]));
@@ -285,10 +285,10 @@ test("cr12_dashed_underline_renders_with_tooltip", async () => {
 test("cr12_legend_shows_for_dashed_results_and_survives_chapter_click", async () => {
   const RDZ = chapterPayload(1, "Księga Rodzaju", "Rdz", 2, [{ verse: 3, text: "a" }]);
   const WJ = chapterPayload(2, "Księga Wyjścia", "Wj", 12, [{ verse: 12, text: "b" }]);
-  const dashed = shapedVerse("p1", 1, 2, 3, "czego", "słowa", [
+  const dashed = shapedVerse("p1", 1, 2, 3, "czego", [
     { start: 0, length: 5, style: "dashed" },
   ]);
-  const plain = shapedVerse("p2", 2, 12, 12, "czym", "słowa", [
+  const plain = shapedVerse("p2", 2, 12, 12, "czym", [
     { start: 0, length: 4, style: "full" },
   ]);
   const gui = await loadGui([
@@ -314,7 +314,7 @@ test("cr12_legend_shows_for_dashed_results_and_survives_chapter_click", async ()
 // the real numbers.
 test("cr17_capped_counters_show_lower_bound_marker", async () => {
   const gui = await loadGui([]);
-  const verse = shapedVerse("p1", 1, 1, 1, "światło", "słowa");
+  const verse = shapedVerse("p1", 1, 1, 1, "światło");
   gui.window.handleSearchResponse(
     resultsPayload(
       [resultItem(1, 1, [verse])],
@@ -345,7 +345,7 @@ test("cr17_capped_counters_show_lower_bound_marker", async () => {
 // ISSUE-2: the counter line uses correct Polish plural forms.
 test("issue2_counter_uses_polish_plural_forms", async () => {
   const gui = await loadGui([]);
-  const mk = (pid, v) => shapedVerse(pid, 1, 1, v, "t", "słowa");
+  const mk = (pid, v) => shapedVerse(pid, 1, 1, v, "t");
 
   gui.window.handleSearchResponse(
     resultsPayload([resultItem(1, 1, [mk("p1", 1)])], { verses: 1, fragments: 1 })
@@ -390,13 +390,38 @@ test("issue8_successful_chapter_load_clears_stale_error", async () => {
   assert.equal(gui.document.getElementById("status").hidden, true); // error gone
 });
 
-// CR-19: the mode switch is gone from the DOM and from the state.
-test("cr19_mode_switch_removed_from_gui", async () => {
+// CR-21: four-position match switch drives state.match and the request;
+// the ignore-case checkbox is visible only for the literal modes.
+test("cr21_match_switch_updates_state_query_and_case_option_visibility", async () => {
   const gui = await loadGui([]);
+  gui.document.getElementById("query-input").value = "światłość";
 
-  assert.equal(gui.document.querySelectorAll(".mode").length, 0);
-  assert.equal(gui.window.state.mode, undefined);
-  assert.equal(gui.window.BADGE_CLASS.oba, undefined);
-  assert.equal(gui.window.BADGE_CLASS.sens, undefined);
-  assert.equal(gui.window.BADGE_CLASS["słowa"], "words");
+  const buttons = gui.document.querySelectorAll(".mode");
+  assert.equal(buttons.length, 4);
+  assert.equal(buttons[0].dataset.match, "exact");
+  assert.equal(buttons[0].classList.contains("mode--active"), true);
+
+  // switch to forms: state.match updates, checkbox hides, new request sent
+  buttons[2].dispatchEvent(new gui.window.MouseEvent("click", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(gui.window.state.match, "forms");
+  assert.equal(buttons[2].classList.contains("mode--active"), true);
+  assert.equal(gui.document.getElementById("case-option").hidden, true);
+  const searchCalls = gui.calls.filter((c) => c.includes("/api/search"));
+  assert.equal(searchCalls.length, 1);
+  assert.equal(searchCalls[0].includes("match=forms"), true);
+  assert.equal(searchCalls[0].includes("ignore_case"), false);
+
+  // back to exact: checkbox becomes visible and its value is sent
+  buttons[0].dispatchEvent(new gui.window.MouseEvent("click", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(gui.document.getElementById("case-option").hidden, false);
+  gui.document.getElementById("ignore-case").checked = true;
+  gui.document
+    .getElementById("ignore-case")
+    .dispatchEvent(new gui.window.Event("change", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const last = gui.calls.filter((c) => c.includes("/api/search")).pop();
+  assert.equal(last.includes("ignore_case=true"), true);
 });

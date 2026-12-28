@@ -6,7 +6,7 @@ from qdrant_client import QdrantClient
 from qdrant_client.http import models as rest_models
 
 from app.load.cli import main
-from app.load.store import BM25_ASCII, BM25_LEMMA, BM25_RAW
+from app.load.store import BM25_LEMMA, BM25_RAW
 from tests.acceptance.conftest import TEST_COLLECTION as COLLECTION
 
 pytestmark = pytest.mark.acceptance
@@ -24,14 +24,13 @@ def fake_sparse(text: str):
 
 
 class FakeEmbedder:
-    def embed_many(self, texts, lemmas, ascii_texts=None, *, batch_size=128, parallel=None):
+    def embed_many(self, texts, lemmas, *, batch_size=128, parallel=None):
         return [
             {
                 BM25_RAW: fake_sparse(text),
                 BM25_LEMMA: fake_sparse(lemma),
-                BM25_ASCII: fake_sparse(ascii_texts[idx] if ascii_texts else text),
             }
-            for idx, (text, lemma) in enumerate(zip(texts, lemmas, strict=True))
+            for text, lemma in zip(texts, lemmas, strict=True)
         ]
 
 
@@ -69,13 +68,21 @@ def test_uc1_load_golden_case(tmp_path: Path, fixtures_dir: Path, qdrant, capsys
     assert by_ref["Rdz 1,1"].payload["testament"] == "Stary Testament"
     assert by_ref["Ap 22,21"].payload["testament"] == "Nowy Testament"
     assert by_ref["Ap 22,21"].payload["text_ascii"] == "Laska dla wszystkich."
+    # CR-21: lemmatized-then-folded payload field
+    assert by_ref["Ap 22,21"].payload["text_lemma"] == "łaska dla wszystkich."
+    assert by_ref["Ap 22,21"].payload["text_lemma_ascii"] == "laska dla wszystkich."
 
     for p in points:
         assert p.payload["verse_hash"]
         assert p.payload["doc_hash"]
         vec = p.vector
-        assert BM25_RAW in vec and BM25_LEMMA in vec and BM25_ASCII in vec
-        assert "dense" not in vec  # CR-19: no dense vector anymore
+        assert set(vec) == {BM25_RAW, BM25_LEMMA}  # CR-19/21: sparse only
+        assert "dense" not in vec
+
+    # CR-21: four payload full-text indexes, lowercase
+    info = qdrant.get_collection(COLLECTION)
+    # schema sanity: only the two sparse vectors exist
+    assert set(info.config.params.sparse_vectors) == {"bm25_raw", "bm25_lemma"}
 
 
 def test_uc1_repeat_without_force_skips(tmp_path: Path, fixtures_dir: Path, qdrant, capsys) -> None:

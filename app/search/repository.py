@@ -1,25 +1,21 @@
-"""Read-only Qdrant repository for search (SPEC-SEARCH W-S-5, Z-S-1, D-S-2/9;
-lexical only, CR-19).
+"""Read-only Qdrant repository for search (CR-21 hard match modes).
 
-Builds query_points requests with Prefetch + RRF fusion over the three sparse
-vectors (BM25 raw/lemma/ascii) per diacritics. with_prefetch_scores gives
-exact per-hit source sets without extra queries.
+One fused query per request: RRF over the two sparse vectors
+(`bm25_raw`, `bm25_lemma`) with the recall filter (`match_text`, AND of all
+transformed query words on the mode's payload full-text index) attached to
+every prefetch and to the query. The recall is a SUPERSET; the backend
+verification (verify.py) decides the final hit set — complete by definition.
 
-One fused query per search request returns the full ranking up to `depth`
-with the fields the UI needs; the service slices pages from it. Qdrant's
-RRF ordering is not prefix-stable across different limits, so limit/offset
-pagination against separate queries can duplicate or skip hits at page
-boundaries — slicing one stable ranking cannot. Filters are attached to
-every prefetch/query. No write methods.
+The full ranking up to `depth` is the single source for pages and counts
+(ADR-14). Filters are attached to every prefetch/query. No write methods.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from app.load.store import (
-    BM25_ASCII,
     BM25_LEMMA,
     BM25_RAW,
     COLLECTION,
@@ -28,9 +24,20 @@ from app.load.store import (
     _qm as models,
 )
 from app.search.embedding import QueryVectors
+from app.search.match_mode import MatchSpec
 
-# Payload fields needed by the UI (W-S-7/W-S-8); keeps big rankings light.
-HIT_PAYLOAD_FIELDS = ["book_number", "chapter", "verse", "reference", "text", "text_lemma"]
+# Payload fields needed by the UI (W-S-7) and by the backend verification
+# (CR-21: all four text layers); keeps big rankings light.
+HIT_PAYLOAD_FIELDS = [
+    "book_number",
+    "chapter",
+    "verse",
+    "reference",
+    "text",
+    "text_ascii",
+    "text_lemma",
+    "text_lemma_ascii",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,7 +51,19 @@ class SearchHit:
     point_id: Any
     score: float
     payload: dict[str, Any]
-    sources: set[str] = field(default_factory=set)
+
+
+def _match_text_filter(spec: MatchSpec) -> Any:
+    # One MatchText per query word, ANDed (CR-21 Table 2, step 1). Words are
+    # lowercased here: the index is lowercase:true, and pre-lowering the
+    # query side is safe regardless of how Qdrant treats the query string.
+    must = [
+        models.FieldCondition(
+            key=spec.field, match=models.MatchText(text=word.lower())
+        )
+        for word in spec.tokens
+    ]
+    return models.Filter(must=must) if must else None
 
 
 def _build_filter(filters: SearchFilters | None) -> models.Filter | None:
@@ -64,12 +83,22 @@ def _build_filter(filters: SearchFilters | None) -> models.Filter | None:
     return models.Filter(must=must) if must else None
 
 
-def _hit(point: Any, sources: set[str]) -> SearchHit:
+def _combined_filter(filters: SearchFilters | None, spec: MatchSpec) -> models.Filter | None:
+    """Merge the user filters with the recall filter (CR-21 Table 2, step 1)."""
+    recall = _match_text_filter(spec)
+    user = _build_filter(filters)
+    if recall is None:
+        return user
+    if user is None:
+        return recall
+    return models.Filter(must=[*(user.must or []), *recall.must])
+
+
+def _hit(point: Any) -> SearchHit:
     return SearchHit(
         point_id=point.id,
         score=float(point.score) if point.score is not None else 0.0,
         payload=dict(point.payload or {}),
-        sources=sources,
     )
 
 
@@ -104,90 +133,55 @@ class SearchRepository:
         self,
         *,
         query: QueryVectors,
+        spec: MatchSpec,
         filters: SearchFilters | None = None,
         depth: int = 10_000,
-        ascii_fallback_threshold: int,
     ) -> list[SearchHit]:
-        """Full ranking up to `depth`: one stable order for pages and counts.
-
-        The service slices pages from this list, counts matched verses and
-        fragments (W-S-7) and reads the previous hit for the "cd." marker.
-        """
+        """Full ranking up to `depth`: one stable order for pages and counts."""
         if depth < 0:
             raise ValueError("depth must be non-negative")
-        return self._execute(
-            query,
-            _build_filter(filters),
-            limit=depth,
-            ascii_fallback_threshold=ascii_fallback_threshold,
-        )
-
-    def _execute(
-        self,
-        query: QueryVectors,
-        qfilter: models.Filter | None,
-        *,
-        limit: int,
-        ascii_fallback_threshold: int,
-    ) -> list[SearchHit]:
-        if limit == 0:
+        if depth == 0 or not spec.tokens:
             return []
-        names = self._lexical_names(include_ascii=not query.has_diacritics)
-        hits = self._fused_search(query, names, limit=limit, qfilter=qfilter)
-        if query.has_diacritics and len(hits) < ascii_fallback_threshold:
-            names = self._lexical_names(include_ascii=True)
-            hits = self._fused_search(query, names, limit=limit, qfilter=qfilter)
-        return hits
+        qfilter = _combined_filter(filters, spec)
 
-    @staticmethod
-    def _lexical_names(*, include_ascii: bool) -> list[str]:
-        names = [BM25_RAW, BM25_LEMMA]
-        if include_ascii:
-            names.append(BM25_ASCII)
-        return names
+        if spec.mode in ("exact_ascii", "forms_ascii"):
+            # Option B (user decision): folded modes rank by BM25 on the
+            # payload text index itself (scoring=True, ascii_folding=True);
+            # a sparse query vector would have zero overlap with the folded
+            # space — the ranking step must not undo the recall filter.
+            response = self._client.query_points(
+                collection_name=self._collection,
+                query=models.TextQuery(text=" ".join(spec.tokens)),
+                using=spec.field,
+                query_filter=qfilter,
+                limit=depth,
+                with_payload=HIT_PAYLOAD_FIELDS,
+                with_vectors=False,
+            )
+        else:
+            prefetches = [
+                models.Prefetch(
+                    query=self._vector_for(query, name),
+                    using=name,
+                    limit=depth,
+                    filter=qfilter,
+                )
+                for name in (BM25_RAW, BM25_LEMMA)
+            ]
+            response = self._client.query_points(
+                collection_name=self._collection,
+                prefetch=prefetches,
+                query=models.FusionQuery(fusion=models.Fusion.RRF),
+                query_filter=qfilter,
+                limit=depth,
+                with_payload=HIT_PAYLOAD_FIELDS,
+                with_vectors=False,
+            )
+        return [_hit(p) for p in response.points]
 
     @staticmethod
     def _vector_for(query: QueryVectors, name: str) -> Any:
         return {
             BM25_RAW: query.bm25_raw,
             BM25_LEMMA: query.bm25_lemma,
-            BM25_ASCII: query.bm25_ascii,
         }[name]
-
-    def _fused_search(
-        self,
-        query: QueryVectors,
-        names: list[str],
-        *,
-        limit: int,
-        qfilter: models.Filter | None,
-    ) -> list[SearchHit]:
-        prefetches = [
-            models.Prefetch(
-                query=self._vector_for(query, name),
-                using=name,
-                limit=limit,
-                filter=qfilter,
-            )
-            for name in names
-        ]
-        response = self._client.query_points(
-            collection_name=self._collection,
-            prefetch=prefetches,
-            query=models.FusionQuery(fusion=models.Fusion.RRF),
-            query_filter=qfilter,
-            limit=limit,
-            with_payload=HIT_PAYLOAD_FIELDS,
-            with_vectors=False,
-            with_prefetch_scores=True,
-        )
-        hits: list[SearchHit] = []
-        for p in response.points:
-            positive = {
-                names[i]: (r.score or 0.0)
-                for i, r in enumerate(p.prefetch or [])
-                if r is not None and (r.score or 0.0) > 0.0
-            }
-            if positive:
-                hits.append(_hit(p, set(positive)))
-        return hits

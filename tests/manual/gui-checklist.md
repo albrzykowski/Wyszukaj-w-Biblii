@@ -4,17 +4,25 @@ Przejdź całą listę przed każdą zmianą w `app/search/static/`. Serwer:
 `python -m app.search` (host) albo `docker compose up search` (port 8080).
 Na każdym kroku konsola przeglądarki (F12) ma być czysta — bez błędów.
 
-## 1. Wyszukiwanie
+## 1. Wyszukiwanie i tryby dopasowania (CR-21)
 
-- [ ] Wyszukaj `światło` — lista wyników w dwóch kolumnach,
-      po prawej rozdział pierwszego trafienia.
-- [ ] Wyszukaj bez polskich znaków (`swiatlo`) — trafienia z podkreśleniami
-      kropkowanymi pokazują legendę nad listą; przy trafieniach dokładnych
-      legenda znika.
-- [ ] Wyszukaj `co` — odmienione formy (np. `czego`, `czym`)
-      mają podkreślenia kreskowane z etykietą po najechaniu kursorem;
-      legenda z trzema stylami jest widoczna (CR-12).
-- [ ] CR-19: przełącznik trybów nie występuje w interfejsie.
+- [ ] Wyszukaj `światło` (tryb „dokładnie", domyślny) — lista wyników
+      w dwóch kolumnach, po prawej rozdział pierwszego trafienia; pełne
+      podkreślenia; odmiany („światła") NIE trafiają.
+- [ ] Przełącz na „dokładnie bez ogonków" i wyszukaj `swiatlo` — te same
+      trafienia co `światło` w tym trybie; wielkość liter nadal znacząca.
+- [ ] Przełącz na „formy" i wyszukaj `światło` — odmiany („światła",
+      „światłem") też trafiają; podkreślenia kreskowane z etykietą
+      po najechaniu kursorem; legenda z dwoma stylami widoczna (CR-12).
+- [ ] Przełącz na „formy bez ogonków" i wyszukaj `swiatlo` — odmiany
+      trafiają; forma odmieniona bez ogonków może nie trafić (znane
+      ograniczenie lematyzatora).
+- [ ] Checkbox „bez rozróżniania wielkości liter" jest widoczny TYLKO przy
+      trybach „dokładnie" i „dokładnie bez ogonków"; zaznaczony: `NA
+      POCZĄTKU` trafia „Na początku". Zmiana trybu/opcji wysyła zapytanie
+      od nowa i wraca do pierwszej strony.
+- [ ] Plakietki trybów nie występują (CR-21); powód trafienia pokazują
+      podkreślenia.
 
 ## 2. Klikanie wyników (regresja BUG-1)
 
@@ -27,7 +35,7 @@ Na każdym kroku konsola przeglądarki (F12) ma być czysta — bez błędów.
 
 ## 3. Strony wyników
 
-- [ ] Zapytanie z wieloma trafieniami (np. `Bóg` w trybie `słowa`) —
+- [ ] Zapytanie z wieloma trafieniami (np. `Bóg` w trybie „dokładnie") —
       przejdź na następną stronę i wróć: wyniki, licznik i zaznaczenie
       są spójne (bez luk i powtórzeń).
 - [ ] Przyciski „poprzednia/następna strona" wyłączają się na krańcach.

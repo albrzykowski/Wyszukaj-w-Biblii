@@ -1,14 +1,17 @@
-from __future__ import annotations
+"""Shaping unit tests: fragments, counts, paging, underlines from spans.
 
-import re
+CR-21: badges are gone; underline spans come from the backend verification
+(verify.py) — shaping only maps spans to styled Underline objects.
+"""
+
+from __future__ import annotations
 
 import pytest
 
-from app.load.store import BM25_ASCII, BM25_LEMMA, BM25_RAW
+from app.search.match_mode import transform_query
 from app.search.repository import SearchHit
 from app.search.shaping import (
     FRAGMENT_COUNT_DEPTH,
-    badge_for,
     format_hit_count,
     fragment_count,
     group_fragments,
@@ -26,8 +29,7 @@ def _hit(
     chapter: int = 1,
     verse: int = 1,
     text: str = "Bóg stworzył światłość",
-    sources: set[str] | None = None,
-) -> SearchHit:
+):
     return SearchHit(
         point_id=point_id,
         score=1.0,
@@ -38,114 +40,37 @@ def _hit(
             "reference": f"Rdz {chapter},{verse}",
             "text": text,
         },
-        sources=sources or {BM25_RAW},
     )
 
 
-@pytest.mark.parametrize(
-    ("sources", "expected"),
-    [
-        ({BM25_RAW}, "słowa"),
-        ({BM25_LEMMA, BM25_ASCII}, "słowa"),
-        ({BM25_RAW, BM25_LEMMA, BM25_ASCII}, "słowa"),
-    ],
-)
-def test_ws8_badge_from_sources(sources: set[str], expected: str) -> None:
-    assert badge_for(sources) == expected
+def _spec(mode: str = "exact"):
+    return transform_query(mode, "światłość", "światłość")
 
 
-def test_ws8_badge_rejects_empty_sources() -> None:
-    with pytest.raises(ValueError, match="no search source"):
-        badge_for(set())
-
-
-def test_ws8_underlines_exact_and_folded_styles() -> None:
-    text = "Niech będzie światłość i swiatlosc w niebie"
-    result = underlines_for(text, "Światłość swiatlosc")
-
-    assert [(u.start, u.length, u.style) for u in result] == [
-        (13, 9, "full"),
-        (25, 9, "full"),
+def test_cr21_underlines_full_for_literal_modes() -> None:
+    assert [
+        (u.start, u.length, u.style) for u in underlines_for([(0, 9), (16, 25)], _spec("exact"))
+    ] == [
+        (0, 9, "full"),
+        (16, 9, "full"),
     ]
 
 
-def test_ws8_underlines_dotted_when_matched_only_after_ascii_fold() -> None:
-    text = "Na początku Bóg stworzył niebo i ziemię"
-    result = underlines_for(text, "Bog stworzyl")
-
-    assert [(u.start, u.length, u.style) for u in result] == [
-        (12, 3, "dotted"),
-        (16, 8, "dotted"),
-    ]
-    assert text[12:15] == "Bóg"
-    assert text[16:24] == "stworzył"
-
-
-def test_ws8_underlines_mixed_exact_and_dotted() -> None:
-    text = "łaska i laska pokoj i pokój"
-    result = underlines_for(text, "łaska pokój")
-
-    assert [(text[u.start : u.start + u.length], u.style) for u in result] == [
-        ("łaska", "full"),
-        ("laska", "dotted"),
-        ("pokoj", "dotted"),
-        ("pokój", "full"),
+def test_cr21_underlines_dashed_for_forms_modes() -> None:
+    spans = [(0, 3), (9, 17)]
+    assert [(u.start, u.length, u.style) for u in underlines_for(spans, _spec("forms"))] == [
+        (0, 3, "dashed"),
+        (9, 8, "dashed"),
     ]
 
 
-def test_ws8_underlines_empty_query_or_no_match() -> None:
-    assert underlines_for("światłość", "   ") == []
-    assert underlines_for("światłość", "kamień") == []
+def test_cr21_shape_verse_carries_underlines_no_badge() -> None:
+    verse = shape_verse(
+        _hit("p1", text="Bóg jest światłem"), underlines_for([(9, 17)], _spec("exact"))
+    )
 
-
-def test_cr12_underlines_dashed_for_lemma_only_matches() -> None:
-    text = "po tym, czego dokonał; po czym zagrzebał"
-    lemma = "po tym , co dokonać ; po co zagrzebać"
-    result = underlines_for(text, "co", lemma_query="co", text_lemma=lemma)
-
-    assert [(text[u.start : u.start + u.length], u.style) for u in result] == [
-        ("czego", "dashed"),
-        ("czym", "dashed"),
-    ]
-    assert len(re.findall(r"\w+", text)) == len(re.findall(r"\w+", lemma))
-
-
-def test_cr12_underlines_precedence_full_dotted_dashed() -> None:
-    text = "co czego czym Bog"
-    lemma = "co co co Bog"
-    result = underlines_for(text, "co Bóg", lemma_query="co bóg", text_lemma=lemma)
-
-    assert [(text[u.start : u.start + u.length], u.style) for u in result] == [
-        ("co", "full"),
-        ("czego", "dashed"),
-        ("czym", "dashed"),
-        ("Bog", "dotted"),
-    ]
-
-
-def test_cr12_underlines_no_dashed_without_lemma_query_or_on_misaligned_tokens() -> None:
-    text = "czego dokonał"
-    assert underlines_for(text, "co", text_lemma="co dokonać") == []
-    assert underlines_for(text, "co", lemma_query="co", text_lemma="co") == []
-
-
-def test_cr12_shape_verse_reads_text_lemma_from_payload() -> None:
-    hit = _hit("p1", text="czego", sources={BM25_LEMMA})
-    hit.payload["text_lemma"] = "co"
-    verse = shape_verse(hit, "co", lemma_query="co")
-
-    assert [(u.start, u.length, u.style) for u in verse.underlines] == [(0, 5, "dashed")]
-
-
-def test_ws8_shape_verse_uses_badge_and_underlines() -> None:
-    hit = _hit("p1", text="Bóg jest światłem", sources={BM25_ASCII})
-    verse = shape_verse(hit, "bog swiatlem")
-
-    assert verse.badge == "słowa"
-    assert [(u.start, u.length, u.style) for u in verse.underlines] == [
-        (0, 3, "dotted"),
-        (9, 8, "dotted"),
-    ]
+    assert not hasattr(verse, "badge")  # CR-21: badges are gone
+    assert [(u.start, u.length, u.style) for u in verse.underlines] == [(9, 8, "full")]
 
 
 def test_ws7_grouping_consecutive_chapters_in_rank_order() -> None:
@@ -155,7 +80,9 @@ def test_ws7_grouping_consecutive_chapters_in_rank_order() -> None:
         _hit("p3", chapter=2, verse=4),
         _hit("p4", chapter=1, verse=2),
     ]
-    fragments = group_fragments([shape_verse(h, "światłość") for h in hits])
+    fragments = group_fragments(
+        [shape_verse(h, underlines_for([], _spec())) for h in hits]
+    )
 
     assert [(f.book_abbr, f.chapter, f.hit_count) for f in fragments] == [
         ("Rdz", 1, 2),
@@ -170,7 +97,10 @@ def test_ws7_grouping_consecutive_chapters_in_rank_order() -> None:
 
 def test_ws7_continuation_marker_on_next_page_fragment() -> None:
     hits = [_hit("p26", chapter=1, verse=10), _hit("p27", chapter=2, verse=1)]
-    fragments = group_fragments([shape_verse(h, "światłość") for h in hits], continued_from=(1, 1))
+    fragments = group_fragments(
+        [shape_verse(h, underlines_for([], _spec())) for h in hits],
+        continued_from=(1, 1),
+    )
 
     assert fragments[0].continued is True
     assert fragments[0].label == "Rdz 1 · cd. · 1 trafienie"
@@ -210,17 +140,15 @@ def test_ws13_paging_math(total: int, per_page: int, expected: int) -> None:
 
 
 def test_ds1_shape_page_has_items_counts_and_paging() -> None:
-    hits = [
-        _hit("p1", verse=1, text="Bóg stworzył", sources={BM25_RAW}),
-        _hit("p2", verse=2, text="i światłość", sources={BM25_RAW}),
-    ]
+    hits = [_hit("p1", verse=1, text="Bóg stworzył"), _hit("p2", verse=2, text="i światłość")]
     page = shape_page(
         hits,
-        query="bog",
         page=2,
         results_per_page=25,
         total_verses=51,
         total_fragments=7,
+        underline_spans={"p1": [(0, 3)]},
+        spec=_spec("exact"),
         continued_from=(1, 1),
     )
 
@@ -232,18 +160,19 @@ def test_ds1_shape_page_has_items_counts_and_paging() -> None:
     assert item["book_name"] == "Księga Rodzaju"
     assert item["continued"] is True
     assert item["label"] == "Rdz 1 · cd. · 2 trafienia"
-    assert [v["badge"] for v in item["verses"]] == ["słowa", "słowa"]
-    assert item["verses"][0]["underlines"] == [{"start": 0, "length": 3, "style": "dotted"}]
+    assert "badge" not in item["verses"][0]
+    assert item["verses"][0]["underlines"] == [{"start": 0, "length": 3, "style": "full"}]
 
 
 def test_cr17_counts_capped_flag_only_at_depth_boundary() -> None:
     page = shape_page(
         [_hit("p1")],
-        query="bog",
         page=1,
         results_per_page=25,
         total_verses=FRAGMENT_COUNT_DEPTH,
         total_fragments=300,
+        underline_spans={},
+        spec=_spec(),
     )
     assert page["counts_capped"] is True
     assert page["counts"] == {"verses": FRAGMENT_COUNT_DEPTH, "fragments": 300}
@@ -251,10 +180,11 @@ def test_cr17_counts_capped_flag_only_at_depth_boundary() -> None:
 
     uncapped = shape_page(
         [_hit("p1")],
-        query="bog",
         page=1,
         results_per_page=25,
         total_verses=FRAGMENT_COUNT_DEPTH - 1,
         total_fragments=300,
+        underline_spans={},
+        spec=_spec(),
     )
     assert "counts_capped" not in uncapped

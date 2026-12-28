@@ -3,11 +3,10 @@
 # This file is the DEPLOYMENT config (mounted into the container); it may
 # deliberately differ from the code defaults.
 #
-# CR-19: the semantic path (dense/sens/oba, reranker) was removed, together
-# with the reranker_enabled and min_dense_score keys.
+# CR-21: the ASCII fallback (and its ascii_fallback_threshold key) was
+# removed together with the soft match mode; matching is hard via `match`.
 
 results_per_page = 25
-ascii_fallback_threshold = 10
 search_time_budget_s = 2
 search_time_target_ms = 500
 # ISSUE-3: queries longer than this are rejected with HTTP 400.

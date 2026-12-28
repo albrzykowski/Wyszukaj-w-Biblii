@@ -12,8 +12,7 @@ from typing import Any
 
 from fastembed import SparseTextEmbedding
 
-from app.load.ascii_fold import fold
-from app.load.store import BM25_ASCII, BM25_LEMMA, BM25_RAW
+from app.load.store import BM25_LEMMA, BM25_RAW
 from app.search.embedding import QueryVectors
 
 WORD_RE = re.compile(r"\w+")
@@ -34,9 +33,9 @@ def sparse_vector(text: str) -> dict[str, list]:
     return {"indices": [int(i) for i in emb.indices], "values": [float(v) for v in emb.values]}
 
 
-# Minimal irregular forms so CR-12's lemma underlines can be tested with
-# deterministic fakes (the real corpus uses spaCy pl_core_news_lg).
-_FAKE_LEMMAS = {"czego": "co", "czym": "co"}
+# Minimal irregular forms so the lemma space and CR-12 dashed underlines can
+# be tested with deterministic fakes (the real corpus uses spaCy).
+_FAKE_LEMMAS = {"czego": "co", "czym": "co", "światła": "światło", "światłem": "światło"}
 
 
 class FakeLemmatizer:
@@ -48,15 +47,14 @@ class FakeEmbedder:
     """Load-side embedder: same interface as app.load.embeddings.Embedder."""
 
     def embed_many(
-        self, texts: list[str], lemmas: list[str], ascii_texts: list[str] | None = None, **_: Any
+        self, texts: list[str], lemmas: list[str], **_: Any
     ) -> list[dict[str, Any]]:
         return [
             {
                 BM25_RAW: sparse_vector(text),
                 BM25_LEMMA: sparse_vector(lemma),
-                BM25_ASCII: sparse_vector(ascii_texts[idx] if ascii_texts else text),
             }
-            for idx, (text, lemma) in enumerate(zip(texts, lemmas, strict=True))
+            for text, lemma in zip(texts, lemmas, strict=True)
         ]
 
 
@@ -65,14 +63,12 @@ class FakeQueryEmbedder:
 
     def embed_query(self, text: str) -> QueryVectors:
         normalized = text.strip().lower()
+        lemma = " ".join(_FAKE_LEMMAS.get(w, w) for w in WORD_RE.findall(normalized))
         return QueryVectors(
             normalized=normalized,
-            has_diacritics=fold(normalized) != normalized,
             bm25_raw=sparse_vector(normalized),
-            bm25_lemma=sparse_vector(normalized),
-            bm25_ascii=sparse_vector(fold(normalized)),
-            ascii_query=fold(normalized),
-            lemma_query=normalized,
+            bm25_lemma=sparse_vector(lemma),
+            lemma_query=lemma,
         )
 
 
@@ -88,3 +84,4 @@ class ReadGuardClient:
         if callable(attribute):
             self.calls.append(name)
         return attribute
+
