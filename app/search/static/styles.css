@@ -11,12 +11,11 @@
   --color-bg: #f5f3ee;
   --color-card: #ffffff;
   --color-border: #e2dfd6;
-  --color-accent: #34558b;       /* navy: actions, references, active mode */
+  --color-accent: #34558b;       /* navy: actions, references */
   --color-selected-bg: #eef3f8;  /* background of the selected result */
   --color-highlight: #fff3c2;    /* yellow background of the selected verse */
   --color-group: #f4f1e8;        /* background of a result-group header */
   --color-words: #7a6ea8;        /* "słowa" badge */
-  --color-sense: #4a8b5c;        /* "sens" badge */
   --color-error: #a33a2a;
   --color-text: #2b2b2b;
   --color-text-muted: #8a877e;
@@ -43,12 +42,6 @@ body {
   border-radius: 23px; padding: 12px 18px;
 }
 .search-box input { border: none; outline: none; font: inherit; flex: 1; background: transparent; }
-.modes { display: flex; gap: 6px; }
-.mode {
-  border: 1px solid #d8d5cc; background: var(--color-card); color: #5a574e;
-  border-radius: 10px; padding: 12px 18px; font: inherit; cursor: pointer;
-}
-.mode--active { background: var(--color-accent); border-color: var(--color-accent); color: #fff; font-weight: bold; }
 
 /* ===== FILTER BAR ===== */
 .filter-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
@@ -96,8 +89,6 @@ body {
   font-size: 11px; color: #fff; font-weight: bold;
   border-radius: 10px; padding: 2px 10px;
 }
-.badge--oba { background: var(--color-accent); }
-.badge--sens { background: var(--color-sense); }
 .badge--words { background: var(--color-words); }
 .result p { font-family: var(--font-bible); font-size: 13px; line-height: 1.5; }
 mark { background: transparent; font-weight: 600; }

@@ -4,18 +4,17 @@ Przejdź całą listę przed każdą zmianą w `app/search/static/`. Serwer:
 `python -m app.search` (host) albo `docker compose up search` (port 8080).
 Na każdym kroku konsola przeglądarki (F12) ma być czysta — bez błędów.
 
-## 1. Wyszukiwanie i tryby
+## 1. Wyszukiwanie
 
-- [ ] Wyszukaj `światło` w trybie `oba` — lista wyników w dwóch kolumnach,
+- [ ] Wyszukaj `światło` — lista wyników w dwóch kolumnach,
       po prawej rozdział pierwszego trafienia.
-- [ ] Zmień tryb na `sens`, potem `słowa` — każda zmiana wysyła zapytanie
-      od nowa i wraca do pierwszej strony.
 - [ ] Wyszukaj bez polskich znaków (`swiatlo`) — trafienia z podkreśleniami
       kropkowanymi pokazują legendę nad listą; przy trafieniach dokładnych
       legenda znika.
-- [ ] Wyszukaj `co` w trybie `słowa` — odmienione formy (np. `czego`, `czym`)
+- [ ] Wyszukaj `co` — odmienione formy (np. `czego`, `czym`)
       mają podkreślenia kreskowane z etykietą po najechaniu kursorem;
       legenda z trzema stylami jest widoczna (CR-12).
+- [ ] CR-19: przełącznik trybów nie występuje w interfejsie.
 
 ## 2. Klikanie wyników (regresja BUG-1)
 

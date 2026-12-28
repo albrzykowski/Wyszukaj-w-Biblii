@@ -21,18 +21,9 @@ class SearchConfig:
     ascii_fallback_threshold: int = 10
     search_time_budget_s: int = 2
     search_time_target_ms: int = 500
-    reranker_enabled: bool = True
     # ISSUE-3: queries longer than this are rejected (HTTP 400) — a huge
     # query would blow the D-S-7 time budget on CPU embedding.
     max_query_length: int = 500
-    # CR-3/CR-14: dense-only hits with cosine below this threshold are
-    # dropped and the dense source does not count toward mixed-hit badges
-    # (BGE-M3 gives >0 cosine for any two texts; without a threshold the
-    # sens/oba modes "match" the whole corpus). Lexical hits are never
-    # thresholded; 0.0 disables the filtering. Value 0.45 tuned on REAL
-    # model measurements (2026-12-28): original-text queries — real words
-    # 0.39-0.58, gibberish 0.33-0.40.
-    min_dense_score: float = 0.45
 
 
 _KNOWN_KEYS: dict[str, type] = {
@@ -40,9 +31,7 @@ _KNOWN_KEYS: dict[str, type] = {
     "ascii_fallback_threshold": int,
     "search_time_budget_s": int,
     "search_time_target_ms": int,
-    "reranker_enabled": bool,
     "max_query_length": int,
-    "min_dense_score": float,
 }
 
 _MIN_VALUES = {
@@ -51,7 +40,6 @@ _MIN_VALUES = {
     "search_time_budget_s": 1,
     "search_time_target_ms": 1,
     "max_query_length": 1,
-    "min_dense_score": 0,
 }
 
 

@@ -6,7 +6,7 @@ from qdrant_client import QdrantClient
 from qdrant_client.http import models as rest_models
 
 from app.load.cli import main
-from app.load.store import BM25_ASCII, BM25_LEMMA, BM25_RAW, DENSE_NAME
+from app.load.store import BM25_ASCII, BM25_LEMMA, BM25_RAW
 from tests.acceptance.conftest import TEST_COLLECTION as COLLECTION
 
 pytestmark = pytest.mark.acceptance
@@ -27,7 +27,6 @@ class FakeEmbedder:
     def embed_many(self, texts, lemmas, ascii_texts=None, *, batch_size=128, parallel=None):
         return [
             {
-                DENSE_NAME: [0.01] * 1024,
                 BM25_RAW: fake_sparse(text),
                 BM25_LEMMA: fake_sparse(lemma),
                 BM25_ASCII: fake_sparse(ascii_texts[idx] if ascii_texts else text),
@@ -75,8 +74,8 @@ def test_uc1_load_golden_case(tmp_path: Path, fixtures_dir: Path, qdrant, capsys
         assert p.payload["verse_hash"]
         assert p.payload["doc_hash"]
         vec = p.vector
-        assert len(vec[DENSE_NAME]) == 1024
         assert BM25_RAW in vec and BM25_LEMMA in vec and BM25_ASCII in vec
+        assert "dense" not in vec  # CR-19: no dense vector anymore
 
 
 def test_uc1_repeat_without_force_skips(tmp_path: Path, fixtures_dir: Path, qdrant, capsys) -> None:

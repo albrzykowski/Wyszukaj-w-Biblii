@@ -48,7 +48,7 @@ test("result_click_loads_chapter_and_moves_selection", async () => {
     { status: 200, json: { status: "ok", chapter: WJ_1 } }, // clicked result's chapter
   ]);
   const verses = [
-    shapedVerse("p1", 1, 1, 3, "światło pierwsze", "oba"),
+    shapedVerse("p1", 1, 1, 3, "światło pierwsze", "słowa"),
     shapedVerse("p2", 2, 1, 20, "tekst Wj", "słowa"),
   ];
   gui.window.handleSearchResponse(
@@ -121,7 +121,7 @@ test("stale_chapter_response_does_not_overwrite_newer", async () => {
 test("no_matches_clears_list_and_shows_suggestions", async () => {
   const gui = await loadGui([]);
   gui.window.handleSearchResponse(
-    resultsPayload([resultItem(1, 1, [shapedVerse("p1", 1, 1, 1, "t", "oba")])])
+    resultsPayload([resultItem(1, 1, [shapedVerse("p1", 1, 1, 1, "t", "słowa")])])
   );
   assert.equal(gui.document.querySelectorAll(".result").length, 1);
 
@@ -170,7 +170,7 @@ test("chapter_view_single_column_with_highlight", async () => {
 test("underlines_render_full_and_dotted_marks_from_offsets", async () => {
   const gui = await loadGui([]);
   const text = "Bóg stworzył światłość";
-  const verse = shapedVerse("p1", 1, 1, 3, text, "oba", [
+  const verse = shapedVerse("p1", 1, 1, 3, text, "słowa", [
     { start: 0, length: 3, style: "dotted" },
     { start: 13, length: 9, style: "full" },
   ]);
@@ -202,7 +202,7 @@ test("click_with_missing_dataset_is_ignored", async () => {
 test("bug3_underline_marks_have_title_tooltips", async () => {
   const gui = await loadGui([]);
   const text = "Bóg stworzył światłość";
-  const verse = shapedVerse("p1", 1, 1, 3, text, "oba", [
+  const verse = shapedVerse("p1", 1, 1, 3, text, "słowa", [
     { start: 0, length: 3, style: "dotted" },
     { start: 13, length: 9, style: "full" },
   ]);
@@ -314,7 +314,7 @@ test("cr12_legend_shows_for_dashed_results_and_survives_chapter_click", async ()
 // the real numbers.
 test("cr17_capped_counters_show_lower_bound_marker", async () => {
   const gui = await loadGui([]);
-  const verse = shapedVerse("p1", 1, 1, 1, "światło", "oba");
+  const verse = shapedVerse("p1", 1, 1, 1, "światło", "słowa");
   gui.window.handleSearchResponse(
     resultsPayload(
       [resultItem(1, 1, [verse])],
@@ -345,7 +345,7 @@ test("cr17_capped_counters_show_lower_bound_marker", async () => {
 // ISSUE-2: the counter line uses correct Polish plural forms.
 test("issue2_counter_uses_polish_plural_forms", async () => {
   const gui = await loadGui([]);
-  const mk = (pid, v) => shapedVerse(pid, 1, 1, v, "t", "oba");
+  const mk = (pid, v) => shapedVerse(pid, 1, 1, v, "t", "słowa");
 
   gui.window.handleSearchResponse(
     resultsPayload([resultItem(1, 1, [mk("p1", 1)])], { verses: 1, fragments: 1 })
@@ -390,33 +390,13 @@ test("issue8_successful_chapter_load_clears_stale_error", async () => {
   assert.equal(gui.document.getElementById("status").hidden, true); // error gone
 });
 
-// ISSUE-9: mode switch with results on screen but an empty box is a no-op.
-test("issue9_mode_switch_with_empty_query_and_results_is_noop", async () => {
-  const gui = await loadGui([]);
-  gui.window.handleSearchResponse(
-    resultsPayload([resultItem(1, 1, [shapedVerse("p1", 1, 1, 3, "t", "oba")])])
-  );
-  gui.window.state.query = "Bóg"; // results came from this query
-  gui.document.getElementById("query-input").value = "   "; // user cleared it
-
-  const sens = gui.document.querySelectorAll(".mode")[0];
-  sens.dispatchEvent(new gui.window.MouseEvent("click", { bubbles: true }));
-  await new Promise((resolve) => setTimeout(resolve, 0));
-
-  // The mode that produced the results stays active; no request is sent.
-  assert.equal(sens.classList.contains("mode--active"), false);
-  assert.equal(gui.window.state.mode, "oba");
-  assert.equal(gui.calls.filter((c) => c.includes("/api/search")).length, 0);
-});
-
-// ISSUE-9: on a fresh page (no query yet) pre-selecting the mode works.
-test("issue9_mode_preselection_on_fresh_page", async () => {
+// CR-19: the mode switch is gone from the DOM and from the state.
+test("cr19_mode_switch_removed_from_gui", async () => {
   const gui = await loadGui([]);
 
-  const sens = gui.document.querySelectorAll(".mode")[0];
-  sens.dispatchEvent(new gui.window.MouseEvent("click", { bubbles: true }));
-
-  assert.equal(sens.classList.contains("mode--active"), true);
-  assert.equal(gui.window.state.mode, "sens");
-  assert.equal(gui.calls.filter((c) => c.includes("/api/search")).length, 0);
+  assert.equal(gui.document.querySelectorAll(".mode").length, 0);
+  assert.equal(gui.window.state.mode, undefined);
+  assert.equal(gui.window.BADGE_CLASS.oba, undefined);
+  assert.equal(gui.window.BADGE_CLASS.sens, undefined);
+  assert.equal(gui.window.BADGE_CLASS["słowa"], "words");
 });

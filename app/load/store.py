@@ -4,11 +4,9 @@ import uuid
 from typing import Any
 
 COLLECTION = "bible_snp"
-DENSE_NAME = "dense"
 BM25_RAW = "bm25_raw"
 BM25_LEMMA = "bm25_lemma"
 BM25_ASCII = "bm25_ascii"
-DENSE_DIM = 1024
 
 
 class _LazyModels:
@@ -64,13 +62,6 @@ def _create_collection(client: Any, collection: str) -> None:
     modifier = getattr(getattr(_qm, "Modifier", object()), "IDF", "IDF")
     client.create_collection(
         collection_name=collection,
-        vectors_config={
-            DENSE_NAME: _qm.VectorParams(
-                size=DENSE_DIM,
-                distance=_qm.Distance.COSINE,
-                hnsw_config=_qm.HnswConfigDiff(m=16, ef_construct=100),
-            )
-        },
         sparse_vectors_config={
             BM25_RAW: _qm.SparseVectorParams(modifier=modifier),
             BM25_LEMMA: _qm.SparseVectorParams(modifier=modifier),

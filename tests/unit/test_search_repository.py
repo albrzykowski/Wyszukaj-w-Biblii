@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from app.load.store import BM25_ASCII, BM25_LEMMA, BM25_RAW, COLLECTION, DENSE_NAME
+from app.load.store import BM25_ASCII, BM25_LEMMA, BM25_RAW, COLLECTION
 from app.search import repository
 from app.search.embedding import QueryVectors
 from app.search.repository import SearchFilters, SearchRepository
@@ -71,7 +71,6 @@ def _qv(*, diacritic: bool) -> QueryVectors:
     return QueryVectors(
         normalized="światłość" if diacritic else "swiatlosc",
         has_diacritics=diacritic,
-        dense=[0.1, 0.2],
         bm25_raw={"indices": [1], "values": [1.0]},
         bm25_lemma={"indices": [2], "values": [1.0]},
         bm25_ascii={"indices": [3], "values": [1.0]},
@@ -93,31 +92,6 @@ def _fused_point(point_id: str, score: float, *present: bool) -> _Point:
     )
 
 
-def test_ws5_sens_mode_queries_dense_only_no_fusion() -> None:
-    client = FakeQdrantClient(
-        responses=[[_Point(id="p1", score=0.9, payload={"reference": "Rdz 1,1"})]]
-    )
-    repo = SearchRepository(client)
-
-    hits = repo.ranking(
-        query=_qv(diacritic=True),
-        mode="sens",
-        filters=_filters(),
-        ascii_fallback_threshold=10,
-        min_dense_score=0.0,
-    )
-
-    assert [h.point_id for h in hits] == ["p1"]
-    assert hits[0].sources == {DENSE_NAME}
-    assert len(client.calls) == 1
-    call = client.calls[0]
-    assert call["collection_name"] == COLLECTION
-    assert call["using"] == DENSE_NAME
-    assert call["query"] == [0.1, 0.2]
-    assert "prefetch" not in call
-    assert call["query_filter"] is not None
-
-
 def test_ws5_slowa_diacritic_uses_raw_lemma_then_fallback_ascii() -> None:
     client = FakeQdrantClient(
         responses=[
@@ -129,10 +103,8 @@ def test_ws5_slowa_diacritic_uses_raw_lemma_then_fallback_ascii() -> None:
 
     hits = repo.ranking(
         query=_qv(diacritic=True),
-        mode="słowa",
         filters=None,
         ascii_fallback_threshold=2,
-        min_dense_score=0.0,
     )
 
     assert [h.point_id for h in hits] == ["a", "b"]
@@ -158,10 +130,8 @@ def test_ws5_slowa_diacritic_no_fallback_when_hits_at_threshold() -> None:
 
     hits = repo.ranking(
         query=_qv(diacritic=True),
-        mode="słowa",
         filters=None,
         ascii_fallback_threshold=2,
-        min_dense_score=0.0,
     )
 
     assert len(hits) == 2
@@ -175,10 +145,8 @@ def test_ws5_slowa_no_diacritic_includes_ascii_from_start() -> None:
 
     hits = repo.ranking(
         query=_qv(diacritic=False),
-        mode="słowa",
         filters=None,
         ascii_fallback_threshold=10,
-        min_dense_score=0.0,
     )
 
     assert [h.point_id for h in hits] == ["a"]
@@ -188,38 +156,8 @@ def test_ws5_slowa_no_diacritic_includes_ascii_from_start() -> None:
     assert len(client.calls) == 1
 
 
-def test_ws5_oba_includes_dense_and_lexical() -> None:
-    client = FakeQdrantClient(
-        responses=[
-            [
-                _fused_point("a", 0.9, True, True, True, True),
-                _fused_point("b", 0.8, True, False, True, False),
-            ]
-        ]
-    )
-    repo = SearchRepository(client)
-
-    hits = repo.ranking(
-        query=_qv(diacritic=False),
-        mode="oba",
-        filters=None,
-        ascii_fallback_threshold=10,
-        min_dense_score=0.0,
-    )
-
-    assert [h.point_id for h in hits] == ["a", "b"]
-    assert hits[0].sources == {DENSE_NAME, BM25_RAW, BM25_LEMMA, BM25_ASCII}
-    assert hits[1].sources == {DENSE_NAME, BM25_LEMMA}
-    assert [p.using for p in client.calls[0]["prefetch"]] == [
-        DENSE_NAME,
-        BM25_RAW,
-        BM25_LEMMA,
-        BM25_ASCII,
-    ]
-
-
 def test_ws5_zero_score_filler_points_are_dropped() -> None:
-    # Dense cosine 0 / empty prefetch slots mean "no match", not a hit.
+    # Empty prefetch slots mean "no match", not a hit.
     # The diacritic query with 1 hit also triggers the ASCII fallback (W-S-5).
     client = FakeQdrantClient(
         responses=[
@@ -234,10 +172,8 @@ def test_ws5_zero_score_filler_points_are_dropped() -> None:
 
     hits = repo.ranking(
         query=_qv(diacritic=True),
-        mode="słowa",
         filters=None,
         ascii_fallback_threshold=10,
-        min_dense_score=0.0,
     )
 
     assert [h.point_id for h in hits] == ["a"]
@@ -249,10 +185,8 @@ def test_filters_are_attached_to_every_prefetch_and_the_query() -> None:
 
     repo.ranking(
         query=_qv(diacritic=True),
-        mode="słowa",
         filters=_filters(),
         ascii_fallback_threshold=10,
-        min_dense_score=0.0,
     )
 
     search_filter = client.calls[0]["query_filter"]
@@ -269,11 +203,9 @@ def test_ranking_depth_caps_the_fetched_list() -> None:
 
     hits = repo.ranking(
         query=_qv(diacritic=True),
-        mode="słowa",
         filters=None,
         depth=3,
         ascii_fallback_threshold=0,
-        min_dense_score=0.0,
     )
 
     assert [h.point_id for h in hits] == ["p0", "p1", "p2"]
@@ -301,186 +233,8 @@ def test_chapter_fetch_uses_scroll_and_sorts_by_verse() -> None:
     assert call["with_vectors"] is False
 
 
-@pytest.mark.parametrize("mode", ["invalid", "", "SENS"])
-def test_unknown_mode_is_rejected(mode: str) -> None:
-    repo = SearchRepository(FakeQdrantClient())
-    with pytest.raises(ValueError, match="unknown search mode"):
-        repo.ranking(
-            query=_qv(diacritic=True), mode=mode, ascii_fallback_threshold=10, min_dense_score=0.0
-        )
+def test_cr19_repository_has_no_mode_concept() -> None:
+    # CR-19: modes are gone; the repository signature has no mode parameter.
+    import inspect
 
-
-def test_cr3_dense_only_hits_below_threshold_are_dropped() -> None:
-    # Dense-only hit with a weak cosine is not a "hit" (CR-3).
-    client = FakeQdrantClient(
-        responses=[
-            [
-                _Point(
-                    id="weak",
-                    score=0.9,
-                    payload={"reference": "w"},
-                    prefetch=[models.PrefetchResult(score=0.2)],
-                ),
-                _Point(
-                    id="strong",
-                    score=0.8,
-                    payload={"reference": "s"},
-                    prefetch=[models.PrefetchResult(score=0.5)],
-                ),
-            ],
-            [
-                _Point(
-                    id="weak",
-                    score=0.9,
-                    payload={"reference": "w"},
-                    prefetch=[models.PrefetchResult(score=0.2)],
-                ),
-                _Point(
-                    id="strong",
-                    score=0.8,
-                    payload={"reference": "s"},
-                    prefetch=[models.PrefetchResult(score=0.5)],
-                ),
-            ],
-        ]
-    )
-    repo = SearchRepository(client)
-
-    hits = repo.ranking(
-        query=_qv(diacritic=True),
-        mode="oba",
-        filters=None,
-        ascii_fallback_threshold=10,
-        min_dense_score=0.4,
-    )
-
-    assert [h.point_id for h in hits] == ["strong"]
-
-
-def test_cr3_lexical_hits_are_never_thresholded() -> None:
-    # A hit with any lexical source stays regardless of the dense score.
-    client = FakeQdrantClient(
-        responses=[
-            [
-                _Point(
-                    id="mixed",
-                    score=0.9,
-                    payload={"reference": "m"},
-                    prefetch=[models.PrefetchResult(score=0.05), models.PrefetchResult(score=3.0)],
-                )
-            ],
-            [
-                _Point(
-                    id="mixed",
-                    score=0.9,
-                    payload={"reference": "m"},
-                    prefetch=[models.PrefetchResult(score=0.05), models.PrefetchResult(score=3.0)],
-                )
-            ],
-        ]
-    )
-    repo = SearchRepository(client)
-
-    hits = repo.ranking(
-        query=_qv(diacritic=True),
-        mode="oba",
-        filters=None,
-        ascii_fallback_threshold=10,
-        min_dense_score=0.4,
-    )
-
-    assert [h.point_id for h in hits] == ["mixed"]
-    # CR-14: the weak dense score (0.05 < threshold) does not count toward
-    # the sources — the hit survives via lexical and is badged accordingly.
-    assert hits[0].sources == {BM25_RAW}
-
-
-def test_cr3_sens_mode_respects_the_threshold() -> None:
-    client = FakeQdrantClient(
-        responses=[
-            [
-                _Point(id="weak", score=0.2, payload={"reference": "w"}),
-                _Point(id="strong", score=0.6, payload={"reference": "s"}),
-            ]
-        ]
-    )
-    repo = SearchRepository(client)
-
-    hits = repo.ranking(
-        query=_qv(diacritic=True),
-        mode="sens",
-        filters=None,
-        ascii_fallback_threshold=10,
-        min_dense_score=0.4,
-    )
-
-    assert [h.point_id for h in hits] == ["strong"]
-
-
-def test_cr3_threshold_zero_disables_filtering() -> None:
-    client = FakeQdrantClient(
-        responses=[
-            [
-                _Point(
-                    id="weak",
-                    score=0.9,
-                    payload={"reference": "w"},
-                    prefetch=[models.PrefetchResult(score=0.05)],
-                )
-            ],
-            [
-                _Point(
-                    id="weak",
-                    score=0.9,
-                    payload={"reference": "w"},
-                    prefetch=[models.PrefetchResult(score=0.05)],
-                )
-            ],
-        ]
-    )
-    repo = SearchRepository(client)
-
-    hits = repo.ranking(
-        query=_qv(diacritic=True),
-        mode="oba",
-        filters=None,
-        ascii_fallback_threshold=10,
-        min_dense_score=0.0,
-    )
-
-    assert [h.point_id for h in hits] == ["weak"]
-
-
-def test_cr14_strong_dense_score_counts_toward_sources() -> None:
-    client = FakeQdrantClient(
-        responses=[
-            [
-                _Point(
-                    id="mixed",
-                    score=0.9,
-                    payload={"reference": "m"},
-                    prefetch=[models.PrefetchResult(score=0.5), models.PrefetchResult(score=3.0)],
-                )
-            ],
-            [
-                _Point(
-                    id="mixed",
-                    score=0.9,
-                    payload={"reference": "m"},
-                    prefetch=[models.PrefetchResult(score=0.5), models.PrefetchResult(score=3.0)],
-                )
-            ],
-        ]
-    )
-    repo = SearchRepository(client)
-
-    hits = repo.ranking(
-        query=_qv(diacritic=True),
-        mode="oba",
-        filters=None,
-        ascii_fallback_threshold=10,
-        min_dense_score=0.4,
-    )
-
-    assert [h.point_id for h in hits] == ["mixed"]
-    assert hits[0].sources == {DENSE_NAME, BM25_RAW}  # badge "oba"
+    assert "mode" not in inspect.signature(SearchRepository.ranking).parameters

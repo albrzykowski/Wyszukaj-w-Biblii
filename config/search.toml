@@ -2,18 +2,13 @@
 # Read once at server start; deleting this file falls back to code defaults.
 # This file is the DEPLOYMENT config (mounted into the container); it may
 # deliberately differ from the code defaults.
+#
+# CR-19: the semantic path (dense/sens/oba, reranker) was removed, together
+# with the reranker_enabled and min_dense_score keys.
 
 results_per_page = 25
 ascii_fallback_threshold = 10
 search_time_budget_s = 2
 search_time_target_ms = 500
-# Disabled for CPU deployment (measured 2026-12-27): the cross-encoder needs
-# ~20-38 s for 25 pairs on this machine, far over the 2 s budget; without it
-# a warm search runs in ~0.5 s (target 500 ms). Re-enable on faster hardware.
-reranker_enabled = false
 # ISSUE-3: queries longer than this are rejected with HTTP 400.
 max_query_length = 500
-# CR-3/CR-14: dense-only hits with cosine below this are dropped and the
-# dense source does not count toward mixed-hit badges (0.0 = off). Value
-# 0.45 tuned on real BGE-M3 measurements (2026-12-28, CR-14).
-min_dense_score = 0.45

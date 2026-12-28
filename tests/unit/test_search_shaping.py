@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from app.load.store import BM25_ASCII, BM25_LEMMA, BM25_RAW, DENSE_NAME
+from app.load.store import BM25_ASCII, BM25_LEMMA, BM25_RAW
 from app.search.repository import SearchHit
 from app.search.shaping import (
     FRAGMENT_COUNT_DEPTH,
@@ -45,11 +45,9 @@ def _hit(
 @pytest.mark.parametrize(
     ("sources", "expected"),
     [
-        ({DENSE_NAME}, "sens"),
         ({BM25_RAW}, "słowa"),
         ({BM25_LEMMA, BM25_ASCII}, "słowa"),
-        ({DENSE_NAME, BM25_RAW}, "oba"),
-        ({DENSE_NAME, BM25_ASCII}, "oba"),
+        ({BM25_RAW, BM25_LEMMA, BM25_ASCII}, "słowa"),
     ],
 )
 def test_ws8_badge_from_sources(sources: set[str], expected: str) -> None:
@@ -140,10 +138,10 @@ def test_cr12_shape_verse_reads_text_lemma_from_payload() -> None:
 
 
 def test_ws8_shape_verse_uses_badge_and_underlines() -> None:
-    hit = _hit("p1", text="Bóg jest światłem", sources={DENSE_NAME, BM25_ASCII})
+    hit = _hit("p1", text="Bóg jest światłem", sources={BM25_ASCII})
     verse = shape_verse(hit, "bog swiatlem")
 
-    assert verse.badge == "oba"
+    assert verse.badge == "słowa"
     assert [(u.start, u.length, u.style) for u in verse.underlines] == [
         (0, 3, "dotted"),
         (9, 8, "dotted"),
@@ -213,7 +211,7 @@ def test_ws13_paging_math(total: int, per_page: int, expected: int) -> None:
 
 def test_ds1_shape_page_has_items_counts_and_paging() -> None:
     hits = [
-        _hit("p1", verse=1, text="Bóg stworzył", sources={DENSE_NAME}),
+        _hit("p1", verse=1, text="Bóg stworzył", sources={BM25_RAW}),
         _hit("p2", verse=2, text="i światłość", sources={BM25_RAW}),
     ]
     page = shape_page(
@@ -234,7 +232,7 @@ def test_ds1_shape_page_has_items_counts_and_paging() -> None:
     assert item["book_name"] == "Księga Rodzaju"
     assert item["continued"] is True
     assert item["label"] == "Rdz 1 · cd. · 2 trafienia"
-    assert [v["badge"] for v in item["verses"]] == ["sens", "słowa"]
+    assert [v["badge"] for v in item["verses"]] == ["słowa", "słowa"]
     assert item["verses"][0]["underlines"] == [{"start": 0, "length": 3, "style": "dotted"}]
 
 

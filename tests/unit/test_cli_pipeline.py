@@ -54,7 +54,7 @@ class FakeEmbedder:
 
     def embed(self, text, lemma, ascii_texts=None):
         self.calls.append((text, ascii_texts))
-        return {"dense": [0.0] * 1024, "bm25_raw": {"text": text}, "bm25_lemma": {"lemma": lemma}}
+        return {"bm25_raw": {"text": text}, "bm25_lemma": {"lemma": lemma}}
 
     def embed_many(self, texts, lemmas, ascii_texts=None, *, batch_size=128):
         return [

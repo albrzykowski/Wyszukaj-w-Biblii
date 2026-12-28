@@ -50,9 +50,8 @@ class _StubService:
     def search(self, **kwargs: Any) -> dict[str, Any]:
         self.search_calls.append(kwargs)
         # Mirror the real service contract (ISSUE-1): invalid parameters raise.
-        mode = (kwargs.get("mode") or "oba").strip().lower()
-        if mode not in {"sens", "slowa", "słowa", "oba"}:
-            raise ValueError(f"unknown search mode: {kwargs.get('mode')}")
+        if "mode" in kwargs:
+            raise AssertionError("mode must not reach the service (CR-19)")
         testament = kwargs.get("testament")
         if testament and testament not in {"Stary Testament", "Nowy Testament"}:
             raise ValueError(f"unknown testament filter: {testament}")
@@ -103,7 +102,6 @@ def test_ds1_get_search_passes_params_and_returns_utf8_json(tmp_path: Path) -> N
         app,
         "/api/search",
         q="Rdz 1,3",
-        mode="oba",
         testament="Stary Testament",
         book=1,
         page=2,
@@ -118,7 +116,6 @@ def test_ds1_get_search_passes_params_and_returns_utf8_json(tmp_path: Path) -> N
     assert service.search_calls == [
         {
             "query": "Rdz 1,3",
-            "mode": "oba",
             "testament": "Stary Testament",
             "book": "1",
             "page": "2",
@@ -175,20 +172,24 @@ def test_books_endpoint_serves_book_table(tmp_path: Path) -> None:
 def test_issue1_invalid_params_return_http_400_json(tmp_path: Path) -> None:
     app, _ = _app(tmp_path)
 
-    status, headers, body = _get(app, "/api/search", q="x", mode="bogus")
-    assert status == "400 Bad Request"
-    assert "application/json" in headers["Content-Type"]
-    data = json.loads(body.decode("utf-8"))
-    assert data["status"] == "bad_request"
-    assert data["message"]
-
     status, _, body = _get(app, "/api/search", q="x", testament="nieznany")
     assert status == "400 Bad Request"
     assert json.loads(body.decode("utf-8"))["status"] == "bad_request"
 
-    # Normalized (case-insensitive) values still reach the service intact.
-    status, _, _ = _get(app, "/api/search", q="Rdz 1,3", mode="SŁOWA")
-    assert status == "200 OK"
+
+def test_cr19_mode_parameter_is_rejected_with_http_400(tmp_path: Path) -> None:
+    # CR-19: the mode switch is gone; stale links fail loudly (no silent
+    # remapping), and the request never reaches the service.
+    app, service = _app(tmp_path)
+
+    for mode in ("oba", "sens", "SŁOWA", "bogus"):
+        status, headers, body = _get(app, "/api/search", q="x", mode=mode)
+        assert status == "400 Bad Request"
+        assert "application/json" in headers["Content-Type"]
+        data = json.loads(body.decode("utf-8"))
+        assert data["status"] == "bad_request"
+        assert data["message"]
+    assert service.search_calls == []
 
 
 def test_issue3_overlong_query_returns_http_400(tmp_path: Path) -> None:

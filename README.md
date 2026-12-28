@@ -38,7 +38,8 @@ Projekt pozwala na przeszukiwanie Pisma Świętego (przekład SNP 2018).
    python -m app.load --source-file=data/Polish2018Bible.xml
    ```
 
-   Pierwsze uruchomienie pobiera model BGE-M3, więc chwilę trwa.
+   Pierwsze uruchomienie pobiera model `Qdrant/bm25` (fastembed), więc
+   chwilę trwa.
    O powodzeniu świadczy podsumowanie na ekranie, na przykład:
 
    ```text
@@ -104,10 +105,10 @@ i `PORT` zmieniają adres) i obsługuje:
 
 - `http://127.0.0.1:8000/` — interfejs wyszukiwarki (dwie kolumny:
   wyniki i rozdział; bez bibliotek JS),
-- `GET /api/search?q=...&mode=...&testament=...&book=...&page=...` —
-  wyszukiwanie (`mode`: `sens` / `słowa` (również `slowa`) / `oba`,
-  domyślnie `oba`; rozpoznanie odniesienia typu „J 3,16" działa
-  automatycznie),
+- `GET /api/search?q=...&testament=...&book=...&page=...` —
+  wyszukiwanie leksykalne (tryb `słowa`; rozpoznanie odniesienia typu
+  „J 3,16" działa automatycznie; parametr `mode` został czasowo
+  wycofany razem z trybami `sens`/`oba` — CR-19 — i daje HTTP 400),
 - `GET /api/chapter?book=...&chapter=...` — tekst rozdziału,
 - `GET /api/books` — lista ksiąg (dla filtru w interfejsie).
 
@@ -127,9 +128,10 @@ osiągnie głębokość 10 000, odpowiedź zawiera `counts_capped: true`,
 a licznik i pager w interfejsie oznaczają dolne oszacowanie znakiem
 `+` (np. `10 000+`, `400+ stron` — CR-17).
 
-Parametry strojenia (liczba wyników na stronę, próg zapasu ASCII,
-włączenie rerankera, próg podobieństwa gęstego `min_dense_score` — CR-3)
-można zmienić w pliku `config/search.toml`.
+Parametry strojenia (liczba wyników na stronę, próg zapasu ASCII)
+można zmienić w pliku `config/search.toml`. Wyszukiwanie semantyczne
+(wektory gęste BGE-M3, tryby `sens`/`oba`, reranker) zostało czasowo
+wycofane — CR-19; powrót przez odtworzenie z historii gita i nowy CR.
 
 ## Wyszukiwanie w Dockerze
 

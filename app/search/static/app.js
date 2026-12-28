@@ -10,7 +10,7 @@
 
 // Results per page comes from the server response (paging.total_pages),
 // so no constant is needed here.
-var BADGE_CLASS = { oba: "oba", sens: "sens", "słowa": "words" };
+var BADGE_CLASS = { "słowa": "words" };
 var UNDERLINE_STYLE = {
   full: { className: "full", title: "dopasowanie dokładne" },
   dotted: { className: "dotted", title: "dopasowanie po uproszczeniu (mniej pewne)" },
@@ -21,7 +21,6 @@ var UNDERLINE_STYLE = {
 
 var state = {
   query: "",
-  mode: "oba",
   testament: "", // "" = both
   book: "", // "" = all books
   page: 1,
@@ -75,7 +74,6 @@ function fetchJson(url) {
 function searchUrl(params) {
   var query = new URLSearchParams();
   query.set("q", params.query);
-  if (params.mode) query.set("mode", params.mode);
   if (params.testament) query.set("testament", params.testament);
   if (params.book) query.set("book", params.book);
   query.set("page", String(params.page || 1));
@@ -209,7 +207,7 @@ function renderResults(data) {
       reference.className = "reference";
       reference.textContent = verse.reference;
       var badge = document.createElement("span");
-      badge.className = "badge badge--" + (BADGE_CLASS[verse.badge] || "oba");
+      badge.className = "badge badge--" + (BADGE_CLASS[verse.badge] || "words");
       badge.textContent = verse.badge;
       header.appendChild(reference);
       header.appendChild(badge);
@@ -364,7 +362,6 @@ function clearSelection() {
 function loadPage(page) {
   var params = {
     query: state.query,
-    mode: state.mode,
     testament: state.testament,
     book: state.book,
     page: page,
@@ -486,31 +483,6 @@ function bindEvents() {
   $("search-form").addEventListener("submit", function (event) {
     event.preventDefault();
     submitSearch();
-  });
-
-  document.querySelectorAll(".mode").forEach(function (button) {
-    button.addEventListener("click", function () {
-      if (button.classList.contains("mode--active")) return;
-      // ISSUE-9 (decision a): the mode is part of the query (W-S-1).
-      // With results on screen but an empty box there is nothing to
-      // re-query — keep the mode that produced them (no silent change).
-      if (!$("query-input").value.trim()) {
-        if (state.query) return;
-        // Fresh page without a query: pre-selecting the mode is safe.
-        document.querySelectorAll(".mode").forEach(function (el) {
-          el.classList.remove("mode--active");
-        });
-        button.classList.add("mode--active");
-        state.mode = button.dataset.mode;
-        return;
-      }
-      document.querySelectorAll(".mode").forEach(function (el) {
-        el.classList.remove("mode--active");
-      });
-      button.classList.add("mode--active");
-      state.mode = button.dataset.mode;
-      submitSearch(); // re-query from page 1 (W-S-1)
-    });
   });
 
   $("testament-filter").addEventListener("change", function () {

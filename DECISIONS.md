@@ -173,3 +173,27 @@ pobranie modeli. `wsgiref` wystarcza dla jednego użytkownika lokalnie
 deterministyczny, ale wolny w budowie i dystrybucji) oraz `gunicorn`
 (MIT) — nowa zależność bez obecnej potrzeby. Woleliśmy też nie budować
 osobnego obrazu dla ładowania — ten sam obraz, inny `CMD` (DRY).
+
+## ADR-16 | 2026-12-28 | Czasowe cofnięcie wyszukiwania sens/oba i embeddings (CR-19)
+
+**Wybór.** Z drzewa roboczego usuwamy całkowicie ścieżkę semantyczną:
+wektor `dense` (BGE-M3) ze schematu kolekcji i z obu stron (load i query),
+reranker cross-encoder (`app/search/rerank.py`), tryby `sens`/`oba`
+(zostaje wyłącznie tryb `słowa`), parametr `mode` API (każde żądanie
+z `mode=` → HTTP 400) oraz configi `reranker_enabled` i `min_dense_score`.
+Wyszukiwanie działa na fuzji RRF trzech wektorów sparse (BM25 raw/lemma/
+ascii); plakietki i podkreślenia części leksykalnej (pełne/kropkowane/
+kreskowane, CR-1/12/13/17) pozostają. Decyzja zapisana w CR-19; powrót
+funkcji = nowy CR i odtworzenie kodu z historii gita + pełna przebudowa
+indeksu.
+
+**Dlaczego.** Ścieżka semantyczna jest złożona (BGE-M3 ~1 s/werset przy
+ładowaniu, reranker 20-38 s/stronę na CPU — deployment ma go wyłączonego,
+progi dense wymagają strojenia) i wymaga przemyślenia. Martwy kod
+utrzymywalibyśmy bez korzyści; historia gita zachowuje implementację
+w całości. Usunięcie dense skraca pełny ładowanie z godzin do minut.
+
+**Odrzucona alternatywa.** Zostawienie kodu dense/rerankera wyłączonego
+configiem (szybszy powrót, ale martwy kod i testy do utrzymania oraz
+myląca dokumentacja) i ciche mapowanie `mode=sens/oba` na `słowa`
+(sprzeczne z ISSUE-1: brak cichego fallbacku).

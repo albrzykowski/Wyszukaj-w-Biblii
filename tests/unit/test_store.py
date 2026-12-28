@@ -53,11 +53,11 @@ def test_build_point_has_payload_and_vectors(monkeypatch) -> None:
     point = build_point(
         verse_hash="1" * 64,
         payload={"reference": "Rdz 1,1", "verse_hash": "1" * 64},
-        vectors={"dense": [0.1, 0.2], "bm25_raw": "raw", "bm25_lemma": "lemma"},
+        vectors={"bm25_raw": "raw", "bm25_lemma": "lemma", "bm25_ascii": "ascii"},
     )
     assert point.id == point_id("1" * 64)
     assert point.payload["reference"] == "Rdz 1,1"
-    assert point.vector["dense"] == [0.1, 0.2]
+    assert point.vector["bm25_raw"] == "raw"
 
 
 def test_load_decision_skip_when_same_hash_no_force() -> None:
@@ -89,10 +89,7 @@ def test_ensure_collection_creates_when_missing(monkeypatch) -> None:
         store,
         "_qm",
         SimpleNamespace(
-            Distance=SimpleNamespace(COSINE="Cosine"),
-            VectorParams=lambda **kw: ("VectorParams", kw),
             SparseVectorParams=lambda **kw: ("SparseVectorParams", kw),
-            HnswConfigDiff=lambda **kw: ("HnswConfigDiff", kw),
         ),
     )
     client = FakeClient(exists=False)
@@ -109,10 +106,7 @@ def test_recreate_collection_drops_then_creates(monkeypatch) -> None:
         store,
         "_qm",
         SimpleNamespace(
-            Distance=SimpleNamespace(COSINE="Cosine"),
-            VectorParams=lambda **kw: ("VectorParams", kw),
             SparseVectorParams=lambda **kw: ("SparseVectorParams", kw),
-            HnswConfigDiff=lambda **kw: ("HnswConfigDiff", kw),
             Modifier=SimpleNamespace(IDF="IDF"),
         ),
     )
@@ -129,10 +123,7 @@ def test_bm25_ascii_vector_in_schema(monkeypatch) -> None:
         store,
         "_qm",
         SimpleNamespace(
-            Distance=SimpleNamespace(COSINE="Cosine"),
-            VectorParams=lambda **kw: ("VectorParams", kw),
             SparseVectorParams=lambda **kw: ("SparseVectorParams", kw),
-            HnswConfigDiff=lambda **kw: ("HnswConfigDiff", kw),
             Modifier=SimpleNamespace(IDF="IDF"),
         ),
     )
@@ -140,3 +131,4 @@ def test_bm25_ascii_vector_in_schema(monkeypatch) -> None:
     store.ensure_collection(client)
     call = next(c for c in client.calls if c[0] == "create_collection")
     assert "bm25_ascii" in call[1]["sparse_vectors_config"]
+    assert "vectors_config" not in call[1] or not call[1]["vectors_config"]

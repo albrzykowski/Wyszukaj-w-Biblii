@@ -13,7 +13,6 @@ from typing import Any
 
 from app.load.ascii_fold import fold
 from app.load.books import get_book
-from app.load.store import DENSE_NAME
 from app.search.normalize import WORD_RE, normalize_query
 from app.search.repository import SearchHit
 
@@ -71,15 +70,9 @@ def format_hit_count(count: int) -> str:
 
 
 def badge_for(sources: set[str] | frozenset[str]) -> str:
-    has_dense = DENSE_NAME in sources
-    has_lexical = bool(sources & LEXICAL_SOURCES)
-    if has_dense and has_lexical:
-        return "oba"
-    if has_dense:
-        return "sens"
-    if has_lexical:
-        return "słowa"
-    raise ValueError("hit has no search source")
+    if not sources & LEXICAL_SOURCES:
+        raise ValueError("hit has no search source")
+    return "słowa"
 
 
 def underlines_for(

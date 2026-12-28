@@ -13,7 +13,6 @@ from app.search.service import (
     SearchService,
     book_list,
     build_filters,
-    normalize_mode,
     parse_page,
 )
 from app.search.shaping import FRAGMENT_COUNT_DEPTH
@@ -51,22 +50,12 @@ class _FakeEmbedder:
         return QueryVectors(
             normalized=text.strip().lower(),
             has_diacritics="ł" in text or "ó" in text,
-            dense=[0.1],
             bm25_raw={"indices": [1], "values": [1.0]},
             bm25_lemma={"indices": [2], "values": [1.0]},
             bm25_ascii={"indices": [3], "values": [1.0]},
             ascii_query=text.strip().lower(),
             lemma_query=text.strip().lower(),
         )
-
-
-@dataclass
-class _FakeReranker:
-    calls: list[tuple[str, int]] = field(default_factory=list)
-
-    def rerank(self, query: str, hits: list[Any]) -> list[Any]:
-        self.calls.append((query, len(hits)))
-        return list(reversed(hits))
 
 
 def _hit(verse: int = 1, chapter: int = 1, book: int = 1, sources: set[str] | None = None):
@@ -84,30 +73,21 @@ def _hit(verse: int = 1, chapter: int = 1, book: int = 1, sources: set[str] | No
     )
 
 
-def _service(
-    *,
-    repo: _FakeRepo | None = None,
-    reranker: Any = None,
-    config: SearchConfig | None = None,
-):
+def _service(*, repo: _FakeRepo | None = None, config: SearchConfig | None = None):
     repo = repo or _FakeRepo()
     embedder = _FakeEmbedder()
-    reranker = reranker if reranker is not None else _FakeReranker()
     return (
-        SearchService(
-            repo=repo, embedder=embedder, reranker=reranker, config=config or SearchConfig()
-        ),
+        SearchService(repo=repo, embedder=embedder, config=config or SearchConfig()),
         repo,
         embedder,
-        reranker,
     )
 
 
 def test_ws2_reference_view_highlights_verse_and_ignores_filters() -> None:
-    svc, repo, embedder, _ = _service()
+    svc, repo, embedder = _service()
     repo.chapter_rows = [{"verse": 1, "text": "a"}, {"verse": 3, "text": "c"}]
 
-    result = svc.search(query="Rdz 1,3", mode="oba", testament="Nowy Testament", book=40)
+    result = svc.search(query="Rdz 1,3", testament="Nowy Testament", book=40)
 
     assert result["status"] == "ok"
     assert result["type"] == "chapter_view"
@@ -121,7 +101,7 @@ def test_ws2_reference_view_highlights_verse_and_ignores_filters() -> None:
 
 
 def test_ws2_reference_without_verse_and_out_of_range_verse() -> None:
-    svc, repo, _, _ = _service()
+    svc, repo, _ = _service()
     repo.chapter_rows = [{"verse": 1, "text": "a"}]
 
     without_verse = svc.search(query="Rdz 1")
@@ -137,7 +117,7 @@ def test_ws2_reference_without_verse_and_out_of_range_verse() -> None:
 
 
 def test_ws2_invalid_chapter_returns_invalid_ref_without_db_or_models() -> None:
-    svc, repo, embedder, _ = _service()
+    svc, repo, embedder = _service()
 
     result = svc.search(query="Rdz 200,1")
 
@@ -149,7 +129,7 @@ def test_ws2_invalid_chapter_returns_invalid_ref_without_db_or_models() -> None:
 
 
 def test_ws2_unknown_book_falls_through_to_text_search() -> None:
-    svc, repo, embedder, _ = _service()
+    svc, repo, embedder = _service()
     repo.ranking_hits = [_hit()]
 
     result = svc.search(query="Abc 4,12")
@@ -159,64 +139,32 @@ def test_ws2_unknown_book_falls_through_to_text_search() -> None:
     assert embedder.calls == ["Abc 4,12"]
 
 
-@pytest.mark.parametrize(
-    ("raw", "expected"),
-    [
-        ("sens", "sens"),
-        ("słowa", "słowa"),
-        ("slowa", "słowa"),
-        ("SŁOWA", "słowa"),  # case/diacritics-insensitive (ISSUE-1)
-        ("oba", "oba"),
-        (None, "oba"),
-        ("  sens  ", "sens"),
-    ],
-)
-def test_zs6_default_and_mode_aliases(raw: str | None, expected: str) -> None:
-    assert normalize_mode(raw) == expected
+def test_cr19_mode_parameter_removed_from_the_service() -> None:
+    svc, repo, _ = _service()
+    repo.ranking_hits = [_hit()]
 
-
-def test_issue1_unknown_mode_raises_instead_of_silent_default() -> None:
-    with pytest.raises(ValueError, match="unknown search mode"):
-        normalize_mode("bogus")
-    with pytest.raises(ValueError, match="unknown search mode"):
-        normalize_mode("słowo")
-
-
-def test_ws6_rerank_first_page_sens_and_oba_only_never_slowa() -> None:
-    svc, repo, _, reranker = _service()
-    repo.ranking_hits = [_hit(1), _hit(2)]
-
-    svc.search(query="światło", mode="słowa", page=1)
-    assert reranker.calls == []
-
-    svc.search(query="światło", mode="sens", page=1)
-    svc.search(query="światło", mode="oba", page=1)
-    assert reranker.calls == [("światło", 2), ("światło", 2)]
-
-    svc.search(query="światło", mode="oba", page=2)
-    assert len(reranker.calls) == 2  # no rerank on later pages
+    with pytest.raises(TypeError, match="mode"):
+        svc.search(query="światło", mode="oba")  # type: ignore[call-arg]
 
 
 def test_ds9_one_ranking_query_is_the_single_source_for_pages_and_counts() -> None:
     # D-S-9: the counter describes the same set as the list; pages are slices
     # of one stable ranking (Qdrant RRF order is not stable across limits).
-    svc, repo, _, _ = _service()
+    svc, repo, _ = _service()
     repo.ranking_hits = [_hit(i) for i in range(1, 8)]
 
-    result = svc.search(query="światło", mode="słowa")
+    result = svc.search(query="światło")
 
     assert result["counts"] == {"verses": 7, "fragments": 1}
     assert [name for name, _ in repo.calls] == ["ranking"]  # exactly one query
-    ranking_call = repo.calls[0][1]
-    assert ranking_call["depth"] == FRAGMENT_COUNT_DEPTH
-    assert ranking_call["mode"] == "słowa"
+    assert repo.calls[0][1]["depth"] == FRAGMENT_COUNT_DEPTH
 
 
 def test_ws10_filters_passed_to_the_ranking_query() -> None:
-    svc, repo, _, _ = _service()
+    svc, repo, _ = _service()
     repo.ranking_hits = [_hit()]
 
-    svc.search(query="światło", mode="słowa", testament="Stary Testament", book="1", page=1)
+    svc.search(query="światło", testament="Stary Testament", book="1", page=1)
 
     filters = repo.calls[0][1]["filters"]
     assert filters.testament == "Stary Testament"
@@ -238,10 +186,10 @@ def test_issue1_unknown_testament_raises_lowercase_is_normalized() -> None:
 
 
 def test_ds1_results_payload_and_ws7_continuation_on_page_two() -> None:
-    svc, repo, _, _ = _service(config=SearchConfig(results_per_page=2))
+    svc, repo, _ = _service(config=SearchConfig(results_per_page=2))
     repo.ranking_hits = [_hit(i) for i in range(1, 6)]
 
-    result = svc.search(query="światło", mode="słowa", page=2)
+    result = svc.search(query="światło", page=2)
 
     assert result["status"] == "ok"
     assert result["type"] == "results"
@@ -255,18 +203,18 @@ def test_ds1_results_payload_and_ws7_continuation_on_page_two() -> None:
 
 
 def test_ws11_no_matches_and_empty_query() -> None:
-    svc, repo, embedder, _ = _service()
+    svc, repo, embedder = _service()
 
     assert svc.search(query="światło") == {
         "status": "no_matches",
-        "suggestions": ["zmień tryb dopasowania", "usuń filtry", "sprawdź pisownię"],
+        "suggestions": ["usuń filtry", "sprawdź pisownię"],
     }
     assert svc.search(query="   ")["status"] == "no_matches"
     assert embedder.calls == ["światło"]
 
 
 def test_cr13_wordless_queries_return_no_matches_without_model_calls() -> None:
-    svc, repo, embedder, _ = _service()
+    svc, repo, embedder = _service()
     repo.ranking_hits = [_hit(1)]
 
     for query in ("  ,,  ", "---", "???"):
@@ -279,26 +227,26 @@ def test_cr17_service_marks_capped_ranking(monkeypatch: pytest.MonkeyPatch) -> N
     import app.search.shaping as shaping_module
 
     monkeypatch.setattr(shaping_module, "FRAGMENT_COUNT_DEPTH", 3)
-    svc, repo, _, _ = _service()
+    svc, repo, _ = _service()
     repo.ranking_hits = [_hit(i) for i in range(1, 4)]
 
-    result = svc.search(query="światło", mode="słowa")
+    result = svc.search(query="światło")
     assert result["counts_capped"] is True
     assert result["counts"]["verses"] == 3
 
     repo.ranking_hits = repo.ranking_hits[:2]
-    assert "counts_capped" not in svc.search(query="światło", mode="słowa")
+    assert "counts_capped" not in svc.search(query="światło")
 
 
 def test_ws11_page_past_the_end_is_no_matches() -> None:
-    svc, repo, _, _ = _service(config=SearchConfig(results_per_page=2))
+    svc, repo, _ = _service(config=SearchConfig(results_per_page=2))
     repo.ranking_hits = [_hit(1)]
 
     assert svc.search(query="światło", page=2)["status"] == "no_matches"
 
 
 def test_ws12_db_failure_returns_error_status() -> None:
-    svc, repo, _, _ = _service(repo=_FakeRepo(fail=True))
+    svc, repo, _ = _service(repo=_FakeRepo(fail=True))
 
     result = svc.search(query="światło")
 
@@ -308,20 +256,20 @@ def test_ws12_db_failure_returns_error_status() -> None:
 
 
 def test_ds7_per_stage_timings_recorded_for_every_search() -> None:
-    svc, repo, _, _ = _service()
+    svc, repo, _ = _service()
     repo.ranking_hits = [_hit()]
 
-    svc.search(query="światło", mode="oba")
-    assert set(svc.last_timings) == {"normalize", "embed", "query", "rerank", "shape", "total"}
+    svc.search(query="światło")
+    assert set(svc.last_timings) == {"normalize", "embed", "query", "shape", "total"}
     assert all(v >= 0 for v in svc.last_timings.values())
     assert svc.last_timings["total"] < 2.0  # SEARCH_TIME_BUDGET_S (D-S-10)
 
-    svc.search(query="światło", mode="słowa")
-    assert "rerank" in svc.last_timings  # timings refreshed on every call
+    svc.search(query="światło")
+    assert svc.last_timings["total"] < 2.0  # timings refreshed on every call
 
 
 def test_ds1_chapter_endpoint_valid_and_invalid() -> None:
-    svc, repo, _, _ = _service()
+    svc, repo, _ = _service()
     repo.chapter_rows = [{"verse": 1, "text": "Na początku"}]
 
     ok = svc.chapter(book="1", chapter="1")
@@ -351,7 +299,7 @@ def test_ws2_book_list_served_from_single_source() -> None:
     }
     assert books[39]["testament"] == "Nowy Testament"
     assert books[39]["abbr"] == "Mt"
-    svc, _, _, _ = _service()
+    svc, _, _ = _service()
     assert svc.books() == books
 
 
@@ -370,7 +318,7 @@ def test_issue4_invalid_page_raises_valid_pages_pass() -> None:
 def test_issue7_empty_chapter_gets_dedicated_notice() -> None:
     # ISSUE-7: a place valid per the books table but absent from the index
     # (e.g. the test corpus) is "not in the index", not "verse missing".
-    svc, repo, _, _ = _service()
+    svc, repo, _ = _service()
     repo.chapter_rows = []  # the chapter is not in the index
 
     result = svc.search(query="1 J 3,16")
@@ -383,8 +331,6 @@ def test_issue7_empty_chapter_gets_dedicated_notice() -> None:
     # A chapter that EXISTS in the index keeps the verse-specific notice.
     repo2 = _FakeRepo()
     repo2.chapter_rows = [{"verse": 1, "text": "a"}]
-    svc2 = SearchService(
-        repo=repo2, embedder=_FakeEmbedder(), reranker=_FakeReranker(), config=SearchConfig()
-    )
+    svc2 = SearchService(repo=repo2, embedder=_FakeEmbedder(), config=SearchConfig())
     out_of_range = svc2.search(query="Rdz 1,999")
     assert out_of_range["notice"] == VERSE_OUT_OF_RANGE_NOTICE

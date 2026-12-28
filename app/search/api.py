@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Any
 
 from app.search.config import SearchConfig, load_config
-from app.search.rerank import Reranker, make_reranker
 from app.search.service import DB_ERROR_MESSAGE, SearchService
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -26,7 +25,6 @@ def create_app(
     qdrant_url: str | None = None,
     static_dir: str | Path | None = None,
     embedder: Any | None = None,
-    reranker: Reranker | None = None,
 ) -> Any:
     from bottle import Bottle, request, response, static_file
 
@@ -41,7 +39,6 @@ def create_app(
         service = SearchService(
             repo=SearchRepository(QdrantClient(url=url)),
             embedder=embedder or QueryEmbedder(),
-            reranker=reranker or make_reranker(cfg.reranker_enabled, top_k=cfg.results_per_page),
             config=cfg,
         )
     root = str(Path(static_dir) if static_dir is not None else STATIC_DIR)
@@ -65,10 +62,20 @@ def create_app(
                     "message": f"Zapytanie jest zbyt długie (limit {cfg.max_query_length} znaków).",
                 }
             )
+        # CR-19: the mode switch was removed together with the semantic path;
+        # stale links with mode=sens/oba must fail loudly, not silently change.
+        if params.get("mode"):
+            response.status = 400
+            return _json(
+                {
+                    "status": "bad_request",
+                    "message": "Parametr mode nie jest już obsługiwany "
+                    "(tryb sens/oba został czasowo wycofany).",
+                }
+            )
         try:
             payload = service.search(
                 query=query,
-                mode=params.get("mode"),
                 testament=params.get("testament"),
                 book=params.get("book"),
                 page=params.get("page", "1"),

@@ -1,4 +1,4 @@
-"""Search orchestration (SPEC-SEARCH W-S-2..13, D-S-1/3/7/9).
+"""Search orchestration (SPEC-SEARCH W-S-2..13, D-S-1/3/7/9; lexical only, CR-19).
 
 Deterministic and read-only. Reference recognition runs before any model
 call and ignores filters (W-S-2); text search shares one filter set between
@@ -17,13 +17,9 @@ from app.search.embedding import QueryEmbedder
 from app.search.normalize import has_word_char, normalize_query
 from app.search.reference import Reference, parse_reference
 from app.search.repository import SearchFilters, SearchRepository
-from app.search.rerank import Reranker
 from app.search.shaping import FRAGMENT_COUNT_DEPTH, fragment_count, shape_page
 
-MODES = frozenset({"sens", "słowa", "oba"})
-RERANK_MODES = frozenset({"sens", "oba"})
-
-NO_MATCH_SUGGESTIONS = ["zmień tryb dopasowania", "usuń filtry", "sprawdź pisownię"]
+NO_MATCH_SUGGESTIONS = ["usuń filtry", "sprawdź pisownię"]
 INVALID_REF_MESSAGE = "Nie ma takiego miejsca w tej księdze."
 INVALID_REF_SUGGESTIONS = ["sprawdź numer rozdziału", "wybierz księgę z listy"]
 DB_ERROR_MESSAGE = "Baza danych jest niedostępna. Spróbuj ponownie."
@@ -43,22 +39,6 @@ def book_list() -> list[dict[str, Any]]:
         }
         for book in BOOKS
     ]
-
-
-def normalize_mode(mode: str | None) -> str:
-    """Canonical mode name; None/empty means the default (Z-S-6).
-
-    Raises ValueError for unknown values (ISSUE-1: silent fallback to the
-    default masked typos); the API layer turns that into HTTP 400.
-    """
-    folded = fold((mode or "").strip()).lower()
-    if not folded:
-        return "oba"  # default mode (Z-S-6)
-    if folded in {"sens", "oba"}:
-        return folded
-    if folded == "slowa":
-        return "słowa"
-    raise ValueError(f"unknown search mode: {mode}")
 
 
 def parse_page(value: int | str | None) -> int:
@@ -111,12 +91,10 @@ class SearchService:
         *,
         repo: SearchRepository,
         embedder: QueryEmbedder,
-        reranker: Reranker,
         config: SearchConfig,
     ) -> None:
         self._repo = repo
         self._embedder = embedder
-        self._reranker = reranker
         self._config = config
         # Per-stage timings of the last search() call, in seconds (D-S-7).
         self.last_timings: dict[str, float] = {}
@@ -142,12 +120,10 @@ class SearchService:
         self,
         *,
         query: str,
-        mode: str | None = None,
         testament: str | None = None,
         book: int | str | None = None,
         page: int | str = 1,
     ) -> dict[str, Any]:
-        canonical_mode = normalize_mode(mode)
         t0 = time.perf_counter()
         parsed = parse_reference(query)  # W-S-2: before models, ignores filters
         if parsed.kind == "invalid_ref":
@@ -173,11 +149,9 @@ class SearchService:
         try:
             ranking = self._repo.ranking(
                 query=qv,
-                mode=canonical_mode,
                 filters=filters,
                 depth=FRAGMENT_COUNT_DEPTH,
                 ascii_fallback_threshold=self._config.ascii_fallback_threshold,
-                min_dense_score=self._config.min_dense_score,
             )
         except Exception:
             return {"status": "error", "message": DB_ERROR_MESSAGE}
@@ -194,11 +168,6 @@ class SearchService:
         if total_verses == 0 or not hits:
             self._store_timings(timings)
             return self._no_matches()
-
-        # W-S-6: rerank only the first page, and never in "słowa" mode.
-        if p == 1 and canonical_mode in RERANK_MODES:
-            hits = self._reranker.rerank(normalized, hits)
-        timings["rerank"] = time.perf_counter() - t0 - sum(timings.values())
 
         continued_from = None
         if offset > 0:
