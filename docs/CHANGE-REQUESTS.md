@@ -1017,3 +1017,33 @@ macierz 4 trybów oraz szkic usunięcia samego forms_ascii)*
   jawny przełącznik symetryczny do `ignore_case`, brak back-compat
   zaakceptowany; `forms_ascii` usunięty, bo milcząca degradacja (lematyzator
   nie zna form bez ogonków) łamie obietnicę trybu — uczciwość interfejsu.
+
+### CR-25 | 2026-12-28 | Przepisanie GUI na Picnic CSS
+
+*(zgłoszone przez użytkownika 2026-12-28 wskazaniem
+`https://github.com/franciscop/picnic`; decyzja: BSD → NIE; Picnic jest
+MIT — wchodzi)*
+
+- **Status:** przyjęty przez użytkownika 2026-12-28 — do wdrożenia
+  (plan: `cr25-picnic-css-rewrite.md`).
+- **Fakty (zweryfikowane):** `picnic@7.1.1` (npm, grudzień 2026),
+  licencja **MIT** (na dozwolonej liście; normalize.css w środku = MIT),
+  `< 10 KB` gzip (~27 KB raw), czysty CSS bez JS (spójnie z Z-x/D-S-6),
+  filozofia „inwazyjna": styluje elementy PO TAGU — HTML semantyczny
+  bez plakietek klas; ładne `<select>`, responsywna siatka; pułapka:
+  drop-in do istniejącego projektu trudny → realna przepisanka.
+- **Zakres:** vendored `app/search/static/picnic.min.css` (atrybucja MIT);
+  `index.html` — link przed naszą skórką, markup na klasach wtyczki grid
+  i `nav`; `app.js` — render bez klas tam, gdzie styluje tag, „Szukaj" →
+  `button.primary`, logika bez zmian (D-S-1); `styles.css` — zostaje
+  paleta, podkreślenia, legenda, stany; znika baza przycisków/form/menu
+  i siatka własna (~−200 linii).
+- **Testy:** jsdom (klasy zaktualizowane; regresje BUG-1/5/6/10
+  behawioralne bez zmian); checklist manualny (weryfikacja wizualna
+  — invasive).
+- **Wersja:** 0.11.0 (po CR-23/24 na 0.10.0); commit `feat(cr-25): ...`.
+- **Antytezy:** invasive → nasze style PO Picnic (pełna przepisanka);
+  Picnic vs czysty CSS (decyzja użytkownika); siatka — hack
+  responsywności zostaje, jeśli wtyczka go potrzebuje.
+- **Ryzyka:** weryfikacja wizualna przez checklist (jsdom nie widzi
+  pikseli — BUG-7); wersja przypięta.
