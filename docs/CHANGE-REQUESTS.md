@@ -318,9 +318,10 @@ commity: `3bb4e16`, `93d85d3`, wartość w tym commicie)*
 
 ### CR-15 | 2026-12-28 | Usunięcie „szukaj w rozdziale"
 
-*(przyjęty przez użytkownika 2026-12-28; do wdrożenia)*
+*(przyjęty przez użytkownika 2026-12-28; WDROŻONY 2026-12-28 (v0.7); commit `6c1179d`;
+plan: `cr15-remove-find-in-chapter.md`)*
 
-- **Status:** przyjęty — do wdrożenia (plan: `cr15-remove-find-in-chapter.md`).
+- **Status:** wdrożony — funkcja usunięta z implementacji i z kontenera.
 - **Problem:** „szukaj w rozdziale" (W-S-9) daje mało wartości (dubluje
   możliwości listy wyników), a komplikuje system — sprowadził dwa błędy
   (BUG-6: korupcja tekstu wersetu przy czyszczeniu podkreśleń; klasa
@@ -344,3 +345,29 @@ commity: `3bb4e16`, `93d85d3`, wartość w tym commicie)*
   wyszukiwania w rozdziale pokrywa lista wyników.
 - **Ryzyko:** użytkownik traci możliwość wyszukiwania w otwartym
   rozdziale — akceptowane (decyzja użytkownika).
+
+### CR-16 | 2026-12-28 | Jedno zapytanie rankingowe zamiast limit/offset i osobnego zliczania
+
+*(wdrożony wstecznie 2026-12-27 (commit `a382319`, S8); rejestracja powstawała
+z zaległości — zmiana tekstu D-S-9 wymagała CR wg modelu dwóch obiektów;
+decyzje: ADR-14)*
+
+- **Status:** wdrożony wstecznie — treść do wbudowania w specyfikację.
+- **Problem:** stronicowanie limit/offset osobnymi zapytaniami o RÓŻNYCH
+  limitach odtwarzało tego samego wersetu na dwóch stronach i gubiło inne
+  (kolejność RRF w Qdrant nie jest stabilna między limitami — zmierzone:
+  37 trafień, duplikaty na granicach stron); zapytanie `count` nie umie
+  zastosować zapytania (liczyłoby wszystkie wersety w zakresie filtrów,
+  nie trafienia — licznik kłamałby wobec listy).
+- **Rozwiązanie (zaimplementowane):** DOKŁADNIE JEDNO zapytanie fused
+  (głębokość 10 000, projekcja pól potrzebnych interfejsowi) — jedyna
+  lista rankingowa; strony = wycinki tej listy; licznik wersetów i
+  fragmentów z tej samej listy; dopisek „cd." z przedostatniego elementu.
+  Metoda `search` repozytorium (limit/offset) usunięta.
+- **Wpływ na specyfikację:** D-S-9 (zamiast limit/offset i osobnego
+  zliczania), W-S-13, D-S-7 (równoległość count+search zastąpiona jednym
+  zapytaniem).
+- **Uzasadnienie:** licznik i lista opisują ten sam zbiór z definicji;
+  strony nie mogą się dublować ani gubić.
+- **Ryzyko:** pełna lista z polami przy wielotysiącowych wynikach
+  (~MB) — akceptowane; projekcja pól ogranicza rozmiar.

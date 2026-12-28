@@ -2,7 +2,7 @@
 
 Ten plik to zbiorczy opis projektu w języku polskim: co powstaje,
 jak to działa, co jest gotowe i jakie decyzje podjęliśmy. Stan na
-dzień 2026-12-27. Szczegóły techniczne: `AGENTS.md` (dla agentów),
+dzień 2026-12-28. Szczegóły techniczne: `AGENTS.md` (dla agentów),
 `DECISIONS.md` (decyzje), `docs/` (specyfikacje), `README.md` (jak
 uruchomić).
 
@@ -62,7 +62,7 @@ Jedna kolekcja Qdrant: `bible_snp`. Jeden werset = jeden wpis.
 | Specyfikacja ładowania (SPEC-LOAD) | gotowa i zaimplementowana |
 | CR-1: pole `text_ascii`, indeks `bm25_ascii` | zaimplementowane |
 | CR-2: partie, równoległość, postęp ładowania | zaimplementowane |
-| CR-3: małe litery w indeksach | rozwiązane badaniem: tokenizer już to robi; test zabezpieczający wg planu |
+| CR-3: małe litery w indeksach | rozwiązane badaniem: tokenizer już to robi; dedykowany test tokenizatora: nadal do dodania (ADR-11 opiera się dziś na teście akceptacyjnym „laska”) |
 | Specyfikacja wyszukiwania (SPEC-SEARCH v0.4) | gotowa i zaimplementowana |
 | Interfejs użytkownika | zaimplementowany (czysty JS, wg wzorca) |
 
@@ -100,7 +100,12 @@ z interfejsem).
 ## 7. Testy
 
 - Testy jednostkowe: baza i modele są udawane (mockowane); uruchamiamy
-  je w środowisku nix.
+  je w środowisku nix (z node).
+- Testy GUI (jsdom): prawdziwy `index.html` + prawdziwy `app.js` w jsdom
+  z atrapą `fetch` (16 testów); wymagają jednorazowego `npm install`
+  i node z nix-shell; wrapper pytest uruchamia je automatycznie, gdy
+  są dostępne. Przed każdą zmianą `app/search/static/` przechodzimy
+  też listę `tests/manual/gui-checklist.md`.
 - Testy akceptacyjne: prawdziwe polecenia aplikacji (ładowanie
   `python -m app.load`, wyszukiwanie przez prawdziwy serwer HTTP),
   prawdziwy Qdrant (z Docker Compose), atrapy modeli. Do wyszukiwania
@@ -144,7 +149,8 @@ z interfejsem).
    wyszukiwanie na pełnych danych (także opcjonalne testy
    `real_e2e` z prawdziwymi modelami).
 2. Przejść ręczną listę kontrolną interfejsu w przeglądarce
-   (klikanie wyników, „szukaj w rozdziale", strony wyników).
+   (klikanie wyników z różnych ksiąg, strony wyników, filtry,
+   stany komunikatów).
 3. Zmierzyć czasy odpowiedzi na pełnym korpusie względem celu
    500 ms i budżetu 2 s (D-S-7); w razie potrzeby strojenie
    (np. wyłączenie rerankera w konfiguracji).

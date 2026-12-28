@@ -131,11 +131,16 @@ Zamiast uruchamiać serwer na hoście można wszystko trzymać w Dockerze.
    docker compose up -d search
    ```
 
-   Interfejs jest wtedy pod adresem `http://localhost:8000/`.
-   Modele pobierają się przy pierwszym wyszukiwaniu (zapisują się
-   w wolumenach, więc kolejne uruchomienia są szybkie).
+   Interfejs jest wtedy pod adresem `http://localhost:8080/`
+   (hostowy port 8080 → kontenerowy 8000; port 8000 bywa zajęty na
+   hoście). Modele pobierają się przy pierwszym wyszukiwaniu (zapisują
+   się w wolumenach, więc kolejne uruchomienia są szybkie).
 
 ## Testy
+
+Testy GUI (jsdom) wymagają jednorazowego `npm install` (zależność
+`jsdom`, licencja MIT) oraz node — w nix-shell jest dodany; bez nich
+testy GUI się pomijają (wrapper pytest czeka na node + `node_modules`).
 
 ```bash
 pip install -e ".[dev]"
