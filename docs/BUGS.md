@@ -185,6 +185,33 @@ Jeden błąd = jedna sekcja; status aktualizujemy w miejscu
 - **Weryfikacja:** bramki unit + acceptance przechodzą; pełny load
   BG1875 (31 171 wersetów) kończy się sukcesem.
 
+## BUG-10 | 2026-12-28 | Fragmenty rozdziałów rozbite przy przeplatanym rankingu (W-S-7)
+
+- **Status:** NOWY (2026-12-28) — naprawa zaplanowana, **wstrzymana
+  decyzją użytkownika** (plan: `bug10-chapter-fragment-grouping.md`
+  poza repo).
+- **Objaw:** wyszukiwanie `q=Bóg`, `match=exact`, `testament=Stary
+  Testament` — licznik mówi „37 wersetów w **4** fragmentach", ale lista
+  renderuje **14 grup**; trafienia Rdz 1 są rozbite na 5 fragmentów
+  (część z „cd.", część bez).
+- **Przyczyna:** ranking dla częstego słowa jest PRZEPLATANY między
+  rozdziałami (Rdz 1 → Wj 2 → Wj 1 → Rdz 1 → …), a `group_fragments`
+  skleja tylko KOLEJNE ciągi tego samego rozdziału. Przy przeplatanym
+  rankingu jeden rozdział dostaje wiele pozycji listy.
+- **Specyfikacja (W-S-7):** „trafienia z jednego rozdziału sklejamy
+  w jedną pozycję listy … Granica strony może rozciąć fragment:
+  kontynuacja … dostaje dopisek «cd.»" — czyli jeden rozdział NA
+  STRONIE = jeden fragment. Implementacja (grupowanie po ciągach) ≠
+  specyfikacja. Licznik (różne rozdziały) jest zgodny ze specem;
+  niezgodne jest renderowanie.
+- **Naprawa (zaplanowana, nie wdrażana):** grupowanie po rozdziale
+  w obrębie strony (merge nieciągłych ciągów; kolejność fragmentów =
+  pierwsze trafienie w rankingu, wersetów wewnątrz = ranking); „cd."
+  gdy rozdział miał trafienia na bezpośrednio poprzedniej stronie;
+  licznik bez zmian.
+- **Alternatywa odrzucona:** kolejność wyników po porządku biblijnym
+  (zmiana semantyki W-S-5/W-S-7 → osobny CR).
+
 ## BUG-8 | 2026-12-28 | Korpus SNP 2018 nie zawiera treści Jl 3:6-21 (hebr. Jl 4)
 
 - **Status:** NOWY (2026-12-28). Uwaga: to wada DANYCH źródłowych
