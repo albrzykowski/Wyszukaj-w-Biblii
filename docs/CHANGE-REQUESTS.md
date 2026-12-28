@@ -1024,8 +1024,13 @@ macierz 4 trybów oraz szkic usunięcia samego forms_ascii)*
 `https://github.com/franciscop/picnic`; decyzja: BSD → NIE; Picnic jest
 MIT — wchodzi)*
 
-- **Status:** wdrożony 2026-12-28 (`3e027af`; plan: `cr25-picnic-css-rewrite.md`);
-  bramki przechodzą; weryfikacja wizualna: checklist manualny do przejścia.
+- **Status:** **COFNIĘTY** (2026-12-29; revert `dd51760`, `f53bd30`,
+  `13115a1` — GUI wraca do własnego CSS sprzed Picnic). Powód: problemy
+  integracji (5 zgłoszonych wad: kolizja styli, brak siatki wg
+  dokumentacji, przycisk wewnątrz pola, niewidoczne checkboxy,
+  szerokości selectów); wariant „dokumentacyjne HTML Picnic" (`fcf1335`)
+  również cofnięty — decyzja użytkownika: nie używać. Numer NIE do
+  ponownego użycia.
 - **Fakty (zweryfikowane):** `picnic@7.1.1` (npm, grudzień 2026),
   licencja **MIT** (na dozwolonej liście; normalize.css w środku = MIT),
   `< 10 KB` gzip (~27 KB raw), czysty CSS bez JS (spójnie z Z-x/D-S-6),
