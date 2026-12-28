@@ -1024,8 +1024,8 @@ macierz 4 trybów oraz szkic usunięcia samego forms_ascii)*
 `https://github.com/franciscop/picnic`; decyzja: BSD → NIE; Picnic jest
 MIT — wchodzi)*
 
-- **Status:** przyjęty przez użytkownika 2026-12-28 — do wdrożenia
-  (plan: `cr25-picnic-css-rewrite.md`).
+- **Status:** wdrożony 2026-12-28 (`3e027af`; plan: `cr25-picnic-css-rewrite.md`);
+  bramki przechodzą; weryfikacja wizualna: checklist manualny do przejścia.
 - **Fakty (zweryfikowane):** `picnic@7.1.1` (npm, grudzień 2026),
   licencja **MIT** (na dozwolonej liście; normalize.css w środku = MIT),
   `< 10 KB` gzip (~27 KB raw), czysty CSS bez JS (spójnie z Z-x/D-S-6),
