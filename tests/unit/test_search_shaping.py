@@ -73,12 +73,56 @@ def test_cr21_shape_verse_carries_underlines_no_badge() -> None:
     assert [(u.start, u.length, u.style) for u in verse.underlines] == [(9, 8, "full")]
 
 
-def test_ws7_grouping_consecutive_chapters_in_rank_order() -> None:
+def test_bug10_group_fragments_merges_interleaved_chapters() -> None:
+    # BUG-10: the ranking interleaves chapters for frequent words; the page
+    # slice groups BY CHAPTER (not by consecutive runs).
+    hits = [
+        _hit("p1", book_number=1, chapter=1, verse=3),
+        _hit("p2", book_number=2, chapter=1, verse=20),
+        _hit("p3", book_number=1, chapter=1, verse=27),
+    ]
+    verses = [shape_verse(h, underlines_for([], _spec())) for h in hits]
+
+    fragments = group_fragments(verses)
+
+    assert [(f.book_abbr, f.chapter, f.hit_count) for f in fragments] == [
+        ("Rdz", 1, 2),  # verses 3 and 27 merged into one fragment
+        ("Wj", 1, 1),
+    ]
+    assert all(not f.continued for f in fragments)
+    # rank order inside the fragment (verse 3 first, then 27)
+    assert [v.point_id for v in fragments[0].verses] == ["p1", "p3"]
+
+
+def test_bug10_cd_marks_chapter_with_hits_on_previous_page() -> None:
+    hits_p1 = [
+        _hit("p1", book_number=1, chapter=1, verse=3),
+        _hit("p2", book_number=2, chapter=1, verse=20),
+        _hit("p3", book_number=1, chapter=1, verse=27),
+    ]
+    verses_p1 = [shape_verse(h, underlines_for([], _spec())) for h in hits_p1]
+    fragments_p1 = group_fragments(verses_p1)
+    assert all(not f.continued for f in fragments_p1)
+
+    # page 2: Rdz 1 continues -> "cd." on the page-2 fragment
+    hits_p2 = [_hit("p4", book_number=1, chapter=1, verse=6)]
+    verses_p2 = [shape_verse(h, underlines_for([], _spec())) for h in hits_p2]
+    fragments_p2 = group_fragments(
+        verses_p2,
+        continued_chapters=frozenset(
+            (h.payload["book_number"], h.payload["chapter"]) for h in hits_p1
+        ),
+    )
+    assert [(f.book_abbr, f.chapter) for f in fragments_p2] == [("Rdz", 1)]
+    assert fragments_p2[0].continued is True
+    assert fragments_p2[0].label == "Rdz 1 · cd. · 1 trafienie"
+
+
+def test_ws7_grouping_preserves_rank_order() -> None:
     hits = [
         _hit("p1", chapter=1, verse=3),
         _hit("p2", chapter=1, verse=1),
         _hit("p3", chapter=2, verse=4),
-        _hit("p4", chapter=1, verse=2),
     ]
     fragments = group_fragments(
         [shape_verse(h, underlines_for([], _spec())) for h in hits]
@@ -87,9 +131,8 @@ def test_ws7_grouping_consecutive_chapters_in_rank_order() -> None:
     assert [(f.book_abbr, f.chapter, f.hit_count) for f in fragments] == [
         ("Rdz", 1, 2),
         ("Rdz", 2, 1),
-        ("Rdz", 1, 1),
     ]
-    # Rank order inside fragment, not verse-number order.
+    # Rank order inside the fragment, not verse-number order.
     assert [v.point_id for v in fragments[0].verses] == ["p1", "p2"]
     assert fragments[0].label == "Rdz 1 · 2 trafienia"
     assert all(not f.continued for f in fragments)
@@ -99,7 +142,7 @@ def test_ws7_continuation_marker_on_next_page_fragment() -> None:
     hits = [_hit("p26", chapter=1, verse=10), _hit("p27", chapter=2, verse=1)]
     fragments = group_fragments(
         [shape_verse(h, underlines_for([], _spec())) for h in hits],
-        continued_from=(1, 1),
+        continued_chapters=frozenset({(1, 1)}),
     )
 
     assert fragments[0].continued is True
@@ -149,7 +192,7 @@ def test_ds1_shape_page_has_items_counts_and_paging() -> None:
         total_fragments=7,
         underline_spans={"p1": [(0, 3)]},
         spec=_spec("exact"),
-        continued_from=(1, 1),
+        continued_chapters=frozenset({(1, 1)}),
     )
 
     assert set(page) == {"items", "counts", "paging"}

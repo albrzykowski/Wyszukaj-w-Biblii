@@ -390,8 +390,29 @@ test("issue8_successful_chapter_load_clears_stale_error", async () => {
   assert.equal(gui.document.getElementById("status").hidden, true); // error gone
 });
 
-// CR-23: two-position match switch drives state.match and the request;
-// both option checkboxes are visible only for the exact mode.
+// BUG-10 (unit level: tests/ui only renders): the backend groups by chapter
+// (see tests/unit/test_search_shaping.py); here: the render does not
+// duplicate or reorder verses from pre-grouped items.
+test("bug10_render_keeps_backend_grouping", async () => {
+  const gui = await loadGui([]);
+  gui.window.handleSearchResponse(
+    resultsPayload(
+      [
+        resultItem(1, 1, [shapedVerse("p1", 1, 1, 3, "a"), shapedVerse("p2", 1, 1, 5, "b")]),
+        resultItem(2, 1, [shapedVerse("p3", 2, 1, 20, "c")]),
+      ],
+      { verses: 3, fragments: 2 },
+      { page: 1, total_pages: 1 }
+    )
+  );
+
+  assert.equal(gui.document.querySelectorAll(".result-group").length, 2);
+  assert.equal(gui.document.querySelectorAll(".result").length, 3);
+});
+
+// CR-23: two-position match switch drives state.match; both option
+// checkboxes are visible only for the exact mode; requests go via the
+// button (CR-24).
 test("cr23_match_switch_updates_state_query_and_option_visibility", async () => {
   const gui = await loadGui([]);
   gui.document.getElementById("query-input").value = "światłość";

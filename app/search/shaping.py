@@ -93,25 +93,37 @@ def shape_verse(hit: SearchHit, underlines: list[Underline]) -> ShapedVerse:
 
 
 def group_fragments(
-    verses: list[ShapedVerse], *, continued_from: tuple[int, int] | None = None
+    verses: list[ShapedVerse],
+    *,
+    continued_chapters: frozenset[tuple[int, int]] | set[tuple[int, int]] = frozenset(),
 ) -> list[Fragment]:
-    """Group consecutive rank-ordered verses of the same chapter (W-S-7)."""
+    """Group verses BY CHAPTER (within the page slice) per W-S-7.
+
+    BUG-10: the ranking interleaves chapters for frequent words (e.g. "Bóg"
+    appears in nearly every verse with similar BM25 profile), so
+    consecutive-run grouping split one chapter into multiple fragments and
+    the fragment counter stopped matching the rendered list. Now all
+    same-chapter verses of the page form ONE fragment; fragment order =
+    first occurrence in the ranking; verse order = ranking order.
+    "cd." marks a fragment whose chapter had hits on the immediately
+    preceding page.
+    """
     fragments: list[Fragment] = []
-    current: Fragment | None = None
+    by_chapter: dict[tuple[int, int], Fragment] = {}
     for verse in verses:
         key = (verse.book_number, verse.chapter)
-        if current is None or (current.book_number, current.chapter) != key:
+        if key not in by_chapter:
             book_number, book_name, book_abbr = get_book(verse.book_number)
-            current = Fragment(
+            by_chapter[key] = Fragment(
                 book_number=book_number,
                 book_name=book_name,
                 book_abbr=book_abbr,
                 chapter=verse.chapter,
-                continued=continued_from == key,
+                continued=key in continued_chapters,
                 verses=[],
             )
-            fragments.append(current)
-        current.verses.append(verse)
+            fragments.append(by_chapter[key])
+        by_chapter[key].verses.append(verse)
     return fragments
 
 
@@ -140,14 +152,14 @@ def shape_page(
     total_fragments: int,
     underline_spans: dict[Any, list[tuple[int, int]]],
     spec: MatchSpec,
-    continued_from: tuple[int, int] | None = None,
+    continued_chapters: frozenset[tuple[int, int]] | set[tuple[int, int]] = frozenset(),
 ) -> dict[str, Any]:
     """Build the D-S-1 `results` payload for one page of hits."""
     verses = [
         shape_verse(hit, underlines_for(underline_spans.get(hit.point_id, []), spec))
         for hit in hits
     ]
-    fragments = group_fragments(verses, continued_from=continued_from)
+    fragments = group_fragments(verses, continued_chapters=continued_chapters)
     items = [
         {
             "book_number": f.book_number,

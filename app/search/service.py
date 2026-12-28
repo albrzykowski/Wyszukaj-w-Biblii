@@ -239,10 +239,13 @@ class SearchService:
             self._store_timings(timings)
             return self._no_matches()
 
-        continued_from = None
-        if offset > 0:
-            previous = verified[offset - 1].payload
-            continued_from = (int(previous["book_number"]), int(previous["chapter"]))
+        # BUG-10: "cd." marks a chapter with hits on the immediately previous
+        # page (the window [offset - per_page, offset)); consecutive-run
+        # detection cannot work with an interleaved ranking.
+        previous_page = verified[max(0, offset - per_page) : offset] if offset else []
+        continued_chapters = frozenset(
+            (int(p.payload["book_number"]), int(p.payload["chapter"])) for p in previous_page
+        )
 
         result = shape_page(
             hits,
@@ -254,7 +257,7 @@ class SearchService:
             ),
             underline_spans=underline_spans,
             spec=spec,
-            continued_from=continued_from,
+            continued_chapters=continued_chapters,
         )
         timings["shape"] = time.perf_counter() - t0 - sum(timings.values())
         self._store_timings(timings)
