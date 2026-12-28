@@ -946,3 +946,72 @@ propozycją do zatwierdzenia przy akceptacji tego CR)*
   9. Przebudowa kolekcji: `python -m app.load --force` (załatwia też
      zaległą przebudowę po CR-19) + ręczny smoke test na pełnym
      korpusie: przypadki wzorcowe 1, 6, 7, 8.
+
+### CR-23 | 2026-12-28 | Dwa tryby dopasowania: „dokładnie" i „formy"; „dokładnie" z dwiema opcjami
+
+*(zgłoszone przez użytkownika 2026-12-28; decyzje z dyskusji: brak zachowania
+kompatybilności wstecz — „We don't care for back compatibility. The system
+is under heavy development phase now."; zastępuje fragmenty projektu CR-21
+macierz 4 trybów oraz szkic usunięcia samego forms_ascii)*
+
+- **Status:** przyjęty przez użytkownika 2026-12-28 — do wdrożenia
+  (plan: `cr23-two-match-modes.md`).
+
+- **Semantyka (macierz 2×2 pod trybem „dokładnie"):**
+
+  | Tryb | Opcje | Pole payload | Reguła trafienia | Wielkość liter | Ogony |
+  |---|---|---|---|---|---|
+  | dokładnie (domyślny) | — | `text` | dosłowny podciąg z granicami słów | znacząca | znaczące |
+  | dokładnie | + bez rozróżniania wielkości liter | `text` | j.w. | ignorowana | znaczące |
+  | dokładnie | + bez ogonków | `text_ascii` | j.w. po fold obu stron | znacząca | ignorowane symetrycznie |
+  | dokładnie | + obie opcje | `text_ascii` | fold + lower | ignorowana | ignorowane |
+  | formy | (bez opcji) | `text_lemma` | sąsiedztwo lematów w kolejności | zawsze bez znaczenia | znaczące |
+
+  - Opcje widoczne/dozwolone WYŁĄCZNIE przy „dokładnie"; „formy" zawsze
+    porównuje `.lower()` (bez zmian wobec CR-21); interpunkcja i białe
+    znaki: jak w CR-21 (dosłowne w „dokładnie", nieistotne w „formy").
+  - **`forms_ascii` znika**: lematyzator nie zna form odmienionych bez
+    ogonków („powiedzial" → no_matches; zgłoszenie 2026-12-28), tryb
+    wprowadzał w błąd. Pole payload `text_lemma_ascii` i jego indeks
+    usuwane; indeksy pełnotekstowe payload 4 → 3.
+  - Wskazówka dla użytkownika (zamiast forms_ascii): odmieniona forma bez
+    ogonków → „dokładnie bez ogonków"; forma z ogonkami → „formy".
+
+- **API:**
+  - `match` ∈ {`exact`, `forms`} — obowiązkowy; brak/pusty/nieznane
+    (w tym `exact_ascii`, `forms_ascii`, `words`) → HTTP 400. Bez
+    zachowania kompatybilności wstecz (decyzja użytkownika).
+  - `ignore_case` ∈ {true,false} — tylko z `exact`; wartość inna → 400.
+  - `ignore_diacritics` ∈ {true,false} — **nowy parametr**, tylko z
+    `exact` (zastępuje wartość trybu `exact_ascii`); wartość inna → 400.
+  - Walidacja przed obsługą zapytania; W-S-2 (odniesienia) i CR-13
+    (wordless) bez zmian.
+
+- **Mechanizm (bez zmian koncepcyjnych wobec CR-21):** przypomnienie
+  (`match_text`, MatchText per słowo, AND, obniżone) jako superset na
+  polu `text`/`text_ascii`/`text_lemma`; weryfikacja w back-endzie daje
+  komplet z definicji + zakresy podkreśleń (pełny/kreskowany); ranking:
+  DOKŁADNIE JEDNO zapytanie (ADR-14) — RRF (`bm25_raw`+`bm25_lemma`) dla
+  „dokładnie" bez „bez ogonków" i dla „formy"; `TextQuery` na
+  `text_ascii` (`ascii_folding`+`scoring`, Opcja B) dla „dokładnie"
+  z „bez ogonków". `counts_capped` (CR-17) bez zmian.
+
+- **GUI:** przełącznik 2-pozycyjny: „dokładnie" (domyślny) | „formy";
+  dwa pola wyboru widoczne tylko przy „dokładnie": „bez rozróżniania
+  wielkości liter", „bez ogonków"; zmiana trybu/opcji → zapytanie od
+  nowa, strona 1 (W-S-1); stan Z-S-5 bez zmian.
+
+- **Przebudowa kolekcji:** `python -m app.load --force` — jedna
+  przebudowa: schema CR-23 + zaległy pełny rebuild korpusu SNP
+  (31 150 wersetów, ~25 min); smoke na pełnym korpusie; restart
+  kontenera `search`.
+
+- **Wpływ na specyfikację:** CR-21 (Tabela 1, przypadek wzorcowy 8,
+  walidacja) uaktualnione tym CR przy rewizji v0.10.0; wersja 0.10.0.
+
+- **Uzasadnienie (antytezy):** 2 tryby + 2 opcje vs 4 tryby — mniej
+  ukrytych stanów, czytelniejsze API i GUI (decyzja użytkownika);
+  `ignore_diacritics` jako parametr vs wartość trybu `exact_ascii` —
+  jawny przełącznik symetryczny do `ignore_case`, brak back-compat
+  zaakceptowany; `forms_ascii` usunięty, bo milcząca degradacja (lematyzator
+  nie zna form bez ogonków) łamie obietnicę trybu — uczciwość interfejsu.
