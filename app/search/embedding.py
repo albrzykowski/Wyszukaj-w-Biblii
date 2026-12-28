@@ -74,12 +74,18 @@ class QueryEmbedder:
         return self._lemmatizer
 
     def embed_query(self, text: str) -> QueryVectors:
+        # W-S-3: the lowercase normalization drives the sparse indices and the
+        # lemma path. CR-14: the DENSE vector uses the ORIGINAL text — BGE-M3
+        # is case-sensitive and the lowercased form matches far weaker
+        # ("Bóg" 0.558 vs "bóg" 0.349); the BM25 tokenizer lowercases anyway
+        # (ADR-11), so the normalization is redundant for the sparse path.
+        query_text = text.strip()
         normalized = normalize_query(text)
         diacritic = has_diacritics(normalized)
         ascii_query = fold(normalized)
         lemma_text = self._get_lemmatizer().lemmatize(normalized)
 
-        dense = list(next(iter(self._get_dense().embed([normalized]))))
+        dense = list(next(iter(self._get_dense().embed([query_text]))))
         # Convert numpy floats to plain Python floats for JSON/Qdrant friendliness.
         dense = [float(x) for x in dense]
 

@@ -64,8 +64,9 @@ def test_ws4_embed_query_diacritic_query() -> None:
     assert qv.normalized == "światłość"
     assert qv.has_diacritics is True
     assert qv.ascii_query == "swiatlosc"
+    # CR-14: the DENSE model receives the ORIGINAL (trimmed, case-kept) text.
     assert qv.dense == [0.1, 0.2, 0.3]
-    assert dense.texts == ["światłość"]
+    assert dense.texts == ["Światłość"]
     # lemma model receives normalized query
     assert lemma.seen == ["światłość"]
     # sparse called 3 times: raw, lemma, ascii (lemma gets lemmatized text)
