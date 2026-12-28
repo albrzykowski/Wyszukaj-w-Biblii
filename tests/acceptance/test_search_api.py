@@ -161,3 +161,14 @@ def test_acceptance_determinism_and_no_matches(api_app) -> None:
     empty = _get_json(api_app, "/api/search", q="nieobecneysłowo", mode="słowa")
     assert empty["status"] == "no_matches"
     assert empty["suggestions"]
+
+
+def test_acceptance_cr13_wordless_query_returns_no_matches(api_app) -> None:
+    for query in ("  ,,  ", "---", "???"):
+        result = _get_json(api_app, "/api/search", q=query, mode="oba")
+        assert result["status"] == "no_matches"
+        assert result["suggestions"]
+
+    # Punctuation alongside a real word still searches normally.
+    result = _get_json(api_app, "/api/search", q="słowo!", mode="słowa")
+    assert result["status"] == "ok"

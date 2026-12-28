@@ -1,5 +1,7 @@
+import pytest
+
 from app.load.ascii_fold import fold
-from app.search.normalize import has_diacritics, normalize_query
+from app.search.normalize import has_diacritics, has_word_char, normalize_query
 
 
 def test_ws3_normalize_query_lowercases_and_strips() -> None:
@@ -32,3 +34,13 @@ def test_ds5_search_reuses_load_side_fold() -> None:
     assert fold("światłość") == "swiatlosc"
     assert fold("Łaska") == "Laska"
     assert not has_diacritics(fold("światłość"))
+
+
+@pytest.mark.parametrize("text", ["a", "Bóg", "123", "światło!", "Rdz 1,3", "_"])
+def test_cr13_has_word_char_true(text: str) -> None:
+    assert has_word_char(text) is True
+
+
+@pytest.mark.parametrize("text", ["", "   ", "  ,,  ", "---", "???", "!@#$%^&*()"])
+def test_cr13_has_word_char_false(text: str) -> None:
+    assert has_word_char(text) is False

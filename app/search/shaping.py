@@ -6,7 +6,6 @@ only renders them (W-S-7).
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from math import ceil
@@ -15,12 +14,11 @@ from typing import Any
 from app.load.ascii_fold import fold
 from app.load.books import get_book
 from app.load.store import DENSE_NAME
-from app.search.normalize import normalize_query
+from app.search.normalize import WORD_RE, normalize_query
 from app.search.repository import SearchHit
 
 LEXICAL_SOURCES = frozenset({"bm25_raw", "bm25_lemma", "bm25_ascii"})
 FRAGMENT_COUNT_DEPTH = 10_000
-_WORD = re.compile(r"\w+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,13 +92,13 @@ def underlines_for(
     `text_lemma` tokens by position (spaCy lemmatizes token-wise); mismatched
     counts skip dashed underlines rather than risk underlining the wrong word.
     """
-    qtokens = set(_WORD.findall(normalize_query(query)))
+    qtokens = set(WORD_RE.findall(normalize_query(query)))
     qfolded = {fold(token) for token in qtokens}
-    qlemmas = {fold(token) for token in _WORD.findall(normalize_query(lemma_query))}
+    qlemmas = {fold(token) for token in WORD_RE.findall(normalize_query(lemma_query))}
     if not qtokens and not qlemmas:
         return []
-    surface = list(_WORD.finditer(text))
-    lemmas = _WORD.findall(text_lemma) if qlemmas else []
+    surface = list(WORD_RE.finditer(text))
+    lemmas = WORD_RE.findall(text_lemma) if qlemmas else []
     aligned = bool(qlemmas) and len(surface) == len(lemmas)
     underlines: list[Underline] = []
     for i, match in enumerate(surface):

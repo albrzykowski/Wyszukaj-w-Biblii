@@ -8,12 +8,21 @@ folding reuses the single shared `fold` function (D-S-5).
 
 from __future__ import annotations
 
+import re
+
 from app.load.ascii_fold import fold
+
+WORD_RE = re.compile(r"\w+")
 
 
 def normalize_query(text: str) -> str:
     """Lowercase the query (W-S-3 step 1), trimmed."""
     return text.strip().lower()
+
+
+def has_word_char(text: str) -> bool:
+    """True when the text contains a word character (CR-13: \\w)."""
+    return WORD_RE.search(text) is not None
 
 
 def has_diacritics(text: str) -> bool:

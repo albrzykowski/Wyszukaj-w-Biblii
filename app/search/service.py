@@ -14,7 +14,7 @@ from app.load.ascii_fold import fold
 from app.load.books import BOOKS, chapter_count, get_book
 from app.search.config import SearchConfig
 from app.search.embedding import QueryEmbedder
-from app.search.normalize import normalize_query
+from app.search.normalize import has_word_char, normalize_query
 from app.search.reference import Reference, parse_reference
 from app.search.repository import SearchFilters, SearchRepository
 from app.search.rerank import Reranker
@@ -156,7 +156,9 @@ class SearchService:
             return self._reference_view(parsed.reference)
 
         normalized = normalize_query(query)
-        if not normalized:
+        if not has_word_char(normalized):
+            # CR-13: wordless queries (punctuation/whitespace only) have
+            # nothing to search -> no_matches without model or DB calls (W-S-11).
             return self._no_matches()
 
         p = parse_page(page)

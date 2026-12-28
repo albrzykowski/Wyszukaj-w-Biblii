@@ -265,6 +265,16 @@ def test_ws11_no_matches_and_empty_query() -> None:
     assert embedder.calls == ["światło"]
 
 
+def test_cr13_wordless_queries_return_no_matches_without_model_calls() -> None:
+    svc, repo, embedder, _ = _service()
+    repo.ranking_hits = [_hit(1)]
+
+    for query in ("  ,,  ", "---", "???"):
+        assert svc.search(query=query)["status"] == "no_matches"
+    assert embedder.calls == []
+    assert repo.calls == []
+
+
 def test_ws11_page_past_the_end_is_no_matches() -> None:
     svc, repo, _, _ = _service(config=SearchConfig(results_per_page=2))
     repo.ranking_hits = [_hit(1)]
