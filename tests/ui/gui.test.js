@@ -264,30 +264,6 @@ test("bug5_status_hides_after_chapter_click_without_dotted_results", async () =>
   assert.equal(gui.document.getElementById("status").hidden, true);
 });
 
-// BUG-6: repeated find/clear cycles must never corrupt the verse text.
-test("bug6_find_and_clear_rebuild_verse_text_idempotently", async () => {
-  const original = "Niech się stanie światło.";
-  const RDZ = chapterPayload(1, "Księga Rodzaju", "Rdz", 1, [{ verse: 1, text: original }]);
-  const gui = await loadGui([{ status: 200, json: { status: "ok", chapter: RDZ } }]);
-  await gui.window.ensureChapter(1, 1, null);
-
-  const verse = gui.document.querySelector("#chapter-body .verse");
-  // The fix's assumption: the first child is the <sup> verse number.
-  assert.equal(verse.firstChild.tagName, "SUP");
-
-  gui.window.runFind("światło."); // match reaches the END of the text
-  assert.equal(verse.textContent, "1" + original);
-
-  gui.window.runFind("niech"); // re-find: used to duplicate the text
-  assert.equal(verse.textContent, "1" + original);
-
-  gui.window.clearFindMarks(); // clear: used to corrupt the text
-  assert.equal(verse.textContent, "1" + original);
-
-  gui.window.runFind("się"); // find again after clear: still clean
-  assert.equal(verse.textContent, "1" + original);
-});
-
 // ISSUE-2: the counter line uses correct Polish plural forms.
 test("issue2_counter_uses_polish_plural_forms", async () => {
   const gui = await loadGui([]);

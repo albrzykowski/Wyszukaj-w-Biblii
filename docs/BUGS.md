@@ -109,9 +109,11 @@ Jeden błąd = jedna sekcja; status aktualizujemy w miejscu
 
 ## BUG-6 | 2026-12-27 | „Szukaj w rozdziale" niszczy tekst wersetu
 
-- **Status:** NAPRAWIONY (2026-12-27; `setVerseText` odtwarza całą
-  zawartość tekstową z `dataset.text` idempotentnie, wdrożone
-  w kontenerze, test jsdom odtwarza scenariusz krok po kroku).
+- **Status:** NAPRAWIONY przez USUNIĘCIE funkcji (CR-15,
+  `docs/CHANGE-REQUESTS.md`): „szukaj w rozdziale" usunięte całkowicie
+  (decyzja użytkownika 2026-12-28 — mało wartości, komplikuje system);
+  wcześniejsza naprawa (`12b11b9`, idempotentne odtwarzanie) usunięta
+  razem z funkcją; wdrożone w kontenerze, test BUG-6 usunięty.
 - **Objaw:** po wpisaniu frazy w „szukaj w rozdziale" i jej ZMIANIE (każdy
   klawisz = ponowne szukanie) tekst wersetów się dubluje/trói; po
   zamknięciu paska szukania tekst pozostaje zepsuty. Zmierzono

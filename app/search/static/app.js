@@ -27,28 +27,12 @@ var state = {
   lastQuery: null, // last request params, for "spróbuj ponownie" (W-S-12)
   retryAction: null, // repeats the failed request (search or chapter)
   scrollMemory: {}, // page -> scroll offset of the results list
-  findState: null, // { matches: [ids], index: number }
 };
 
 // ---- Helpers -------------------------------------------------------------
 
 function $(id) {
   return document.getElementById(id);
-}
-
-// ASCII folding for client-side "szukaj w rozdziale" (W-S-9). Mirrors the
-// server-side mapping (D-S-5); the book table itself is NOT copied here.
-var FOLD_MAP = {
-  "ą": "a", "ć": "c", "ę": "e", "ł": "l", "ń": "n",
-  "ó": "o", "ś": "s", "ź": "z", "ż": "z",
-};
-
-function fold(text) {
-  return text
-    .toLowerCase()
-    .replace(/[ąćęłńóśźż]/g, function (ch) {
-      return FOLD_MAP[ch];
-    });
 }
 
 function verseId(book, chapter, verse) {
@@ -260,7 +244,6 @@ function renderChapter(chapter, highlightVerse) {
     var p = document.createElement("p");
     p.className = "verse";
     p.id = verseId(chapter.book_number, chapter.chapter, verse.verse);
-    p.dataset.text = verse.text; // original text for "szukaj w rozdziale"
     var num = document.createElement("sup");
     num.textContent = verse.verse;
     p.appendChild(num);
@@ -271,12 +254,6 @@ function renderChapter(chapter, highlightVerse) {
   body.textContent = "";
   body.appendChild(fragment);
   state.chapterKey = "b" + chapter.book_number + "-c" + chapter.chapter;
-  state.findState = null;
-  clearFindMarks();
-  // Re-run an open "szukaj w rozdziale" against the new chapter.
-  if (!$("find-bar").hidden && $("find-input").value) {
-    runFind($("find-input").value);
-  }
 
   if (highlightVerse) {
     var verse = document.getElementById(
@@ -363,79 +340,6 @@ function clearSelection() {
 }
 
 // ---- Find in chapter (W-S-9, client-side, ASCII-normalized) --------------
-
-// Rebuild a verse's text content from its stored original text (BUG-6):
-// drop EVERYTHING after the leading <sup> number and append the freshly
-// built node — idempotent, so repeated find/clear cycles cannot
-// duplicate text.
-function setVerseText(verse, build) {
-  var replacement = build(verse.dataset.text);
-  while (verse.childNodes.length > 1) {
-    verse.removeChild(verse.lastChild);
-  }
-  verse.appendChild(replacement);
-}
-
-function clearFindMarks() {
-  document.querySelectorAll("#chapter-body .verse").forEach(function (verse) {
-    if (verse.querySelector("mark.find-hit")) {
-      setVerseText(verse, function (text) {
-        return document.createTextNode(text);
-      });
-    }
-  });
-  $("find-info").textContent = "";
-}
-
-function runFind(phrase) {
-  clearFindMarks();
-  state.findState = null;
-  var needle = fold(phrase || "").trim();
-  if (!needle) return;
-  var matches = [];
-  document.querySelectorAll("#chapter-body .verse").forEach(function (verse) {
-    var text = verse.dataset.text;
-    var haystack = fold(text);
-    var positions = [];
-    var index = haystack.indexOf(needle);
-    while (index !== -1) {
-      positions.push(index);
-      index = haystack.indexOf(needle, index + needle.length);
-    }
-    if (positions.length === 0) return;
-    setVerseText(verse, function () {
-      var fragment = document.createDocumentFragment();
-      var cursor = 0;
-      positions.forEach(function (start) {
-        if (start > cursor) fragment.appendChild(document.createTextNode(text.slice(cursor, start)));
-        var mark = document.createElement("mark");
-        mark.className = "find-hit";
-        mark.textContent = text.slice(start, start + needle.length);
-        fragment.appendChild(mark);
-        cursor = start + needle.length;
-      });
-      if (cursor < text.length) fragment.appendChild(document.createTextNode(text.slice(cursor)));
-      return fragment;
-    });
-    matches.push(verse.id);
-  });
-  if (matches.length === 0) {
-    $("find-info").textContent = "brak wyników";
-    return;
-  }
-  state.findState = { matches: matches, index: -1 };
-  jumpToNextFind();
-}
-
-function jumpToNextFind() {
-  var state_ = state.findState;
-  if (!state_ || state_.matches.length === 0) return;
-  state_.index = (state_.index + 1) % state_.matches.length;
-  $("find-info").textContent =
-    state_.index + 1 + " z " + state_.matches.length;
-  var verse = document.getElementById(state_.matches[state_.index]);
-  if (verse) verse.scrollIntoView({ block: "center", behavior: "smooth" });
-}
 
 // ---- Main flow -----------------------------------------------------------
 
@@ -616,25 +520,6 @@ function bindEvents() {
   $("results-list").addEventListener("click", function (event) {
     var result = event.target.closest(".result");
     if (result) onResultClick(result);
-  });
-
-  $("find-toggle").addEventListener("click", function () {
-    var bar = $("find-bar");
-    bar.hidden = !bar.hidden;
-    if (!bar.hidden) {
-      $("find-input").focus();
-    } else {
-      clearFindMarks();
-    }
-  });
-  $("find-input").addEventListener("input", function () {
-    runFind(this.value);
-  });
-  $("find-input").addEventListener("keydown", function (event) {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      jumpToNextFind();
-    }
   });
 }
 

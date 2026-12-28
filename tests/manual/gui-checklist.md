@@ -30,15 +30,7 @@ Na każdym kroku konsola przeglądarki (F12) ma być czysta — bez błędów.
       są spójne (bez luk i powtórzeń).
 - [ ] Przyciski „poprzednia/następna strona" wyłączają się na krańcach.
 
-## 4. Szukaj w rozdziale
-
-- [ ] Otwórz „szukaj w rozdziale", wpisz frazę z ogonkami i bez —
-      trafienia podkreślone, licznik „X z Y" działa, Enter skacze do
-      następnych.
-- [ ] Zmień rozdział (klik w wynik z innej księgi) przy otwartym pasku
-      szukania — podkreślenia przeliczają się na nowy rozdział.
-
-## 5. Odniesienia i stany specjalne
+## 4. Odniesienia i stany specjalne
 
 - [ ] `Rdz 1,3` — widok jednokolumnowy, werset 3 podświetlony.
 - [ ] `Rdz 200,1` — komunikat o nieistniejącym miejscu z podpowiedzią.
@@ -48,7 +40,7 @@ Na każdym kroku konsola przeglądarki (F12) ma być czysta — bez błędów.
       błędu z przyciskiem „spróbuj ponownie"; poprzednie wyniki zostają;
       po uruchomieniu bazy „spróbuj ponownie" działa.
 
-## 6. Filtry
+## 5. Filtry
 
 - [ ] Filtr testamentu i księgi zawęża wyniki; zmiana filtra nie czyści
       zapytania; nowe zapytanie nie czyści filtrów (Z-S-5).

@@ -3,7 +3,7 @@
    sans-serif UI, BEM-lite class names. */
 
 /* BUG-7: the hidden attribute must beat any author display rule —
-   .status/.status-legend/.pager/.find-bar define display:flex, and an
+   .status/.status-legend/.pager define display:flex, and an
    author rule overrides the UA stylesheet's [hidden] { display: none }. */
 [hidden] { display: none !important; }
 
@@ -116,12 +116,6 @@ mark.dotted { text-decoration: underline dotted; }
   border: 1px solid #d8d5cc; background: var(--color-card); color: #5a574e;
   border-radius: 15px; padding: 6px 14px; font: inherit; font-size: 12px; cursor: pointer;
 }
-.find-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-.find-bar input {
-  flex: 1; border: 1px solid #d8d5cc; border-radius: 15px;
-  padding: 6px 14px; font: inherit; font-size: 13px;
-}
-.find-info { color: var(--color-text-muted); font-size: 12px; white-space: nowrap; }
 .verse {
   font-family: var(--font-bible); font-size: 14px; line-height: 1.7;
   padding: 3px 8px; border-radius: 6px; position: relative;
@@ -133,5 +127,4 @@ mark.dotted { text-decoration: underline dotted; }
   background: var(--color-accent); color: #fff; font-family: var(--font-ui);
   font-size: 11px; font-weight: bold; border-radius: 4px; padding: 2px 8px;
 }
-mark.find-hit { background: transparent; text-decoration: underline dotted; font-weight: 600; }
 .footer-note { color: var(--color-text-muted); font-size: 11px; margin-top: 8px; }
