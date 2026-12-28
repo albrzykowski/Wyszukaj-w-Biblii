@@ -212,6 +212,29 @@ Jeden błąd = jedna sekcja; status aktualizujemy w miejscu
 - **Alternatywa odrzucona:** kolejność wyników po porządku biblijnym
   (zmiana semantyki W-S-5/W-S-7 → osobny CR).
 
+## BUG-11 | 2026-12-28 | Pusty wektor zapytania anuluje działający recall (krótkie słowa)
+
+- **Status:** NOWY (2026-12-28) — naprawa **wstrzymana decyzją
+  użytkownika** (plan: `bug11-empty-sparse-query.md` poza repo).
+- **Objaw:** `?q=On&match=exact` zwraca `no_matches`, mimo że Rdz 1,16
+  zawiera „Utworzył **On** również gwiazdy." (próbka Rdz 1–2, Wj 1–2).
+- **Diagnoza (empiryczna):** recall DZIAŁA (MatchText „on" → 6 wersetów),
+  weryfikacja DZIAŁA („On" w Rdz 1,16 → zakres (103,105)), ale RANKING
+  zwraca 0: fastembed `Qdrant/bm25` nadał tokenowi „on" wagę 0
+  (ultra-częste słowo w wewnętrznej tabeli IDF modelu → waga zerowa
+  odrzucona) → **pusty wektor zapytania** (`indices: [], values: []`)
+  → wyszukiwanie wektorowe z pustym zapytaniem nie zwraca NIC, nawet
+  z filtrem przypomnienia → weryfikacja nie ma czego badać.
+- **Klasa błędu:** ta sama co Opcja B (etap rankingu wektorowego anuluje
+  działający filtr przypomnienia); dotyczy krótkich/częstych słów
+  („on", „ona", „ja", „ty"…) i obu trybów.
+- **Naprawa (zaplanowana, nie wdrażana):** `scoring: true` na wszystkich
+  trzech indeksach tekstowych; w `ranking`: oba wektory puste → ranking
+  `TextQuery` na polu trybu; jeden niepusty → RRF z jednego niepustego
+  prefetcha; przebudowa małego korpusu + smoke krótkich słów.
+- **Uwaga:** port 8000 serwuje INNĄ aplikację (GUI z `data-theme`,
+  nie nasz kod) — możliwa druga instancja projektu; nasz kontener: 8080.
+
 ## BUG-8 | 2026-12-28 | Korpus SNP 2018 nie zawiera treści Jl 3:6-21 (hebr. Jl 4)
 
 - **Status:** NOWY (2026-12-28). Uwaga: to wada DANYCH źródłowych
