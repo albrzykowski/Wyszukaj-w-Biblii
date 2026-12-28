@@ -404,7 +404,8 @@ test("cr23_match_switch_updates_state_query_and_option_visibility", async () => 
   assert.equal(gui.document.getElementById("case-option").hidden, false);
   assert.equal(gui.document.getElementById("diacritics-option").hidden, false);
 
-  // switch to forms: state.match updates, checkboxes hide, new request sent
+  // switch to forms: state.match updates, checkboxes hide, NO request
+  // (CR-24: the search is confirmed explicitly with the button)
   buttons[1].dispatchEvent(new gui.window.MouseEvent("click", { bubbles: true }));
   await new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -412,13 +413,20 @@ test("cr23_match_switch_updates_state_query_and_option_visibility", async () => 
   assert.equal(buttons[1].classList.contains("mode--active"), true);
   assert.equal(gui.document.getElementById("case-option").hidden, true);
   assert.equal(gui.document.getElementById("diacritics-option").hidden, true);
+  assert.equal(gui.calls.filter((c) => c.includes("/api/search")).length, 0);
+
+  // confirm: one request with the forms mode, no options
+  gui.document.getElementById("search-button").dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
   const searchCalls = gui.calls.filter((c) => c.includes("/api/search"));
   assert.equal(searchCalls.length, 1);
   assert.equal(searchCalls[0].includes("match=forms"), true);
   assert.equal(searchCalls[0].includes("ignore_case"), false);
   assert.equal(searchCalls[0].includes("ignore_diacritics"), false);
 
-  // back to exact: checkboxes become visible and their values are sent
+  // back to exact: checkboxes become visible; values are sent on confirm
   buttons[0].dispatchEvent(new gui.window.MouseEvent("click", { bubbles: true }));
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(gui.document.getElementById("case-option").hidden, false);
@@ -432,7 +440,53 @@ test("cr23_match_switch_updates_state_query_and_option_visibility", async () => 
     .getElementById("ignore-diacritics")
     .dispatchEvent(new gui.window.Event("change", { bubbles: true }));
   await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(gui.calls.filter((c) => c.includes("/api/search")).length, 1);
+  gui.document.getElementById("search-button").dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
   const last = gui.calls.filter((c) => c.includes("/api/search")).pop();
   assert.equal(last.includes("ignore_case=true"), true);
   assert.equal(last.includes("ignore_diacritics=true"), true);
+});
+
+// CR-24: parameter changes only update the state — NO requests; the search
+// is confirmed explicitly with the "Szukaj" button.
+test("cr24_parameter_changes_do_not_trigger_search", async () => {
+  const gui = await loadGui([]);
+  gui.document.getElementById("query-input").value = "światłość";
+
+  // switch to forms: state updates, no request
+  const buttons = gui.document.querySelectorAll(".mode");
+  buttons[1].dispatchEvent(new gui.window.MouseEvent("click", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(gui.window.state.match, "forms");
+  // checkboxes and filters: state only, no request
+  gui.document.getElementById("ignore-case").checked = true;
+  gui.document
+    .getElementById("ignore-case")
+    .dispatchEvent(new gui.window.Event("change", { bubbles: true }));
+  gui.document.getElementById("testament-filter").value = "Nowy Testament";
+  gui.document
+    .getElementById("testament-filter")
+    .dispatchEvent(new gui.window.Event("change", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(gui.window.state.ignoreCase, true);
+  assert.equal(gui.window.state.testament, "Nowy Testament");
+  assert.equal(gui.calls.filter((c) => c.includes("/api/search")).length, 0);
+  // option visibility synced per mode
+  assert.equal(gui.document.getElementById("case-option").hidden, true);
+  assert.equal(gui.document.getElementById("diacritics-option").hidden, true);
+
+  // confirm: one request with ALL parameters, page 1
+  gui.document.getElementById("search-button").dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const calls = gui.calls.filter((c) => c.includes("/api/search"));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].includes("match=forms"), true);
+  assert.equal(calls[0].includes("ignore_case=true"), true);
+  assert.equal(calls[0].includes("testament=Nowy+Testament"), true);
+  assert.equal(calls[0].includes("page=1"), true);
 });

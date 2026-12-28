@@ -41,6 +41,11 @@ body {
   border-radius: 23px; padding: 12px 18px;
 }
 .search-box input { border: none; outline: none; font: inherit; flex: 1; background: transparent; }
+.search-button {
+  border: 1px solid var(--color-accent); background: var(--color-accent); color: #fff;
+  border-radius: 10px; padding: 8px 16px; font: inherit; font-weight: bold; cursor: pointer;
+}
+.search-button:hover { filter: brightness(1.1); }
 .modes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .mode {
   border: 1px solid #d8d5cc; background: var(--color-card); color: #5a574e;

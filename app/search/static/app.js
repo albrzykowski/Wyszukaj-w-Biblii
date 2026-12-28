@@ -497,8 +497,8 @@ function bindEvents() {
     submitSearch();
   });
 
-  // CR-21: the match switch and the ignore-case checkbox are part of the
-  // query (W-S-1) — changing either re-queries from page 1.
+  // CR-24: parameter changes only update the state — the search is
+  // confirmed explicitly with the "Szukaj" button (or Enter).
   document.querySelectorAll(".mode").forEach(function (button) {
     button.addEventListener("click", function () {
       if (button.classList.contains("mode--active")) return;
@@ -508,28 +508,23 @@ function bindEvents() {
       button.classList.add("mode--active");
       state.match = button.dataset.match;
       syncCaseOptionVisibility();
-      submitSearch();
     });
   });
 
   $("ignore-case").addEventListener("change", function () {
     state.ignoreCase = this.checked;
-    submitSearch();
   });
 
   $("ignore-diacritics").addEventListener("change", function () {
     state.ignoreDiacritics = this.checked;
-    submitSearch();
   });
 
   $("testament-filter").addEventListener("change", function () {
-    state.testament = this.value;
-    submitSearch(); // filters are part of the query; page resets (W-S-10)
+    state.testament = this.value; // applied on confirmation (CR-24)
   });
 
   $("book-filter").addEventListener("change", function () {
-    state.book = this.value;
-    submitSearch();
+    state.book = this.value; // applied on confirmation (CR-24)
   });
 
   $("prev-page").addEventListener("click", function () {

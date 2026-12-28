@@ -4,25 +4,23 @@ Przejdź całą listę przed każdą zmianą w `app/search/static/`. Serwer:
 `python -m app.search` (host) albo `docker compose up search` (port 8080).
 Na każdym kroku konsola przeglądarki (F12) ma być czysta — bez błędów.
 
-## 1. Wyszukiwanie i tryby dopasowania (CR-21)
+## 1. Wyszukiwanie i tryby dopasowania (CR-23/CR-24)
 
+- [ ] CR-24: zmiana trybu/opcji/filtra NIE wysyła zapytania — tylko
+      aktualizuje stan; wyniki odświeża wyłącznie przycisk „Szukaj"
+      (albo Enter w polu zapytania); lista pokazuje wyniki ostatniego
+      potwierdzonego zapytania; paginacja bez zmian.
 - [ ] Wyszukaj `światło` (tryb „dokładnie", domyślny) — lista wyników
       w dwóch kolumnach, po prawej rozdział pierwszego trafienia; pełne
       podkreślenia; odmiany („światła") NIE trafiają.
-- [ ] Przełącz na „dokładnie bez ogonków" i wyszukaj `swiatlo` — te same
-      trafienia co `światło` w tym trybie; wielkość liter nadal znacząca.
-- [ ] Przełącz na „formy" i wyszukaj `światło` — odmiany („światła",
-      „światłem") też trafiają; podkreślenia kreskowane z etykietą
-      po najechaniu kursorem; legenda z dwoma stylami widoczna (CR-12).
-- [ ] Przełącz na „formy bez ogonków" i wyszukaj `swiatlo` — odmiany
-      trafiają; forma odmieniona bez ogonków może nie trafić (znane
-      ograniczenie lematyzatora).
-- [ ] Checkbox „bez rozróżniania wielkości liter" jest widoczny TYLKO przy
-      trybach „dokładnie" i „dokładnie bez ogonków"; zaznaczony: `NA
-      POCZĄTKU` trafia „Na początku". Zmiana trybu/opcji wysyła zapytanie
-      od nowa i wraca do pierwszej strony.
-- [ ] Plakietki trybów nie występują (CR-21); powód trafienia pokazują
-      podkreślenia.
+- [ ] Zaznacz „bez rozróżniania wielkości liter" i potwierdź — `NA
+      POCZĄTKU` trafia „Na początku".
+- [ ] Zaznacz „bez ogonków" i potwierdź — `swiatlo` trafia „światło"
+      (symetrycznie); wielkość liter nadal znacząca.
+- [ ] Przełącz na „formy" i potwierdź — odmiany („światła", „światłem")
+      też trafiają; podkreślenia kreskowane z etykietą po najechaniu
+      kursorem; legenda z dwoma stylami widoczna (CR-12).
+- [ ] Oba pola wyboru są widoczne tylko przy trybie „dokładnie".
 
 ## 2. Klikanie wyników (regresja BUG-1)
 
