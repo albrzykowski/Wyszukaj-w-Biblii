@@ -147,3 +147,26 @@ def test_cr18_real_wujek1599_module(tmp_path: Path) -> None:
         == "Abowiem tak Bóg umiłował świat, że Syna swego jednorodzonego dał, "
         "aby wszelki, kto wierzy weń, nie zginął, ale miał żywot wieczny."
     )
+
+
+@pytest.mark.real_e2e
+def test_cr18_real_bt5_module(tmp_path: Path) -> None:
+    src = REPO_ROOT / "data" / "Biblia Tysiaclecia Wyd V V1_1.bbl.mybible"
+    if not src.is_file():
+        pytest.skip("data/Biblia Tysiaclecia Wyd V V1_1.bbl.mybible not available")
+    dst = tmp_path / "bt5.xml"
+    run = _cli(f"--input={src}", f"--output={dst}")
+    assert run.returncode == 0, run.stderr
+    assert "Converted 66 books, 1189 chapters, 31102 verses." in run.stdout
+    assert "Warnings: 0" in run.stdout
+    records = parse_bible_xml(dst)
+    by_ref = {(r.book_number, r.chapter, r.verse): r.text for r in records}
+    assert by_ref[(1, 1, 1)] == "Na początku Bóg stworzył niebo i ziemię."
+    assert (
+        by_ref[(43, 3, 16)]
+        == "Tak bowiem Bóg umiłował świat, że Syna swego Jednorodzonego dał, "
+        "aby każdy, kto w Niego wierzy, nie zginął, ale miał życie wieczne."
+    )
+    content = dst.read_text(encoding="utf-8-sig")
+    assert "<br>" not in content
+    assert "\xa0" not in content
