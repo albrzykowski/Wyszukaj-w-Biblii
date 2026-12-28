@@ -105,20 +105,19 @@ i `PORT` zmieniają adres) i obsługuje:
 
 - `http://127.0.0.1:8000/` — interfejs wyszukiwarki (dwie kolumny:
   wyniki i rozdział; bez bibliotek JS),
-- `GET /api/search?q=...&match=...&ignore_case=...&testament=...&book=...&page=...` —
-  wyszukiwanie z czterema twardymi trybami `match` (CR-21; parametr
+- `GET /api/search?q=...&match=...&ignore_case=...&ignore_diacritics=...&testament=...&book=...&page=...` —
+  wyszukiwanie z **dwoma twardymi trybami** `match` (CR-23; parametr
   obowiązkowy — brak lub nieznana wartość daje HTTP 400):
   - `exact` — dosłowny fragment, znak po znaku (wielkość liter i ogonki
     znaczące; interpunkcja w zapytaniu dosłowna),
-  - `exact_ascii` — jak `exact`, ale ogonki ignorowane symetrycznie
-    („swiatlo" trafia „światło"); wielkość liter nadal znacząca,
   - `forms` — odmiany: sekwencja lematów w tej samej kolejności
     („światło" trafia też „światła", „światłem"); wielkość liter bez
     znaczenia; interpunkcja między słowami nie łamie frazy,
-  - `forms_ascii` — jak `forms`, ale bez ogonków (formy odmienione bez
-    ogonków mogą nie trafić — znane ograniczenie lematyzatora),
-  - `ignore_case=true` (tylko z `exact`/`exact_ascii`) wyłącza znaczenie
-    wielkości liter,
+  - opcje (tylko z `exact`):
+    `ignore_case=true` — bez rozróżniania wielkości liter,
+    `ignore_diacritics=true` — bez ogonków, symetrycznie w obie strony
+    („swiatlo" trafia „światło"); wielkość liter nadal znacząca; wartości
+    inne niż true/false → HTTP 400,
 - `GET /api/chapter?book=...&chapter=...` — tekst rozdziału,
 - `GET /api/books` — lista ksiąg (dla filtru w interfejsie).
 
@@ -127,7 +126,7 @@ błędne odniesienie, niedostępna baza) wracają z kodem HTTP 200
 i rozstrzygnięciem w polu `status`; błędne parametry żądania dają
 HTTP 400.
 
-Podkreślenia dopasowanych słów mają dwa style: pełne (tryby dosłowne)
+Podkreślenia dopasowanych słów mają dwa style: pełne (tryb dosłowny)
 i kreskowane (odmieniona forma, dopasowanie po lemacie — CR-12).
 Gdy wyniki zawierają kreskowane podkreślenia, nad listą pojawia się
 legenda, a najechanie kursorem na podkreślony fragment wyjaśnia powód

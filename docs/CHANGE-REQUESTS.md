@@ -647,8 +647,11 @@ trybów, mechanizm dwustopniowy i opcja wielkości liter ustalone i potwierdzone
 przez użytkownika punkt po punkcie; etykiety GUI oraz reguły podkreśleń są
 propozycją do zatwierdzenia przy akceptacji tego CR)*
 
-- **Status:** wdrożony 2026-12-28 (`c9f57ce`; plan: `cr21-hard-match-modes.md`;
-  podkreślenia zatwierdzone przy akceptacji).
+- **Status:** wdrożony 2026-12-28 (`c9f57ce`); **zastąpiony częściowo
+  przez CR-23** (macierz 4 trybów → 2 tryby + 2 opcje; `exact_ascii` →
+  opcja `ignore_diacritics`; `forms_ascii` usunięty; `text_lemma_ascii`
+  usunięte; Tabela 1 i przypadek wzorcowy 8 uaktualnione przy rewizji
+  v0.10.0).
 - **Opcja B (2026-12-28, decyzja użytkownika):** ranking złożonych trybów
   (`exact_ascii`/`forms_ascii`) idzie przez scoring indeksu tekstowego
   (`TextQuery`, `scoring: true`) zamiast wektorów rzadkich. Powód:
@@ -955,7 +958,8 @@ is under heavy development phase now."; zastępuje fragmenty projektu CR-21
 macierz 4 trybów oraz szkic usunięcia samego forms_ascii)*
 
 - **Status:** przyjęty przez użytkownika 2026-12-28 — do wdrożenia
-  (plan: `cr23-two-match-modes.md`).
+  (plan: `cr23-two-match-modes.md`; brak zachowania kompatybilności
+  wstecz — decyzja użytkownika).
 
 - **Semantyka (macierz 2×2 pod trybem „dokładnie"):**
 

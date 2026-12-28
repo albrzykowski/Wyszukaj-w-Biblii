@@ -19,8 +19,9 @@ var UNDERLINE_STYLE = {
 
 var state = {
   query: "",
-  match: "exact", // CR-21: the GUI always sends `match` (no API default)
+  match: "exact", // CR-23: the GUI always sends `match` (no API default)
   ignoreCase: false,
+  ignoreDiacritics: false,
   testament: "", // "" = both
   book: "", // "" = all books
   page: 1,
@@ -74,8 +75,9 @@ function fetchJson(url) {
 function searchUrl(params) {
   var query = new URLSearchParams();
   query.set("q", params.query);
-  query.set("match", params.match); // CR-21: required, no API default
+  query.set("match", params.match); // CR-23: required, no API default
   if (params.ignoreCase) query.set("ignore_case", "true");
+  if (params.ignoreDiacritics) query.set("ignore_diacritics", "true");
   if (params.testament) query.set("testament", params.testament);
   if (params.book) query.set("book", params.book);
   query.set("page", String(params.page || 1));
@@ -364,6 +366,7 @@ function loadPage(page) {
     query: state.query,
     match: state.match,
     ignoreCase: state.ignoreCase,
+    ignoreDiacritics: state.ignoreDiacritics,
     testament: state.testament,
     book: state.book,
     page: page,
@@ -482,8 +485,10 @@ function onResultClick(result) {
 // ---- Events --------------------------------------------------------------
 
 function syncCaseOptionVisibility() {
-  // CR-21: the ignore-case checkbox exists only for the literal modes.
-  $("case-option").hidden = state.match !== "exact" && state.match !== "exact_ascii";
+  // CR-23: both option checkboxes exist only for the exact mode.
+  var exact = state.match === "exact";
+  $("case-option").hidden = !exact;
+  $("diacritics-option").hidden = !exact;
 }
 
 function bindEvents() {
@@ -509,6 +514,11 @@ function bindEvents() {
 
   $("ignore-case").addEventListener("change", function () {
     state.ignoreCase = this.checked;
+    submitSearch();
+  });
+
+  $("ignore-diacritics").addEventListener("change", function () {
+    state.ignoreDiacritics = this.checked;
     submitSearch();
   });
 

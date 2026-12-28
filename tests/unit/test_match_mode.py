@@ -1,4 +1,4 @@
-"""CR-21 unit tests: match mode table (Tabela 2, krok 1)."""
+"""CR-23 unit tests: match mode table (exact/forms + options)."""
 
 from __future__ import annotations
 
@@ -17,15 +17,30 @@ class FakeLemmatizer:
 def test_exact_mode_uses_literal_query_on_text() -> None:
     spec = transform_query("exact", "  Na początku  ", "lematyzowane")
     assert spec.field == "text"
-    assert spec.needle == "Na początku"  # trimmed ends, case and case kept
+    assert spec.needle == "Na początku"  # trimmed ends, case kept
     assert spec.tokens == ["Na", "początku"]  # recall words (superset)
 
 
-def test_exact_ascii_mode_folds_both() -> None:
-    spec = transform_query("exact_ascii", "Światłość!", "x")
+def test_exact_with_ignore_case_keeps_needle_case_for_now() -> None:
+    # CR-23: lowercasing happens in verification (both sides), not in the spec.
+    spec = transform_query("exact", "NA POCZĄTKU", "lem", ignore_case=True)
+    assert spec.field == "text"
+    assert spec.needle == "NA POCZĄTKU"
+
+
+def test_exact_with_ignore_diacritics_folds_and_switches_field() -> None:
+    spec = transform_query("exact", "Światłość!", "x", ignore_diacritics=True)
     assert spec.field == "text_ascii"
     assert spec.needle == "Swiatlosc!"
     assert spec.tokens == ["Swiatlosc"]
+
+
+def test_exact_with_both_options() -> None:
+    spec = transform_query(
+        "exact", "Światłość!", "x", ignore_case=True, ignore_diacritics=True
+    )
+    assert spec.field == "text_ascii"
+    assert spec.needle == "Swiatlosc!"  # case lowering stays in verification
 
 
 def test_forms_mode_uses_lemmas() -> None:
@@ -33,16 +48,9 @@ def test_forms_mode_uses_lemmas() -> None:
     assert spec.field == "text_lemma"
     assert spec.needle == ""
     assert spec.tokens == ["światłość"]
-    assert spec.query_lemmas == ["światłość"]
-
-
-def test_forms_ascii_folds_after_lemmatization() -> None:
-    spec = transform_query("forms_ascii", "światłości", "światłość")
-    assert spec.field == "text_lemma_ascii"
-    assert spec.tokens == ["swiatlosc"]  # CR-21: fold AFTER lemmatization
 
 
 def test_unknown_mode_raises() -> None:
-    for mode in ("words", "abc", "", None):
+    for mode in ("exact_ascii", "forms_ascii", "words", "abc", "", None):
         with pytest.raises(ValueError, match="unknown match mode"):
             transform_query(mode, "q", "l")  # type: ignore[arg-type]

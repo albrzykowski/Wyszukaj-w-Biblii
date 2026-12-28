@@ -86,7 +86,6 @@ def build_payload(
         "text": text,
         "text_lemma": text_lemma,
         "text_ascii": fold(text),
-        "text_lemma_ascii": fold(text_lemma),
         "doc_hash": doc_hash,
         "verse_hash": verse_hash_value,
     }

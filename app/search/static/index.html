@@ -22,17 +22,20 @@
         </svg>
         <input type="search" id="query-input" autocomplete="off" aria-label="Zapytanie" />
       </form>
-      <!-- CR-21: four-position match switch; API has no default (Z-S-6),
+      <!-- CR-23: two-position match switch; API has no default (Z-S-6),
            the GUI always sends `match`. -->
       <div class="modes" role="group" aria-label="Tryb dopasowania">
         <button class="mode mode--active" data-match="exact" type="button">dokładnie</button>
-        <button class="mode" data-match="exact_ascii" type="button">dokładnie bez ogonków</button>
         <button class="mode" data-match="forms" type="button">formy</button>
-        <button class="mode" data-match="forms_ascii" type="button">formy bez ogonków</button>
       </div>
+      <!-- CR-23: two options, visible only for the exact mode. -->
       <label class="case-option" id="case-option" hidden>
         <input type="checkbox" id="ignore-case" />
         bez rozróżniania wielkości liter
+      </label>
+      <label class="case-option" id="diacritics-option" hidden>
+        <input type="checkbox" id="ignore-diacritics" />
+        bez ogonków
       </label>
     </header>
 

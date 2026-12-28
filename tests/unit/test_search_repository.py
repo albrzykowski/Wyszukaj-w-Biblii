@@ -81,7 +81,6 @@ def _spec(mode: str = "exact") -> MatchSpec:
         field="text" if mode == "exact" else "text_lemma",
         needle="światłość" if mode == "exact" else "",
         tokens=["światłość"],
-        query_lemmas=["światłość"],
     )
 
 
@@ -126,7 +125,7 @@ def test_cr21_recall_words_lowered() -> None:
     repo = SearchRepository(client)
     spec = MatchSpec(
         mode="exact", field="text", needle="Na początku",
-        tokens=["Na", "Początku"], query_lemmas=["Na", "Początku"],
+        tokens=["Na", "Początku"],
     )
 
     repo.ranking(query=_qv(), spec=spec)
@@ -148,17 +147,16 @@ def test_ranking_depth_caps_the_fetched_list() -> None:
     assert client.calls[0]["prefetch"][0].limit == 3
 
 
-def test_cr21_folded_modes_rank_via_text_query_not_sparse_vectors() -> None:
-    # Option B: folded modes have zero sparse-vector overlap (query without
-    # ogonki vs text with ogonki); ranking rides on the payload text index.
+def test_cr23_exact_with_diacritics_option_ranks_via_text_query() -> None:
+    # Option B: with ignore_diacritics the folded query vector has zero
+    # overlap with bm25_* spaces; ranking rides on the payload text index.
     client = FakeQdrantClient(points=[_Point(id="p1", score=1.2, payload={"reference": "Rdz 1,3"})])
     repo = SearchRepository(client)
     spec = MatchSpec(
-        mode="exact_ascii",
+        mode="exact",
         field="text_ascii",
         needle="swiatlo",
         tokens=["swiatlo"],
-        query_lemmas=[],
     )
 
     hits = repo.ranking(query=_qv(), spec=spec)
@@ -169,15 +167,11 @@ def test_cr21_folded_modes_rank_via_text_query_not_sparse_vectors() -> None:
     assert "prefetch" not in call
     assert [h.point_id for h in hits] == ["p1"]
 
-    # forms_ascii: TextQuery on text_lemma_ascii, tokens joined
-    spec = MatchSpec(
-        mode="forms_ascii", field="text_lemma_ascii", needle="",
-        tokens=["swiatlosc", "boska"], query_lemmas=[],
-    )
-    repo.ranking(query=_qv(), spec=spec)
-    call = client.calls[-1]
-    assert call["query"] == models.TextQuery(text="swiatlosc boska")
-    assert call["using"] == "text_lemma_ascii"
+    # exact without the option: sparse RRF (prefetch), no TextQuery
+    client2 = FakeQdrantClient()
+    SearchRepository(client2).ranking(query=_qv(), spec=_spec())
+    assert "prefetch" in client2.calls[0]
+    assert client2.calls[0]["query"] == models.FusionQuery(fusion=models.Fusion.RRF)
 
 
 def test_read_only_repository_has_no_write_methods() -> None:

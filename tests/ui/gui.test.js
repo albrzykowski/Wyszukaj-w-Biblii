@@ -390,38 +390,49 @@ test("issue8_successful_chapter_load_clears_stale_error", async () => {
   assert.equal(gui.document.getElementById("status").hidden, true); // error gone
 });
 
-// CR-21: four-position match switch drives state.match and the request;
-// the ignore-case checkbox is visible only for the literal modes.
-test("cr21_match_switch_updates_state_query_and_case_option_visibility", async () => {
+// CR-23: two-position match switch drives state.match and the request;
+// both option checkboxes are visible only for the exact mode.
+test("cr23_match_switch_updates_state_query_and_option_visibility", async () => {
   const gui = await loadGui([]);
   gui.document.getElementById("query-input").value = "światłość";
 
   const buttons = gui.document.querySelectorAll(".mode");
-  assert.equal(buttons.length, 4);
+  assert.equal(buttons.length, 2);
   assert.equal(buttons[0].dataset.match, "exact");
   assert.equal(buttons[0].classList.contains("mode--active"), true);
+  // both options visible on exact by default
+  assert.equal(gui.document.getElementById("case-option").hidden, false);
+  assert.equal(gui.document.getElementById("diacritics-option").hidden, false);
 
-  // switch to forms: state.match updates, checkbox hides, new request sent
-  buttons[2].dispatchEvent(new gui.window.MouseEvent("click", { bubbles: true }));
+  // switch to forms: state.match updates, checkboxes hide, new request sent
+  buttons[1].dispatchEvent(new gui.window.MouseEvent("click", { bubbles: true }));
   await new Promise((resolve) => setTimeout(resolve, 0));
 
   assert.equal(gui.window.state.match, "forms");
-  assert.equal(buttons[2].classList.contains("mode--active"), true);
+  assert.equal(buttons[1].classList.contains("mode--active"), true);
   assert.equal(gui.document.getElementById("case-option").hidden, true);
+  assert.equal(gui.document.getElementById("diacritics-option").hidden, true);
   const searchCalls = gui.calls.filter((c) => c.includes("/api/search"));
   assert.equal(searchCalls.length, 1);
   assert.equal(searchCalls[0].includes("match=forms"), true);
   assert.equal(searchCalls[0].includes("ignore_case"), false);
+  assert.equal(searchCalls[0].includes("ignore_diacritics"), false);
 
-  // back to exact: checkbox becomes visible and its value is sent
+  // back to exact: checkboxes become visible and their values are sent
   buttons[0].dispatchEvent(new gui.window.MouseEvent("click", { bubbles: true }));
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(gui.document.getElementById("case-option").hidden, false);
+  assert.equal(gui.document.getElementById("diacritics-option").hidden, false);
   gui.document.getElementById("ignore-case").checked = true;
   gui.document
     .getElementById("ignore-case")
     .dispatchEvent(new gui.window.Event("change", { bubbles: true }));
+  gui.document.getElementById("ignore-diacritics").checked = true;
+  gui.document
+    .getElementById("ignore-diacritics")
+    .dispatchEvent(new gui.window.Event("change", { bubbles: true }));
   await new Promise((resolve) => setTimeout(resolve, 0));
   const last = gui.calls.filter((c) => c.includes("/api/search")).pop();
   assert.equal(last.includes("ignore_case=true"), true);
+  assert.equal(last.includes("ignore_diacritics=true"), true);
 });

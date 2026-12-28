@@ -68,9 +68,6 @@ def test_uc1_load_golden_case(tmp_path: Path, fixtures_dir: Path, qdrant, capsys
     assert by_ref["Rdz 1,1"].payload["testament"] == "Stary Testament"
     assert by_ref["Ap 22,21"].payload["testament"] == "Nowy Testament"
     assert by_ref["Ap 22,21"].payload["text_ascii"] == "Laska dla wszystkich."
-    # CR-21: lemmatized-then-folded payload field
-    assert by_ref["Ap 22,21"].payload["text_lemma"] == "łaska dla wszystkich."
-    assert by_ref["Ap 22,21"].payload["text_lemma_ascii"] == "laska dla wszystkich."
 
     for p in points:
         assert p.payload["verse_hash"]

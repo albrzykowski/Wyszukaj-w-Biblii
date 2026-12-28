@@ -53,13 +53,19 @@ class _StubService:
         if "mode" in kwargs:
             raise AssertionError("mode must not reach the service (CR-19)")
         match = (kwargs.get("match") or "").strip().lower()
-        if match not in {"exact", "exact_ascii", "forms", "forms_ascii"}:
+        if match not in {"exact", "forms"}:
             raise ValueError(f"unknown match mode: {kwargs.get('match')}")
         ignore_case = kwargs.get("ignore_case", False)
         if isinstance(ignore_case, str) and ignore_case.lower() not in ("true", "false"):
             raise ValueError(f"invalid ignore_case value: {ignore_case}")
-        if ignore_case in (True, "true", "True") and match not in {"exact", "exact_ascii"}:
-            raise ValueError("ignore_case is only allowed with match=exact or match=exact_ascii")
+        if ignore_case in (True, "true", "True") and match != "exact":
+            raise ValueError("ignore_case is only allowed with match=exact")
+        ignore_diacritics = kwargs.get("ignore_diacritics", False)
+        if isinstance(ignore_diacritics, str):
+            if ignore_diacritics.lower() not in ("true", "false"):
+                raise ValueError(f"invalid ignore_diacritics value: {ignore_diacritics}")
+        if ignore_diacritics in (True, "true", "True") and match != "exact":
+            raise ValueError("ignore_diacritics is only allowed with match=exact")
         testament = kwargs.get("testament")
         if testament and testament not in {"Stary Testament", "Nowy Testament"}:
             raise ValueError(f"unknown testament filter: {testament}")
@@ -127,6 +133,7 @@ def test_ds1_get_search_passes_params_and_returns_utf8_json(tmp_path: Path) -> N
             "query": "Rdz 1,3",
             "match": "exact",
             "ignore_case": False,
+            "ignore_diacritics": False,
             "testament": "Stary Testament",
             "book": "1",
             "page": "2",
@@ -210,10 +217,11 @@ def test_cr21_match_parameter_matrix(tmp_path: Path) -> None:
     status, _, _ = _get(app, "/api/search", q="x", match="exact")
     assert status == "200 OK"
     status, _, _ = _get(
-        app, "/api/search", q="x", match="EXACT_ASCII", ignore_case="TRUE"
+        app, "/api/search", q="x", match="EXACT", ignore_case="TRUE", ignore_diacritics="TRUE"
     )
     assert status == "200 OK"
     assert service.search_calls[-1]["ignore_case"] == "TRUE"  # normalized downstream
+    assert service.search_calls[-1]["ignore_diacritics"] == "TRUE"
 
 
 def test_cr19_mode_parameter_is_rejected_with_http_400(tmp_path: Path) -> None:
@@ -228,6 +236,31 @@ def test_cr19_mode_parameter_is_rejected_with_http_400(tmp_path: Path) -> None:
         assert data["status"] == "bad_request"
         assert data["message"]
     assert service.search_calls == []
+
+
+def test_cr23_removed_modes_are_rejected_with_http_400(tmp_path: Path) -> None:
+    # CR-23: exact_ascii and forms_ascii are gone (no silent remapping).
+    app, service = _app(tmp_path)
+
+    for mode in ("exact_ascii", "forms_ascii", "WORDS"):
+        status, headers, body = _get(app, "/api/search", q="x", match=mode)
+        assert status == "400 Bad Request"
+        assert json.loads(body.decode("utf-8"))["status"] == "bad_request"
+    # the stub mirrors the real service: validation happens INSIDE search(),
+    # so rejected calls are recorded there (the API returned 400 regardless)
+    assert [call["match"] for call in service.search_calls] == [
+        "exact_ascii", "forms_ascii", "WORDS"
+    ]
+
+
+def test_cr23_ignore_diacritics_only_with_exact(tmp_path: Path) -> None:
+    # CR-23: the new option is boolean, allowed only with match=exact.
+    app, _ = _app(tmp_path)
+
+    status, _, _ = _get(app, "/api/search", q="x", match="forms", ignore_diacritics="true")
+    assert status == "400 Bad Request"
+    status, _, _ = _get(app, "/api/search", q="x", match="exact", ignore_diacritics="moze")
+    assert status == "400 Bad Request"
 
 
 def test_issue3_overlong_query_returns_http_400(tmp_path: Path) -> None:

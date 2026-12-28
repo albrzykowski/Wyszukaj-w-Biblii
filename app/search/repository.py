@@ -144,11 +144,10 @@ class SearchRepository:
             return []
         qfilter = _combined_filter(filters, spec)
 
-        if spec.mode in ("exact_ascii", "forms_ascii"):
-            # Option B (user decision): folded modes rank by BM25 on the
-            # payload text index itself (scoring=True, ascii_folding=True);
-            # a sparse query vector would have zero overlap with the folded
-            # space — the ranking step must not undo the recall filter.
+        if spec.mode == "exact" and spec.field == "text_ascii":
+            # CR-23 Option B (user decision): with the ignore_diacritics option
+            # the folded query vector has zero overlap with bm25_* spaces —
+            # rank by BM25 on the payload text index instead.
             response = self._client.query_points(
                 collection_name=self._collection,
                 query=models.TextQuery(text=" ".join(spec.tokens)),

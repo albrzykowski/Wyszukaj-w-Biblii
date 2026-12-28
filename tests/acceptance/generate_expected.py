@@ -32,18 +32,22 @@ class _Lemma:
         return " ".join(self._MAP.get(w.lower(), w.lower()) for w in re.findall(r"\w+", text))
 
 
-def refs(mode: str, query: str, *, ignore_case: bool = False) -> list[str]:
+def refs(
+    mode: str, query: str, *, ignore_case: bool = False, ignore_diacritics: bool = False
+) -> list[str]:
     lem = _Lemma()
-    lemma_query = lem.lemmatize(query)
     verses = parse_bible_xml(CORPUS)
     out: list[str] = []
     for v in verses:
-        spec = transform_query(mode, query, lemma_query)
+        spec = transform_query(
+            mode, query, lem.lemmatize(query),
+            ignore_case=ignore_case,
+            ignore_diacritics=ignore_diacritics,
+        )
         spans = verify(
             text=v.text,
             text_ascii=fold(v.text),
             text_lemma=lem.lemmatize(v.text),
-            text_lemma_ascii=fold(lem.lemmatize(v.text)),
             spec=spec,
             ignore_case=ignore_case,
         )
@@ -55,10 +59,8 @@ def refs(mode: str, query: str, *, ignore_case: bool = False) -> list[str]:
 
 def main() -> None:
     print("EXACT_SWIATLO =", refs("exact", "światło"))
-    print("EXACT_SWIATLOSC =", refs("exact", "światłość"))
-    print("EXACT_ASCII_SWIATLO =", refs("exact_ascii", "swiatlo"))
+    print("EXACT_SWIATLO_DIAC =", refs("exact", "światło", ignore_diacritics=True))
     print("FORMS_SWIATLO =", refs("forms", "światło"))
-    print("FORMS_ASCII_SWIATLO =", refs("forms_ascii", "swiatlo"))
     print("EXACT_NA_POCZATKU =", refs("exact", "Na początku"))
     print("EXACT_NA_POCZATKU_IC =", refs("exact", "NA POCZĄTKU", ignore_case=True))
     print("EXACT_BARANEK_BOZY =", refs("exact", "Baranek Boży"))

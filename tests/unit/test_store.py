@@ -104,13 +104,13 @@ def test_cr21_ensure_collection_schema_two_sparse_four_text_indexes(monkeypatch)
 
     create = next(c for c in client.calls if c[0] == "create_collection")
     sparse = create[1]["sparse_vectors_config"]
-    assert set(sparse) == {"bm25_raw", "bm25_lemma"}  # CR-21: bm25_ascii removed
+    assert set(sparse) == {"bm25_raw", "bm25_lemma"}  # CR-19/23: sparse only
     assert "vectors_config" not in create[1] or not create[1]["vectors_config"]
 
     indexes = [c for c in client.calls if c[0] == "create_payload_index"]
     assert [c[1]["field_name"] for c in indexes] == list(TEXT_INDEX_FIELDS)
-    # CR-21: folded fields get ascii_folding + scoring (Option B ranking);
-    # literal fields stay plain (ogonki significant, no folded index).
+    # CR-23: three text fields (text_lemma_ascii removed); text_ascii keeps
+    # ascii_folding + scoring (Option B ranking for ignore_diacritics).
     by_field = {c[1]["field_name"]: c[1]["field_schema"] for c in indexes}
     plain = ("TextIndexParams", {"type": "text", "tokenizer": "word", "lowercase": True,
                                  "ascii_folding": None, "scoring": None})
@@ -119,7 +119,6 @@ def test_cr21_ensure_collection_schema_two_sparse_four_text_indexes(monkeypatch)
     assert by_field["text"] == plain
     assert by_field["text_lemma"] == plain
     assert by_field["text_ascii"] == folded
-    assert by_field["text_lemma_ascii"] == folded
     assert all(c[1]["wait"] is True for c in indexes)
 
 

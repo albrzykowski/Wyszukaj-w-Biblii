@@ -243,8 +243,6 @@ def test_cr1_ascii_fields_are_folded_and_cr21_lemma_ascii_added(
     assert emb.calls == ["Łaska i światłość"]  # no separate ascii embedding call
     payload = client.upserts[0]["points"][0].payload
     assert payload["text_ascii"] == "Laska i swiatlosc"
-    # CR-21: lemmatized-then-folded payload field for the forms_ascii mode
-    assert payload["text_lemma_ascii"] == "laska i swiatlosc"
 
 
 def test_qdrant_url_env_is_honored_for_docker(monkeypatch) -> None:

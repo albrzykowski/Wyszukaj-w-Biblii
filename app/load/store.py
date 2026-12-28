@@ -6,12 +6,12 @@ from typing import Any
 COLLECTION = "bible_snp"
 BM25_RAW = "bm25_raw"
 BM25_LEMMA = "bm25_lemma"
-# CR-21: payload full-text index fields (recall filter `match_text`).
+# CR-21: payload full-text index fields (recall filter `match_text`);
+# CR-23: three fields (text_lemma_ascii removed with the forms_ascii mode).
 TEXT = "text"
 TEXT_ASCII = "text_ascii"
 TEXT_LEMMA = "text_lemma"
-TEXT_LEMMA_ASCII = "text_lemma_ascii"
-TEXT_INDEX_FIELDS = (TEXT, TEXT_ASCII, TEXT_LEMMA, TEXT_LEMMA_ASCII)
+TEXT_INDEX_FIELDS = (TEXT, TEXT_ASCII, TEXT_LEMMA)
 
 
 class _LazyModels:
@@ -78,7 +78,7 @@ def _create_collection(client: Any, collection: str) -> None:
     # (query with or without ogonki hits), scoring=True ranks the folded
     # modes by BM25 on the index itself (TextQuery) instead of a sparse vector.
     for field_name in TEXT_INDEX_FIELDS:
-        folded = field_name in (TEXT_ASCII, TEXT_LEMMA_ASCII)
+        folded = field_name == TEXT_ASCII  # CR-23: only text_ascii is folded
         client.create_payload_index(
             collection_name=collection,
             field_name=field_name,

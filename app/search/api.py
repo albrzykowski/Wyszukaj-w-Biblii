@@ -78,6 +78,7 @@ def create_app(
                 query=query,
                 match=params.get("match"),
                 ignore_case=params.get("ignore_case", False),
+                ignore_diacritics=params.get("ignore_diacritics", False),
                 testament=params.get("testament"),
                 book=params.get("book"),
                 page=params.get("page", "1"),

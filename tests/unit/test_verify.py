@@ -1,37 +1,38 @@
-"""CR-21 unit tests: backend verification (Tabela 2, krok 2)."""
+"""CR-21/CR-23 unit tests: backend verification (Tabela 2, krok 2)."""
 
 from __future__ import annotations
 
 import pytest
 
-from app.search.match_mode import transform_query
+from app.search.match_mode import MatchSpec, transform_query
 from app.search.verify import find_literal, find_token_sequence, verify
 
 
-def spec(mode: str, query: str, lemma: str = ""):
-    return transform_query(mode, query, lemma)
+def spec(mode: str, query: str, lemma: str = "", **opts) -> MatchSpec:
+    return transform_query(mode, query, lemma, **opts)
 
 
 def test_exact_word_bounded_substring() -> None:
-    # Wzorcowy 1: "światłość" hits the exact word, not inflections.
+    # Wzorcowy 1 (CR-21): word-bounded literal match, not inflections.
     text = "Niech się stanie światło! I stało się światłość."
     assert verify(
         text=text,
-        text_ascii=text,
+        text_ascii="Niech sie stanie swiatlo! I stalo sie swiatlosc.",
         text_lemma=text,
-        text_lemma_ascii=text,
         spec=spec("exact", "światłość"),
         ignore_case=False,
     ) == [(38, 47)]
     # inflected "światło" is NOT hit by exact query "światłość"
-    assert verify(
-        text="światło w nocy",
-        text_ascii="światło w nocy",
-        text_lemma="światło w nocy",
-        text_lemma_ascii="światło w nocy",
-        spec=spec("exact", "światłość"),
-        ignore_case=False,
-    ) == []
+    assert (
+        verify(
+            text="światło w nocy",
+            text_ascii="światło w nocy",
+            text_lemma="światło w nocy",
+            spec=spec("exact", "światłość"),
+            ignore_case=False,
+        )
+        == []
+    )
 
 
 def test_exact_literal_punctuation_and_case() -> None:
@@ -42,7 +43,6 @@ def test_exact_literal_punctuation_and_case() -> None:
             text=text,
             text_ascii=text,
             text_lemma=text,
-            text_lemma_ascii=text,
             spec=spec("exact", "Baranek Boży"),
             ignore_case=False,
         )
@@ -53,7 +53,6 @@ def test_exact_literal_punctuation_and_case() -> None:
         text="Światło!",
         text_ascii="Swiatlosc!",
         text_lemma="Światło!",
-        text_lemma_ascii="Swiatlosc!",
         spec=spec("exact", "Światło!"),
         ignore_case=False,
     ) == [(0, 8)]
@@ -64,7 +63,6 @@ def test_exact_literal_punctuation_and_case() -> None:
             text=text,
             text_ascii=text,
             text_lemma=text,
-            text_lemma_ascii=text,
             spec=spec("exact", "światłość"),
             ignore_case=False,
         )
@@ -78,7 +76,6 @@ def test_exact_multiple_occurrences_all_spanned() -> None:
         text=text,
         text_ascii=text,
         text_lemma=text,
-        text_lemma_ascii=text,
         spec=spec("exact", "światłość"),
         ignore_case=False,
     ) == [(0, 9), (17, 26)]
@@ -90,32 +87,29 @@ def test_exact_ignore_case() -> None:
         text="Na początku",
         text_ascii="Na poczatku",
         text_lemma="na początku",
-        text_lemma_ascii="na poczatku",
         spec=spec("exact", "NA POCZĄTKU"),
         ignore_case=True,
     ) == [(0, 11)]
 
 
-def test_exact_ascii_maps_offsets_1_to_1_onto_text() -> None:
-    # Wzorcowy 6: folding is symmetric; case stays significant in exact_ascii.
+def test_exact_ignore_diacritics_maps_offsets_1_to_1_onto_text() -> None:
+    # Wzorcowy 6 (CR-23): folding is symmetric; case stays significant.
     # Offsets found in text_ascii map 1:1 onto text (fold keeps length).
     text = "pełna światłość"
     assert verify(
         text=text,
         text_ascii="pelna swiatlosc",
         text_lemma=text,
-        text_lemma_ascii="pelna swiatlosc",
-        spec=spec("exact_ascii", "swiatlosc"),
+        spec=spec("exact", "swiatlosc", ignore_diacritics=True),
         ignore_case=False,
     ) == [(6, 15)]
-    # A capital S does NOT match — exact_ascii ignores diacritics only.
+    # A capital S does NOT match — ignore_diacritics ignores diacritics only.
     assert (
         verify(
             text=text,
             text_ascii="pelna swiatlosc",
             text_lemma=text,
-            text_lemma_ascii="pelna swiatlosc",
-            spec=spec("exact_ascii", "Swiatlosc"),
+            spec=spec("exact", "Swiatlosc", ignore_diacritics=True),
             ignore_case=False,
         )
         == []
@@ -132,7 +126,6 @@ def test_forms_adjacent_lemmas_punctuation_does_not_break() -> None:
         text=text,
         text_ascii=text,
         text_lemma="oto baranek , boży wspaniały",
-        text_lemma_ascii=text,
         spec=spec("forms", "Baranek Boży", "Baranek Boży"),
         ignore_case=False,
     ) == [(4, 17)]
@@ -145,7 +138,6 @@ def test_forms_maps_spans_to_surface_tokens() -> None:
         text=text,
         text_ascii=text,
         text_lemma="pełny światłość",
-        text_lemma_ascii=text,
         spec=spec("forms", "światłości", "światłość"),
         ignore_case=False,
     )
@@ -161,26 +153,11 @@ def test_forms_skips_underlines_when_counts_misalign() -> None:
             text="światłość",
             text_ascii="światłość",
             text_lemma="pełny światłość dodatkowy",
-            text_lemma_ascii="światłość",
             spec=spec("forms", "światłości", "światłość"),
             ignore_case=False,
         )
         == []
     )
-
-
-def test_forms_ascii_folded_lemma_space() -> None:
-    # Wzorcowy 8: folded lemma sequence; known limitation NOT covered here
-    # (the lemmatizer just does not know un-diacritic-ed inflected forms).
-    text = "pełna światłości"
-    assert verify(
-        text=text,
-        text_ascii=text,
-        text_lemma="pełny światłość",
-        text_lemma_ascii="pelny swiatlosc",
-        spec=spec("forms_ascii", "swiatlosc", "swiatlosc"),
-        ignore_case=False,
-    ) == [(6, 16)]
 
 
 def test_find_literal_word_boundaries() -> None:
@@ -191,11 +168,6 @@ def test_find_literal_word_boundaries() -> None:
 
 
 def test_verify_unknown_mode_raises() -> None:
-    from app.search.match_mode import MatchSpec
-
-    bogus = MatchSpec("bogus", "text", "q", ["q"], ["q"])
+    bogus = MatchSpec("bogus", "text", "q", ["q"])
     with pytest.raises(ValueError, match="unknown match mode"):
-        verify(
-            text="", text_ascii="", text_lemma="", text_lemma_ascii="",
-            spec=bogus, ignore_case=False,
-        )
+        verify(text="", text_ascii="", text_lemma="", spec=bogus, ignore_case=False)

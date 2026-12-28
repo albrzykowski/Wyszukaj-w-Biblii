@@ -28,14 +28,13 @@ DB_ERROR_MESSAGE = "Baza danych jest niedostępna. Spróbuj ponownie."
 VERSE_OUT_OF_RANGE_NOTICE = "w tym rozdziale nie ma takiego wersetu"
 PLACE_NOT_IN_INDEX_NOTICE = "tego miejsca nie ma w indeksie"
 OT_BOOKS = 39  # books 1-39 are the Old Testament, 40-66 the New Testament
-LITERAL_MODES = frozenset({"exact", "exact_ascii"})
 
 
 def validate_match(match: str | None) -> str:
-    """CR-21: `match` is REQUIRED, no default (no silent fallback).
+    """CR-23: `match` is REQUIRED, no default (no silent fallback).
 
     Raises ValueError (API -> HTTP 400) for missing/empty/unknown values,
-    including the legacy `words`.
+    including the legacy `words` and the removed `exact_ascii`/`forms_ascii`.
     """
     value = (match or "").strip().lower()
     if not value:
@@ -46,7 +45,7 @@ def validate_match(match: str | None) -> str:
 
 
 def validate_ignore_case(ignore_case: str | bool, mode: str) -> bool:
-    """CR-21: `ignore_case` is boolean, allowed only with literal modes."""
+    """CR-21/23: `ignore_case` is boolean, allowed only with `exact`."""
     if isinstance(ignore_case, bool):
         value = ignore_case
     else:
@@ -54,10 +53,22 @@ def validate_ignore_case(ignore_case: str | bool, mode: str) -> bool:
         if text not in ("true", "false"):
             raise ValueError(f"invalid ignore_case value: {ignore_case}")
         value = text == "true"
-    if value and mode not in LITERAL_MODES:
-        raise ValueError(
-            "ignore_case is only allowed with match=exact or match=exact_ascii"
-        )
+    if value and mode != "exact":
+        raise ValueError("ignore_case is only allowed with match=exact")
+    return value
+
+
+def validate_ignore_diacritics(ignore_diacritics: str | bool, mode: str) -> bool:
+    """CR-23: `ignore_diacritics` is boolean, allowed only with `exact`."""
+    if isinstance(ignore_diacritics, bool):
+        value = ignore_diacritics
+    else:
+        text = str(ignore_diacritics).strip().lower()
+        if text not in ("true", "false"):
+            raise ValueError(f"invalid ignore_diacritics value: {ignore_diacritics}")
+        value = text == "true"
+    if value and mode != "exact":
+        raise ValueError("ignore_diacritics is only allowed with match=exact")
     return value
 
 
@@ -155,14 +166,16 @@ class SearchService:
         query: str,
         match: str,
         ignore_case: str | bool = False,
+        ignore_diacritics: str | bool = False,
         testament: str | None = None,
         book: int | str | None = None,
         page: int | str = 1,
     ) -> dict[str, Any]:
         t0 = time.perf_counter()
-        # CR-21: parameter validation BEFORE query handling (W-S-2 stays).
+        # CR-23: parameter validation BEFORE query handling (W-S-2 stays).
         mode = validate_match(match)
         case_insensitive = validate_ignore_case(ignore_case, mode)
+        no_diacritics = validate_ignore_diacritics(ignore_diacritics, mode)
 
         parsed = parse_reference(query)  # W-S-2: before models, ignores filters
         if parsed.kind == "invalid_ref":
@@ -183,7 +196,10 @@ class SearchService:
 
         timings: dict[str, float] = {"normalize": time.perf_counter() - t0}
         qv = self._embedder.embed_query(query)
-        spec = transform_query(mode, query, qv.lemma_query)
+        spec = transform_query(
+            mode, query, qv.lemma_query,
+            ignore_case=case_insensitive, ignore_diacritics=no_diacritics,
+        )
         timings["embed"] = time.perf_counter() - t0 - sum(timings.values())
 
         try:
@@ -210,7 +226,6 @@ class SearchService:
                 text=str(payload.get("text", "")),
                 text_ascii=str(payload.get("text_ascii", "")),
                 text_lemma=str(payload.get("text_lemma", "")),
-                text_lemma_ascii=str(payload.get("text_lemma_ascii", "")),
                 spec=spec,
                 ignore_case=case_insensitive,
             )

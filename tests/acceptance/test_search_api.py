@@ -117,7 +117,7 @@ def test_acceptance_search_lexical_real_qdrant(api_app) -> None:
 
 def test_acceptance_ascii_match_via_exact_ascii_mode(api_app) -> None:
     # CR-21: the CR-1 asymmetry is gone; folding is a hard, symmetric mode.
-    result = _get_json(api_app, "/api/search", q="Laska", match="exact_ascii")
+    result = _get_json(api_app, "/api/search", q="Laska", match="exact", ignore_diacritics="true")
 
     assert result["status"] == "ok"
     verse = result["items"][0]["verses"][0]
@@ -128,7 +128,7 @@ def test_acceptance_ascii_match_via_exact_ascii_mode(api_app) -> None:
         for u in verse["underlines"]
     ] == [("full", "Łaska")]
     # case stays significant in exact_ascii: lowercase l does not match
-    cap = _get_json(api_app, "/api/search", q="laska", match="exact_ascii")
+    cap = _get_json(api_app, "/api/search", q="laska", match="exact", ignore_diacritics="true")
     assert cap["status"] == "no_matches"
 
 
@@ -214,9 +214,12 @@ def test_cr21_match_parameter_matrix(api_app) -> None:
     status, _, _ = _get(api_app, "/api/search", q="słowo", match="exact", ignore_case="moze")
     assert status == "400 Bad Request"
 
-    # valid: all four modes return 200
-    for mode in ("exact", "exact_ascii", "forms", "forms_ascii"):
+    # valid: both modes return 200; options included
+    for mode in ("exact", "forms"):
         status, _, _ = _get(api_app, "/api/search", q="słowo", match=mode)
         assert status == "200 OK"
-    status, _, _ = _get(api_app, "/api/search", q="słowo", match="exact", ignore_case="true")
+    status, _, _ = _get(
+        api_app, "/api/search", q="słowo", match="exact",
+        ignore_case="true", ignore_diacritics="true",
+    )
     assert status == "200 OK"
