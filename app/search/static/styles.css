@@ -1,6 +1,8 @@
 /* Bible search GUI — adapted from docs/szablon-gui-wyszukiwarki-html.html (D-S-6).
-   Template design rules kept: colors as CSS variables, serif Bible text,
-   sans-serif UI, BEM-lite class names. */
+   CR-25: Picnic owns tag-level styles (buttons, inputs, selects, labels);
+   this skin loaded AFTER picnic.min.css keeps only: the palette (CSS
+   variables), underlines, legend/status, the results layout and verse states.
+   Overrides target Picnic via tag/class selectors with our variables. */
 
 /* BUG-7: the hidden attribute must beat any author display rule —
    .status/.status-legend/.pager define display:flex, and an
@@ -21,7 +23,7 @@
   --font-ui: Verdana, Arial, sans-serif;
   --font-bible: Georgia, "Times New Roman", serif;
 }
-* { box-sizing: border-box; margin: 0; }
+
 body {
   background: var(--color-bg);
   color: var(--color-text);
@@ -31,26 +33,20 @@ body {
 }
 .layout { display: grid; gap: 16px; max-width: 1280px; margin: 0 auto; }
 
-/* ===== HEADER ===== */
+/* ===== HEADER (structure ours; input/button styled by Picnic tags) ===== */
 .header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-.logo { font-weight: bold; font-size: 18px; }
-.logo small { color: var(--color-text-muted); font-size: 12px; font-weight: normal; }
-.search-box {
-  flex: 1 1 340px; display: flex; align-items: center; gap: 10px;
-  background: var(--color-card); border: 1px solid #d8d5cc;
-  border-radius: 23px; padding: 12px 18px;
-}
-.search-box input { border: none; outline: none; font: inherit; flex: 1; background: transparent; }
-/* CR-25: Picnic styles the button tag; only the palette stays ours. */
-#search-button { background: var(--color-accent); border-color: var(--color-accent); }
+.logo { font-size: 18px; margin: 0; }
+.logo small { color: var(--color-text-muted); font-size: 12px; }
+.search-form { display: flex; gap: 10px; flex: 1 1 340px; }
+.search-form input { flex: 1; }
+/* Picnic's .primary uses its own palette; the skin keeps the navy accent. */
+#search-button.primary { background: var(--color-accent); border-color: var(--color-accent); }
+.modes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .mode--active { background: var(--color-accent); border-color: var(--color-accent); color: #fff; font-weight: bold; }
-.case-option { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; color: #5a574e; }
-.case-option[hidden] { display: none !important; }
 
-/* ===== FILTER BAR (Picnic styles the selects; only width stays ours) ===== */
-.filter-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-#book-filter { max-width: 320px; }
-.result-count { color: var(--color-text-muted); margin-left: auto; }
+/* ===== FILTER BAR (Picnic grid sizes the selects) ===== */
+#filter-bar { border: none; margin: 0; padding: 0; }
+.result-count { color: var(--color-text-muted); }
 
 /* ===== STATUS (legend / messages) ===== */
 .status {
@@ -63,11 +59,8 @@ body {
 .status-message--error { color: var(--color-error); }
 .status-suggestions { color: var(--color-text-muted); font-size: 12px; padding-left: 18px; }
 
-/* ===== TWO COLUMNS ===== */
-.columns { display: grid; grid-template-columns: 430px 1fr; gap: 16px; align-items: start; }
-.columns--single { grid-template-columns: 1fr; }
-.columns--single .results { display: none; }
-@media (max-width: 960px) { .columns { grid-template-columns: 1fr; } }
+/* ===== TWO COLUMNS (Picnic flex grid handles the widths; spacing ours) ===== */
+#columns { align-items: start; gap: 16px; }
 .card {
   background: var(--color-card); border: 1px solid var(--color-border);
   border-radius: 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
