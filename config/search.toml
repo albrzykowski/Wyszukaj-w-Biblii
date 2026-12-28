@@ -13,5 +13,7 @@ search_time_target_ms = 500
 reranker_enabled = false
 # ISSUE-3: queries longer than this are rejected with HTTP 400.
 max_query_length = 500
-# CR-3: dense-only hits with cosine below this are dropped (0.0 = off).
-min_dense_score = 0.4
+# CR-3/CR-14: dense-only hits with cosine below this are dropped and the
+# dense source does not count toward mixed-hit badges (0.0 = off). Value
+# 0.45 tuned on real BGE-M3 measurements (2026-12-28, CR-14).
+min_dense_score = 0.45

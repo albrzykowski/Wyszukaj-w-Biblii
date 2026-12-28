@@ -263,10 +263,12 @@ w specyfikację przy jej następnej rewizji)*
 
 ### CR-14 | 2026-12-28 | Wektor gęsty z oryginalnego zapytania; próg decyduje o plakietkach
 
-*(przyjęty przez użytkownika 2026-12-28 (próg 0.45); do wdrożenia —
-plan: `cr14-implementation.md`)*
+*(przyjęty przez użytkownika 2026-12-28 (próg 0.45); WDROŻONY 2026-12-28 (v0.7);
+commity: `3bb4e16`, `93d85d3`, wartość w tym commicie)*
 
-- **Status:** przyjęty — do wdrożenia (wartość progu: 0.45).
+- **Status:** wdrożony — próg `MIN_DENSE_SCORE = 0.45` (D-S-10); wektor gęsty
+  z oryginalnego tekstu zapytania; atrybucja źródeł pod progiem (plakietki
+  spójne między trybami).
 - **Problem (zmierzone, realny BGE-M3, korpus testowy):**
   1. W-S-3/W-S-4 każe liczyć wektor gęsty ze ZNORMALIZOWANEGO zapytania
      (małe litery): „Bóg" → „bóg". Model jest wrażliwy na wielkość liter

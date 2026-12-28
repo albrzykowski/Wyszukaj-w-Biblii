@@ -73,3 +73,5 @@ def test_issue3_max_query_length_is_part_of_the_deployment_config() -> None:
     repo_config = Path(__file__).resolve().parents[2] / "config" / "search.toml"
     config = load_config(repo_config)
     assert config.max_query_length == 500
+    # CR-14: the threshold retuned on real-model measurements.
+    assert config.min_dense_score == 0.45

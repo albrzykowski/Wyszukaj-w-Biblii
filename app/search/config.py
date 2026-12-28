@@ -25,11 +25,14 @@ class SearchConfig:
     # ISSUE-3: queries longer than this are rejected (HTTP 400) — a huge
     # query would blow the D-S-7 time budget on CPU embedding.
     max_query_length: int = 500
-    # CR-3: dense-only hits with cosine below this threshold are dropped
+    # CR-3/CR-14: dense-only hits with cosine below this threshold are
+    # dropped and the dense source does not count toward mixed-hit badges
     # (BGE-M3 gives >0 cosine for any two texts; without a threshold the
     # sens/oba modes "match" the whole corpus). Lexical hits are never
-    # thresholded; 0.0 disables the filtering.
-    min_dense_score: float = 0.4
+    # thresholded; 0.0 disables the filtering. Value 0.45 tuned on REAL
+    # model measurements (2026-12-28): original-text queries — real words
+    # 0.39-0.58, gibberish 0.33-0.40.
+    min_dense_score: float = 0.45
 
 
 _KNOWN_KEYS: dict[str, type] = {
