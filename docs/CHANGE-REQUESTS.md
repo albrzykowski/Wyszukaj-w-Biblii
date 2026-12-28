@@ -957,9 +957,7 @@ kompatybilności wstecz — „We don't care for back compatibility. The system
 is under heavy development phase now."; zastępuje fragmenty projektu CR-21
 macierz 4 trybów oraz szkic usunięcia samego forms_ascii)*
 
-- **Status:** przyjęty przez użytkownika 2026-12-28 — do wdrożenia
-  (plan: `cr23-two-match-modes.md`; brak zachowania kompatybilności
-  wstecz — decyzja użytkownika).
+- **Status:** wdrożony 2026-12-28 (`a4fc5db`; plan: `cr23-two-match-modes.md`).
 
 - **Semantyka (macierz 2×2 pod trybem „dokładnie"):**
 
