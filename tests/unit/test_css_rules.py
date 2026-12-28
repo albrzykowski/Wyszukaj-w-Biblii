@@ -1,0 +1,37 @@
+"""Static guard for the GUI stylesheet (BUG-7).
+
+jsdom does not apply CSS, so no DOM test can verify hiding behavior; the
+guard asserts the stylesheet keeps the rule that lets the `hidden`
+attribute beat the author display rules (.status/.status-legend/.pager/
+.find-bar define display:flex, which would otherwise override the UA
+stylesheet's [hidden] { display: none }).
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+STYLES = Path(__file__).resolve().parents[2] / "app" / "search" / "static" / "styles.css"
+
+
+@pytest.fixture(scope="module")
+def css_text() -> str:
+    return STYLES.read_text(encoding="utf-8")
+
+
+def test_bug7_hidden_attribute_rule_exists(css_text: str) -> None:
+    # The rule must set display: none with !important (restoring the UA
+    # default the author display rules broke).
+    rule = re.search(r"\[hidden\]\s*\{[^}]*display:\s*none\s*!important[^}]*\}", css_text)
+    assert rule is not None, "styles.css must contain [hidden] { display: none !important }"
+
+
+def test_hidden_rule_precedes_the_display_flex_rules(css_text: str) -> None:
+    # The guard rule must be at the TOP of the stylesheet (before the
+    # .status/.pager/.find-bar display rules) — CSS order documents intent;
+    # !important makes the position irrelevant technically, the top keeps it
+    # from being lost in later edits.
+    assert css_text.index("[hidden]") < css_text.index(".status {")

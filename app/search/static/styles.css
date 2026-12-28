@@ -2,6 +2,11 @@
    Template design rules kept: colors as CSS variables, serif Bible text,
    sans-serif UI, BEM-lite class names. */
 
+/* BUG-7: the hidden attribute must beat any author display rule —
+   .status/.status-legend/.pager/.find-bar define display:flex, and an
+   author rule overrides the UA stylesheet's [hidden] { display: none }. */
+[hidden] { display: none !important; }
+
 :root {
   --color-bg: #f5f3ee;
   --color-card: #ffffff;
