@@ -240,21 +240,19 @@ class SearchRepository:
         )
         hits: list[SearchHit] = []
         for p in response.points:
-            # A point is a real hit only if at least one index gave a positive score.
-            positive = [
-                i
+            positive = {
+                used[i]: (r.score or 0.0)
                 for i, r in enumerate(p.prefetch or [])
                 if r is not None and (r.score or 0.0) > 0.0
-            ]
+            }
             if not positive:
                 continue
-            sources = {used[i] for i in positive}
-            # CR-3: a DENSE-ONLY hit must clear the similarity threshold.
-            # The fused RRF score is a rank sum, not a cosine — the cosine
-            # lives in the dense prefetch result.
-            if sources == {DENSE_NAME}:
-                dense_score = float(p.prefetch[used.index(DENSE_NAME)].score or 0.0)
-                if dense_score < min_dense_score:
-                    continue
-            hits.append(_hit(p, sources))
+            # CR-14: `dense` counts toward the sources (and the badge) only
+            # when its score clears the threshold; the fused RRF score is a
+            # rank sum, not a cosine, so the DENSE PREFETCH score decides.
+            if DENSE_NAME in positive and positive[DENSE_NAME] < min_dense_score:
+                del positive[DENSE_NAME]
+            if not positive:
+                continue  # dense-only hit below the threshold (CR-3)
+            hits.append(_hit(p, set(positive)))
         return hits

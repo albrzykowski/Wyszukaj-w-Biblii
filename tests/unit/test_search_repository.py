@@ -390,7 +390,9 @@ def test_cr3_lexical_hits_are_never_thresholded() -> None:
     )
 
     assert [h.point_id for h in hits] == ["mixed"]
-    assert hits[0].sources == {DENSE_NAME, BM25_RAW}
+    # CR-14: the weak dense score (0.05 < threshold) does not count toward
+    # the sources — the hit survives via lexical and is badged accordingly.
+    assert hits[0].sources == {BM25_RAW}
 
 
 def test_cr3_sens_mode_respects_the_threshold() -> None:
@@ -447,3 +449,38 @@ def test_cr3_threshold_zero_disables_filtering() -> None:
     )
 
     assert [h.point_id for h in hits] == ["weak"]
+
+
+def test_cr14_strong_dense_score_counts_toward_sources() -> None:
+    client = FakeQdrantClient(
+        responses=[
+            [
+                _Point(
+                    id="mixed",
+                    score=0.9,
+                    payload={"reference": "m"},
+                    prefetch=[models.PrefetchResult(score=0.5), models.PrefetchResult(score=3.0)],
+                )
+            ],
+            [
+                _Point(
+                    id="mixed",
+                    score=0.9,
+                    payload={"reference": "m"},
+                    prefetch=[models.PrefetchResult(score=0.5), models.PrefetchResult(score=3.0)],
+                )
+            ],
+        ]
+    )
+    repo = SearchRepository(client)
+
+    hits = repo.ranking(
+        query=_qv(diacritic=True),
+        mode="oba",
+        filters=None,
+        ascii_fallback_threshold=10,
+        min_dense_score=0.4,
+    )
+
+    assert [h.point_id for h in hits] == ["mixed"]
+    assert hits[0].sources == {DENSE_NAME, BM25_RAW}  # badge "oba"
