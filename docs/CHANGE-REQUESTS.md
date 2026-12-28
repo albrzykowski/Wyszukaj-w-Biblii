@@ -647,9 +647,19 @@ trybów, mechanizm dwustopniowy i opcja wielkości liter ustalone i potwierdzone
 przez użytkownika punkt po punkcie; etykiety GUI oraz reguły podkreśleń są
 propozycją do zatwierdzenia przy akceptacji tego CR)*
 
-- **Status:** przyjęty przez użytkownika 2026-12-28 — do wdrożenia
-  (podkreślenia zatwierdzone: pełny/kreskowany, kropkowane znikają;
-  plan: `cr21-hard-match-modes.md`).
+- **Status:** wdrożony 2026-12-28 (`c9f57ce`; plan: `cr21-hard-match-modes.md`;
+  podkreślenia zatwierdzone przy akceptacji).
+- **Opcja B (2026-12-28, decyzja użytkownika):** ranking złożonych trybów
+  (`exact_ascii`/`forms_ascii`) idzie przez scoring indeksu tekstowego
+  (`TextQuery`, `scoring: true`) zamiast wektorów rzadkich. Powód:
+  zapytanie bez ogonków ma ZEROWE pokrycie indeksów tokenów
+  w `bm25_raw`/`bm25_lemma` (fastembed nie składa ogonków — sprawdzone
+  indeksami 1105547243 vs 815502065), więc fuzja RRF z CR pkt (c)
+  zwracała 0 punktów mimo niepustego przypomnienia (dowód empiryczny
+  w wątku implementacji). Indeksy złożonych pól dostają
+  `ascii_folding: true` (symetria ogonków w OBIE strony) + `scoring: true`;
+  usunięcie `bm25_ascii` z pkt „Usunięcia" pozostaje w mocy.
+  RRF (`bm25_raw` + `bm25_lemma`) obowiązuje dla `exact`/`forms`.
 
 - **Problem:** po CR-19 wyszukiwanie ma jeden tryb: miękkie BM25 z fuzją RRF
   (`bm25_raw`/`bm25_lemma`/`bm25_ascii`) i zapasem ASCII (CR-1). Ten tryb nie
