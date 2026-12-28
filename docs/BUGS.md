@@ -167,6 +167,24 @@ Jeden błąd = jedna sekcja; status aktualizujemy w miejscu
   `[hidden]`) + weryfikacja manualna w przeglądarce (jedyne wiarygodne
   sprawdzenie CSS).
 
+## BUG-9 | 2026-12-28 | Pełny load pada na finalnym upsercie (limit 32 MB)
+
+- **Status:** NAPRAWIONY (2026-12-28; chunking w `upsert_points`).
+- **Objaw:** `python -m app.load --source-file=data/Polish2018Bible.xml
+  --force` — embedding dochodzi do 100% (31 150 wersetów), po czym
+  końcowy upsert dostaje `400 (Bad Request): JSON payload (71656616
+  bytes) is larger than allowed (limit: 33554432 bytes)`. Kolekcja
+  zostaje pusta (0 punktów) — naruszenie all-or-nothing w odczuciu
+  użytkownika (pełny nieudany przebieg bez widocznego efektu).
+- **Przyczyna:** `upsert_points` wysyła WSZYSTKIE punkty w jednym
+  żądaniu HTTP; 31 150 wersetów ≈ 71,6 MB JSON > limit Qdranta
+  (`max_request_size_mb`, domyślnie 32).
+- **Naprawa:** chunking w `upsert_points` — wysyłka partiami
+  (batch_size=512), `wait=True`; deterministyczne `point_id` (uuid5)
+  czyni ponowne przebiegi idempotentnymi.
+- **Weryfikacja:** bramki unit + acceptance przechodzą; pełny load
+  BG1875 (31 171 wersetów) kończy się sukcesem.
+
 ## BUG-8 | 2026-12-28 | Korpus SNP 2018 nie zawiera treści Jl 3:6-21 (hebr. Jl 4)
 
 - **Status:** NOWY (2026-12-28). Uwaga: to wada DANYCH źródłowych

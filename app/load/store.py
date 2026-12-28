@@ -78,9 +78,19 @@ def build_point(*, verse_hash: str, payload: dict[str, Any], vectors: dict[str, 
     )
 
 
-def upsert_points(client: Any, points: list[Any], *, collection: str = COLLECTION) -> None:
-    if points:
-        client.upsert(collection_name=collection, points=points, wait=True)
+def upsert_points(
+    client: Any,
+    points: list[Any],
+    *,
+    collection: str = COLLECTION,
+    batch_size: int = 512,
+) -> None:
+    # BUG-9: 31k points in one request exceed Qdrant's max_request_size_mb;
+    # upload in chunks (deterministic uuid5 ids make retries idempotent).
+    for start in range(0, len(points), batch_size):
+        client.upsert(
+            collection_name=collection, points=points[start : start + batch_size], wait=True
+        )
 
 
 def collection_count(client: Any, *, collection: str = COLLECTION) -> int:
