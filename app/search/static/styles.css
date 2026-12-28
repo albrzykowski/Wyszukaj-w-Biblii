@@ -103,6 +103,7 @@ body {
 mark { background: transparent; font-weight: 600; }
 mark.full { text-decoration: underline; }
 mark.dotted { text-decoration: underline dotted; }
+mark.dashed { text-decoration: underline dashed; }
 
 /* --- Pager --- */
 .pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }

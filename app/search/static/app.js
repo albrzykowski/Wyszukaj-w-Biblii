@@ -11,6 +11,11 @@
 // Results per page comes from the server response (paging.total_pages),
 // so no constant is needed here.
 var BADGE_CLASS = { oba: "oba", sens: "sens", "słowa": "words" };
+var UNDERLINE_STYLE = {
+  full: { className: "full", title: "dopasowanie dokładne" },
+  dotted: { className: "dotted", title: "dopasowanie po uproszczeniu (mniej pewne)" },
+  dashed: { className: "dashed", title: "dopasowanie po formie podstawowej (odmienione słowo)" },
+};
 
 // ---- State (Z-S-5: always visible, preserved across actions) -------------
 
@@ -94,10 +99,11 @@ function renderUnderlined(text, underlines) {
       if (start < cursor || start > text.length) return;
       if (start > cursor) fragment.appendChild(document.createTextNode(text.slice(cursor, start)));
       var mark = document.createElement("mark");
-      mark.className = u.style === "dotted" ? "dotted" : "full";
+      // W-S-8 (BUG-3), CR-12: the class and tooltip explain the match style.
+      var style = UNDERLINE_STYLE[u.style] || UNDERLINE_STYLE.full;
+      mark.className = style.className;
       mark.textContent = text.slice(start, end);
-      // W-S-8 (BUG-3): the tooltip explains the style in one sentence.
-      mark.title = u.style === "dotted" ? "dopasowanie po uproszczeniu (mniej pewne)" : "dopasowanie dokładne";
+      mark.title = style.title;
       fragment.appendChild(mark);
       cursor = end;
     });
@@ -105,11 +111,11 @@ function renderUnderlined(text, underlines) {
   return fragment;
 }
 
-function hasDotted(resultsData) {
+function hasReducedCertainty(resultsData) {
   return (resultsData.items || []).some(function (item) {
     return (item.verses || []).some(function (verse) {
       return (verse.underlines || []).some(function (u) {
-        return u.style === "dotted";
+        return u.style === "dotted" || u.style === "dashed";
       });
     });
   });
@@ -218,8 +224,8 @@ function renderResults(data) {
   $("prev-page").disabled = data.paging.page <= 1;
   $("next-page").disabled = data.paging.page >= data.paging.total_pages;
 
-  // Legend only when dotted underlines are present (W-S-8).
-  if (hasDotted(data)) {
+  // Legend only when dotted or dashed underlines are present (W-S-8, CR-12).
+  if (hasReducedCertainty(data)) {
     showStatus({ legend: true });
   } else if (showingLegendOnly()) {
     hideStatus();
@@ -294,9 +300,9 @@ function ensureChapter(book, chapter, highlightVerse) {
 }
 
 // Hide the status area when its content is obsolete. The legend (W-S-8,
-// BUG-5) stays as long as the displayed results contain dotted underlines;
-// an error/retry status is invalidated by a SUCCESSFUL chapter load
-// (ISSUE-8); suggestion statuses stay until the next search.
+// BUG-5, CR-12) stays as long as displayed results contain dotted or dashed
+// underlines; an error/retry status is invalidated by a SUCCESSFUL chapter
+// load (ISSUE-8); suggestion statuses stay until the next search.
 function hideStatusIfTransient() {
   var options = state.statusOptions;
   if (!options) {
@@ -304,7 +310,7 @@ function hideStatusIfTransient() {
     return;
   }
   if (options.legend) {
-    if (!document.querySelector(".result mark.dotted")) {
+    if (!document.querySelector(".result mark.dotted, .result mark.dashed")) {
       hideStatus();
     }
     return;

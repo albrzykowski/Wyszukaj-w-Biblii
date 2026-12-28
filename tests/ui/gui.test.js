@@ -264,6 +264,52 @@ test("bug5_status_hides_after_chapter_click_without_dotted_results", async () =>
   assert.equal(gui.document.getElementById("status").hidden, true);
 });
 
+// CR-12: the third (dashed) underline style renders with its own tooltip.
+test("cr12_dashed_underline_renders_with_tooltip", async () => {
+  const gui = await loadGui([]);
+  const text = "po czym zagrzebał";
+  const verse = shapedVerse("p1", 2, 12, 12, text, "słowa", [
+    { start: 3, length: 4, style: "dashed" },
+  ]);
+  gui.window.handleSearchResponse(resultsPayload([resultItem(2, 12, [verse])]));
+
+  const marks = gui.document.querySelectorAll(".result mark");
+  assert.equal(marks.length, 1);
+  assert.equal(marks[0].className, "dashed");
+  assert.equal(marks[0].textContent, "czym");
+  assert.equal(marks[0].title, "dopasowanie po formie podstawowej (odmienione słowo)");
+});
+
+// CR-12 (W-S-8, BUG-5 pattern): dashed-only results show the legend, and it
+// survives a chapter reload; results without reduced-certainty marks hide it.
+test("cr12_legend_shows_for_dashed_results_and_survives_chapter_click", async () => {
+  const RDZ = chapterPayload(1, "Księga Rodzaju", "Rdz", 2, [{ verse: 3, text: "a" }]);
+  const WJ = chapterPayload(2, "Księga Wyjścia", "Wj", 12, [{ verse: 12, text: "b" }]);
+  const dashed = shapedVerse("p1", 1, 2, 3, "czego", "słowa", [
+    { start: 0, length: 5, style: "dashed" },
+  ]);
+  const plain = shapedVerse("p2", 2, 12, 12, "czym", "słowa", [
+    { start: 0, length: 4, style: "full" },
+  ]);
+  const gui = await loadGui([
+    { status: 200, json: { status: "ok", chapter: RDZ } },
+    { status: 200, json: { status: "ok", chapter: WJ } },
+  ]);
+  gui.window.handleSearchResponse(
+    resultsPayload([resultItem(1, 2, [dashed]), resultItem(2, 12, [plain])])
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(gui.document.getElementById("legend").hidden, false);
+  assert.equal(gui.document.getElementById("legend").textContent.includes("kreskowane"), true);
+
+  gui.document.querySelectorAll(".result")[1].dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(gui.document.querySelectorAll(".result mark.dashed").length, 1);
+  assert.equal(gui.document.getElementById("status").hidden, false);
+});
+
 // ISSUE-2: the counter line uses correct Polish plural forms.
 test("issue2_counter_uses_polish_plural_forms", async () => {
   const gui = await loadGui([]);

@@ -27,7 +27,7 @@ _WORD = re.compile(r"\w+")
 class Underline:
     start: int
     length: int
-    style: str  # "full" (exact match) | "dotted" (ASCII-folded match)
+    style: str  # "full" | "dotted" (ASCII-folded) | "dashed" (lemma, CR-12)
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,29 +84,40 @@ def badge_for(sources: set[str] | frozenset[str]) -> str:
     raise ValueError("hit has no search source")
 
 
-def underlines_for(text: str, query: str) -> list[Underline]:
-    """Match query words in verse text with character offsets (W-S-8).
+def underlines_for(
+    text: str, query: str, lemma_query: str = "", text_lemma: str = ""
+) -> list[Underline]:
+    """Match query words in verse text with character offsets (W-S-8, CR-12).
 
-    Exact token match -> "full"; match only after ASCII folding -> "dotted".
+    Precedence per surface word: exact -> "full", ASCII-folded -> "dotted",
+    lemma match -> "dashed". Lemma matching aligns surface tokens with
+    `text_lemma` tokens by position (spaCy lemmatizes token-wise); mismatched
+    counts skip dashed underlines rather than risk underlining the wrong word.
     """
     qtokens = set(_WORD.findall(normalize_query(query)))
     qfolded = {fold(token) for token in qtokens}
-    if not qtokens:
+    qlemmas = {fold(token) for token in _WORD.findall(normalize_query(lemma_query))}
+    if not qtokens and not qlemmas:
         return []
+    surface = list(_WORD.finditer(text))
+    lemmas = _WORD.findall(text_lemma) if qlemmas else []
+    aligned = bool(qlemmas) and len(surface) == len(lemmas)
     underlines: list[Underline] = []
-    for match in _WORD.finditer(text):
+    for i, match in enumerate(surface):
         token = match.group().lower()
         if token in qtokens:
             style = "full"
         elif fold(token) in qfolded:
             style = "dotted"
+        elif aligned and fold(lemmas[i].lower()) in qlemmas:
+            style = "dashed"
         else:
             continue
         underlines.append(Underline(start=match.start(), length=len(token), style=style))
     return underlines
 
 
-def shape_verse(hit: SearchHit, query: str) -> ShapedVerse:
+def shape_verse(hit: SearchHit, query: str, lemma_query: str = "") -> ShapedVerse:
     payload = hit.payload
     text = str(payload.get("text", ""))
     return ShapedVerse(
@@ -117,7 +128,9 @@ def shape_verse(hit: SearchHit, query: str) -> ShapedVerse:
         verse=int(payload.get("verse", 0)),
         text=text,
         badge=badge_for(hit.sources),
-        underlines=underlines_for(text, query),
+        underlines=underlines_for(
+            text, query, lemma_query=lemma_query, text_lemma=str(payload.get("text_lemma", ""))
+        ),
     )
 
 
@@ -168,10 +181,11 @@ def shape_page(
     results_per_page: int,
     total_verses: int,
     total_fragments: int,
+    lemma_query: str = "",
     continued_from: tuple[int, int] | None = None,
 ) -> dict[str, Any]:
     """Build the D-S-1 `results` payload for one page of hits."""
-    verses = [shape_verse(hit, query) for hit in hits]
+    verses = [shape_verse(hit, query, lemma_query=lemma_query) for hit in hits]
     fragments = group_fragments(verses, continued_from=continued_from)
     items = [
         {

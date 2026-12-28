@@ -30,7 +30,7 @@ from app.search.embedding import QueryVectors
 
 MODES = frozenset({"sens", "słowa", "oba"})
 # Payload fields needed by the UI (W-S-7/W-S-8); keeps big rankings light.
-HIT_PAYLOAD_FIELDS = ["book_number", "chapter", "verse", "reference", "text"]
+HIT_PAYLOAD_FIELDS = ["book_number", "chapter", "verse", "reference", "text", "text_lemma"]
 
 
 @dataclass(frozen=True, slots=True)

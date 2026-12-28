@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from app.load.store import BM25_ASCII, BM25_LEMMA, BM25_RAW, DENSE_NAME
@@ -96,6 +98,45 @@ def test_ws8_underlines_mixed_exact_and_dotted() -> None:
 def test_ws8_underlines_empty_query_or_no_match() -> None:
     assert underlines_for("światłość", "   ") == []
     assert underlines_for("światłość", "kamień") == []
+
+
+def test_cr12_underlines_dashed_for_lemma_only_matches() -> None:
+    text = "po tym, czego dokonał; po czym zagrzebał"
+    lemma = "po tym , co dokonać ; po co zagrzebać"
+    result = underlines_for(text, "co", lemma_query="co", text_lemma=lemma)
+
+    assert [(text[u.start : u.start + u.length], u.style) for u in result] == [
+        ("czego", "dashed"),
+        ("czym", "dashed"),
+    ]
+    assert len(re.findall(r"\w+", text)) == len(re.findall(r"\w+", lemma))
+
+
+def test_cr12_underlines_precedence_full_dotted_dashed() -> None:
+    text = "co czego czym Bog"
+    lemma = "co co co Bog"
+    result = underlines_for(text, "co Bóg", lemma_query="co bóg", text_lemma=lemma)
+
+    assert [(text[u.start : u.start + u.length], u.style) for u in result] == [
+        ("co", "full"),
+        ("czego", "dashed"),
+        ("czym", "dashed"),
+        ("Bog", "dotted"),
+    ]
+
+
+def test_cr12_underlines_no_dashed_without_lemma_query_or_on_misaligned_tokens() -> None:
+    text = "czego dokonał"
+    assert underlines_for(text, "co", text_lemma="co dokonać") == []
+    assert underlines_for(text, "co", lemma_query="co", text_lemma="co") == []
+
+
+def test_cr12_shape_verse_reads_text_lemma_from_payload() -> None:
+    hit = _hit("p1", text="czego", sources={BM25_LEMMA})
+    hit.payload["text_lemma"] = "co"
+    verse = shape_verse(hit, "co", lemma_query="co")
+
+    assert [(u.start, u.length, u.style) for u in verse.underlines] == [(0, 5, "dashed")]
 
 
 def test_ws8_shape_verse_uses_badge_and_underlines() -> None:

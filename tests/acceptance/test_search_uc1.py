@@ -188,6 +188,26 @@ def test_uc1_step5_ascii_query_matches_diacritics_with_dotted_underline(server) 
     assert any(style == "dotted" and text == "światło" for _, style, text in dotted)
 
 
+def test_cr12_lemma_matches_get_dashed_underlines(server) -> None:
+    first = _get(server["base"], "/api/search", q="co", mode="słowa")
+    assert first["status"] == "ok"
+    dashed: set[tuple[str, str]] = set()
+    for page in range(1, first["paging"]["total_pages"] + 1):
+        data = (
+            first
+            if page == 1
+            else _get(server["base"], "/api/search", q="co", mode="słowa", page=page)
+        )
+        for item in data["items"]:
+            for verse in item["verses"]:
+                for u in verse["underlines"]:
+                    if u["style"] == "dashed":
+                        word = verse["text"][u["start"] : u["start"] + u["length"]]
+                        dashed.add((verse["reference"], word))
+    assert ("Rdz 2,3", "czego") in dashed
+    assert ("Wj 2,12", "czym") in dashed
+
+
 def test_uc1_step6_first_page_within_time_budget(server) -> None:
     _get(server["base"], "/api/search", q="niebo", mode="oba")
 

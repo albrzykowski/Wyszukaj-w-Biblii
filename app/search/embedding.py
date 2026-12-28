@@ -29,6 +29,8 @@ class QueryVectors:
     bm25_ascii: dict[str, list]
     # Folded query text used to build bm25_ascii (W-S-5 fallback uses fold(query)).
     ascii_query: str
+    # Lemmatized query text used for dashed underlines (CR-12).
+    lemma_query: str = ""
 
 
 def _to_plain(sparse: Any) -> dict[str, list]:
@@ -102,4 +104,5 @@ class QueryEmbedder:
             bm25_lemma=lemma,
             bm25_ascii=ascii_vec,
             ascii_query=ascii_query,
+            lemma_query=lemma_text,
         )

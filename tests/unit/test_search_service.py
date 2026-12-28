@@ -56,6 +56,7 @@ class _FakeEmbedder:
             bm25_lemma={"indices": [2], "values": [1.0]},
             bm25_ascii={"indices": [3], "values": [1.0]},
             ascii_query=text.strip().lower(),
+            lemma_query=text.strip().lower(),
         )
 
 

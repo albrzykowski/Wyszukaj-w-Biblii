@@ -212,6 +212,7 @@ class SearchService:
             total_fragments=fragment_count(
                 (hit.payload["book_number"], hit.payload["chapter"]) for hit in ranking
             ),
+            lemma_query=qv.lemma_query,
             continued_from=continued_from,
         )
         timings["shape"] = time.perf_counter() - t0 - sum(timings.values())

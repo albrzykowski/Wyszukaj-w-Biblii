@@ -13,6 +13,9 @@ Na każdym kroku konsola przeglądarki (F12) ma być czysta — bez błędów.
 - [ ] Wyszukaj bez polskich znaków (`swiatlo`) — trafienia z podkreśleniami
       kropkowanymi pokazują legendę nad listą; przy trafieniach dokładnych
       legenda znika.
+- [ ] Wyszukaj `co` w trybie `słowa` — odmienione formy (np. `czego`, `czym`)
+      mają podkreślenia kreskowane z etykietą po najechaniu kursorem;
+      legenda z trzema stylami jest widoczna (CR-12).
 
 ## 2. Klikanie wyników (regresja BUG-1)
 

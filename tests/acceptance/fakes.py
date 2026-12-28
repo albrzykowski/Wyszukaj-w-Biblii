@@ -49,9 +49,14 @@ def dense_vector(text: str) -> list[float]:
     return [v / norm for v in vec]
 
 
+# Minimal irregular forms so CR-12's lemma underlines can be tested with
+# deterministic fakes (the real corpus uses spaCy pl_core_news_lg).
+_FAKE_LEMMAS = {"czego": "co", "czym": "co"}
+
+
 class FakeLemmatizer:
     def lemmatize(self, text: str) -> str:
-        return text.lower()
+        return " ".join(_FAKE_LEMMAS.get(w.lower(), w.lower()) for w in WORD_RE.findall(text))
 
 
 class FakeEmbedder:
@@ -84,6 +89,7 @@ class FakeQueryEmbedder:
             bm25_lemma=sparse_vector(normalized),
             bm25_ascii=sparse_vector(fold(normalized)),
             ascii_query=fold(normalized),
+            lemma_query=normalized,
         )
 
 
