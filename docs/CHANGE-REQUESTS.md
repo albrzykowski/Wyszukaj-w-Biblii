@@ -574,8 +574,9 @@ usunięty całkowicie — każde żądanie z `mode=` → HTTP 400; kod usunięty
 całkowicie z drzewa roboczego, powrót po przemyśleniu przez odtworzenie
 z historii gita.)*
 
-- **Status:** przyjęty przez użytkownika 2026-12-28 — do wdrożenia
-  (plan: `cr19-remove-sens-oba.md`).
+- **Status:** wdrożony 2026-12-28 (`801acaa`; plan: `cr19-remove-sens-oba.md`);
+  pełny rebuild korpusu na nowej schemie — do wykonania (na razie
+  przeładowana próbka 103 wersetów).
 - **Problem:** ścieżka semantyczna (BGE-M3 + reranker cross-encoder +
   progi dense) jest złożona, wolna na CPU (reranker 20-38 s na stronę,
   deployment ma go wyłączonego) i wymaga przemyślenia. Utrzymywanie jej
