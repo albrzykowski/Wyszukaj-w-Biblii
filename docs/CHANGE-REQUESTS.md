@@ -366,7 +366,9 @@ decyzje: ADR-14)*
   Metoda `search` repozytorium (limit/offset) usunięta.
 - **Wpływ na specyfikację:** D-S-9 (zamiast limit/offset i osobnego
   zliczania), W-S-13, D-S-7 (równoległość count+search zastąpiona jednym
-  zapytaniem).
+  zapytaniem), W-S-7 (relaksacja zdania „licznik wersetów jest zawsze
+  pełny" — licznik wersetów dzieli głębokość 10 000 listy rankingowej;
+  liczba fragmentów pozostaje zgodna).
 - **Uzasadnienie:** licznik i lista opisują ten sam zbiór z definicji;
   strony nie mogą się dublować ani gubić.
 - **Ryzyko:** pełna lista z polami przy wielotysiącowych wynikach
