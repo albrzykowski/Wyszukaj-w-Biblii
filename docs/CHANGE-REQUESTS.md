@@ -403,3 +403,131 @@ decyzje: ADR-14)*
 - **Alternatywy odrzucone:** nieograniczona lista rankingowa dla licznika
   (pełny ranking 31k wersetów na każde żądanie); osobne nieograniczone
   zliczanie (niemożliwe — count-API nie stosuje zapytania, CR-16).
+
+### CR-18 | 2026-12-28 | Konwerter modułów MyBible (SQLite) na XML korpusu
+
+*(zgłoszone przez użytkownika 2026-12-28 po analizie pliku BG1875;
+strukturę modułu zweryfikowano w dwóch niezależnych implementacjach
+czytnika MyBible (BibleMultiConverter, mybible-js) oraz na źródle OSIS
+projektu BG1875; od 2026-12-28 plik `data/BG1875.bbl.mybible` jest
+dostępny do wglądu i zweryfikowany bezpośrednio — patrz pkt „Ustalenie
+z weryfikacji"; zakres na wyraźne polecenie użytkownika: TYLKO konwerter,
+bez zmian w architekturze bazy)*
+
+- **Status:** przyjęty przez użytkownika 2026-12-28 — do wdrożenia
+  (plan: `cr18-implementation.md`).
+- **Ustalenie z weryfikacji (2026-12-28):** `data/BG1875.bbl.mybible`,
+  mimo rozszerzenia `.mybible`, jest modułem **MySword** (tabele
+  `Bible(Book, Chapter, Verse, Scripture)` i `Details`; numery ksiąg
+  1–66, 31 171 wersetów; znaczniki `<RF q=…>…<Rf>` — 8 458 stóp
+  przypisów, `<TS>…<Ts>` — 88 nagłówków, `<br/>`, `b`, `i`, `span`).
+  Na wyraźną decyzję użytkownika konwerter obsługuje **oba formaty**
+  (MyBible i MySword) z automatyczną detekcją po tabelach; znaczniki
+  `<RF>` i `<TS>` są usuwane z zawartością i zliczane w raporcie
+  (ich treść to odsyłacze i nagłówki, nie tekst biblijny).
+- **Problem:** nasz loader czyta wyłącznie XML w formacie Beblia
+  (hierarchia `bible > testament > book > chapter > verse`; W-2
+  w SPEC-LOAD). Moduły MyBible (rozszerzenie `.mybible`, w tym
+  `BG1875.bbl.mybible` -znajduje się w folderze data/ -  rozdawany przez mysword.com.pl) to binarne
+  bazy SQLite, których loader nie wczyta. Bez konwertera żaden
+  przekład z tych źródeł nie wejdzie do bazy. Struktura modułu
+  MyBible (zweryfikowana w czytnikach): tabele `info` (metadane), `books` (numeracja
+  PalmBible+: Rdz = 10, Obj = 730; nazwy ksiąg), `verses`
+  (book_number, chapter, verse, text; tekst zawiera HTML),
+  `stories` i `introductions` (podtytuły i wstępy; dla konwersji
+  nieistotne).
+- **Rozwiązanie (nowe narzędzie, bez zmian w istniejącym kodzie):**
+  1. Polecenie konsolowe w repo:
+     `python -m app.convert --input=<modul.mybible> --output=<plik.xml>`
+     Wyłącznie biblioteka standardowa (`sqlite3`, `argparse`, `re`,
+     `xml.sax.saxutils` lub równoważne escapowanie), zero nowych
+     zależności (zgodnie z ADR-11 i AGENTS.md). Kod po angielsku.
+  2. Walidacja wejścia: plik jest bazą SQLite i zawiera tabele
+     `info`, `books`, `verses`; brak którejś → kod wyjścia 1
+     z komunikatem.
+  3. Mapowanie ksiąg: numer PalmBible+ → nasza numeracja 1-66
+     przez dopasowanie nazw (`short_name`/`long_name` z tabeli
+     `books` modułu do `book_name`/`book_abbr` z
+     `app/load/books.py`), po normalizacji (wielkość liter, białe
+     znaki). Nazwa nierozpoznana → przerwanie z listą
+     nierozpoznanych (jawna tabela wyjątków w kodzie konwertera,
+     jeśli potrzebna). Księga poza tabelą 66 (deuterokanon,
+     np. w Biblii Tysiąclecia) → odrzucona, z listą w raporcie
+     (decyzja: nie rozszerzamy tabeli ksiąg). Testament: numer
+     1-39 → `name="Old"`, 40-66 → `name="New"`.
+  4. Czyszczenie tekstu wersetu (pole `text`):
+     - tagi formatujące (`b`, `i`, `u`, `sup`, `span`, `br`)
+       rozpoznane → usunięte, treść zostaje;
+     - encje HTML (`&amp;`, `&lt;`, `&gt;`, `&quot;`, `&nbsp;`)
+       → zamienione na znaki;
+     - znacznik nierozpoznany → PRZERWANIE z próbką wersetu
+       (lista dozwolonych tagów jest jawna w kodzie; ciche
+       przepuszczenie nieznanego znacznika zanieczyszczałoby
+       tekst i wyszukiwanie);
+     - białe znaki: zamiana na pojedyncze spacje, bez znaków
+       nowej linii w treści, trim.
+  5. Walidacja numeracji: liczba rozdziałów księgi przeciw
+     `chapter_count` z `books.py`; niezgodność → przerwanie
+     z raportem. Wersy: duplikaty niemożliwe (indeks unikalny
+     w module); luka w numeracji albo werset pusty po
+     wyczyszczeniu → ostrzeżenie w raporcie, konwersja trwa;
+     werset o numerze 0 → przerwanie (prawie na pewno tytuł
+     wpleciony w numerację; wymaga wglądu człowieka).
+  6. Zapis wyjścia: dokładnie format pliku źródłowego korpusu
+     (BOM UTF-8, końce linii CRLF, wcięcia tabulatorem, escapowanie
+     XML). Atrybuty elementu `bible`: `language` = opis z `info`
+     (pole `description`), `status` = "Konwersja z modułu MyBible:
+     <nazwa pliku>, suma SHA-256: <hash modułu>", `link` = puste
+     (ślad pochodzenia w duchu Z-3; bez znaczników czasu, więc
+     wynik jest powtarzalny).
+  7. Determinizm (w duchu Z-4): ten sam moduł i wersja kodu dają
+     bajt po bajcie identyczny plik wynikowy; pilnuje test.
+  8. Podsumowanie na ekranie: liczba ksiąg, rozdziałów, wersetów,
+     odrzucone księgi, wszystkie ostrzeżenia; kod wyjścia 0
+     (sukces) / 1 (błąd).
+- **Kroki wdrożenia (dla agenta implementującego):**
+  1. `app/convert` z CLI i walidacją wejścia;
+  2. czyszczenie tekstu (pkt 4) z jawną listą dozwolonych tagów;
+  3. mapowanie ksiąg i walidacja numeracji (pkt 3, 5);
+  4. zapis XML w formacie Beblia (pkt 6);
+  5. testy jednostkowe: czyszczenie (tagi, encje, białe znaki),
+     mapowanie nazw, testament, determinant wyjścia (na atrapach
+     SQLite budowanych w samym teście; prawdziwy moduł BG1875
+     jest gitignored w `data/`, jak korpus SNP);
+  6. test akceptacyjny: mała, deterministyczna atrapa modułu →
+     konwersja → porównanie z oczekiwanym plikiem XML bajt po
+     bajcie;
+  7. pełny cykl: implementacja → statyczna analiza + testy →
+     przegląd dialektyczny → refaktoryzacja → statyczna analiza
+     + testy; osobny commit z ID (`feat(cr-18): ...`).
+- **Zakres (czego NIE dotyczy):** ładowania wyniku do Qdrant
+  (zwykłe `python -m app.load` na pliku wyjściowym); architektury
+  wielu przekładów w bazie (osobne kolekcje; osobne CR); rozszerzenia
+  `ascii_fold` o literę é (osobne CR; do czasu jego przyjęcia
+  zapytanie bez ogonków "potem" nie trafi w "Potém" przez
+  `bm25_ascii`, znane i udokumentowane); formatu OSIS (kolejny CR,
+  gdy potrzebne); natywny MySword jest objęty zakresem zgodnie
+  z „Ustaleniem z weryfikacji"; zmian w SPEC-LOAD
+  i SPEC-SEARCH (konwerter działa PRZED loaderem i niczego
+  w nich nie dotyka).
+- **Wpływ na specyfikację:** brak zmian w SPEC-LOAD i SPEC-SEARCH
+  (zamrożone). Przy następnej rewizji do rozważenia: osobny
+  dokument SPEC-CONVERT spisany z tego CR (decyzja użytkownika;
+  do tego czasu CR jest samodzielnym źródłem wymagań konwertera).
+- **Uzasadnienie:** droga do bazy wiedzie przez plik XML, więc
+  konwerter to jedyny brakujący element; format modułu
+  zweryfikowany (schemat, numeracja PalmBible+, HTML w tekście),
+  a biblioteka `sqlite3` jest w bibliotece standardowej, więc
+  konwerter nie narusza ADR-11; zasada "przerywaj głośno"
+  (nierozpoznany tag, niezgodna liczba rozdziałów, werset 0)
+  zamiast cichego zanieczyszczenia tekstu jest spójna z W-9
+  i zasadą jawnej korekty.
+- **Ryzyko:** zestaw tagów w BG1875 został potwierdzony 2026-12-28
+  (patrz „Ustalenie z weryfikacji"; kontrola ręczna pierwszej
+  konwersji: porównanie Rdz 1 ze źródłem OSIS projektu); inne moduły
+  mogą zawierać nieznany tag → przerwanie z próbką wersetu
+  (dopisanie tagu do listy = nowe zgłoszenie CR); nazwy ksiąg w modułach mogą odbiegać od
+  `books.py` (mapowanie po nazwach z tabelą wyjątków zamiast
+  ślepego mapowania numerów); przekłady z inną wersyfikacją
+  przerwią konwersję na warunku liczby rozdziałów (celowe:
+  dane niezgodne z tabelą ksiąg nie mogą wejść do bazy cicho).
