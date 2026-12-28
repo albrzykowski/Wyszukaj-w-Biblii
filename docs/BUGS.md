@@ -137,7 +137,10 @@ Jeden błąd = jedna sekcja; status aktualizujemy w miejscu
 
 ## BUG-7 | 2026-12-28 | Atrybut `hidden` nie działa wizualnie (CSS nadpisuje)
 
-- **Status:** otwarte (plan: `pentest-bug7-hidden-css.md`).
+- **Status:** NAPRAWIONY (2026-12-28; globalna reguła
+  `[hidden] { display: none !important; }` w `styles.css` + test strażniczy
+  `tests/unit/test_css_rules.py`; wdrożone w kontenerze `92e1ac1`,
+  potwierdzone przez użytkownika).
 - **Objaw:** komunikaty statusów (np. „nic nie znaleziono") zostają
   na ekranie po powrocie wyników (przy zmianie trybów i filtrów);
   legenda podkreśleń, paginacja i pasek „szukaj w rozdziale" nigdy
