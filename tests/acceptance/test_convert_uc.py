@@ -1,0 +1,128 @@
+"""CR-18 acceptance: real CLI conversion -> byte-exact Beblia XML."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from app.load.xml_parser import parse_bible_xml
+from tests.convert_fixtures import make_mybible_module, make_mysword_module
+
+pytestmark = pytest.mark.acceptance
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _cli(*args: str) -> subprocess.CompletedProcess[str]:
+    env = {**os.environ, "PYTHONPATH": str(REPO_ROOT)}
+    return subprocess.run(
+        [sys.executable, "-m", "app.convert", *args],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_cr18_acceptance_mysword_cli_byte_exact(tmp_path: Path) -> None:
+    src = make_mysword_module(
+        tmp_path / "BG-sample.bbl.mybible",
+        [
+            (
+                31,
+                1,
+                1,
+                "<TS>Obadiasz<Ts><RF q=*>Ref<Rf>Pan <b>rzekł</b> &amp; <br/>  &nbsp; widział.",
+            ),
+            (63, 1, 1, "Bóg <i>umiłował</i><RF q=†>1 Jan 4:9<Rf> nas."),
+        ],
+        description="BG Sample 1875",
+    )
+    dst = tmp_path / "out.xml"
+    run = _cli(f"--input={src}", f"--output={dst}")
+    assert run.returncode == 0, run.stderr
+    assert "Converted 2 books" in run.stdout
+    assert "Removed markup blocks: 3" in run.stdout
+
+    digest = hashlib.sha256(src.read_bytes()).hexdigest()
+    expected = (
+        "\ufeff"
+        '<?xml version="1.0" encoding="UTF-8"?>\r\n'
+        '<bible language="BG Sample 1875" '
+        f'status="Konwersja z modułu MyBible: BG-sample.bbl.mybible, suma SHA-256: {digest}" '
+        'link="">\r\n'
+        '\t<testament name="Old">\r\n'
+        '\t\t<book number="31">\r\n'
+        '\t\t\t<chapter number="1">\r\n'
+        '\t\t\t\t<verse number="1">Pan rzekł &amp; widział.</verse>\r\n'
+        '\t\t\t</chapter>\r\n'
+        '\t\t</book>\r\n'
+        '\t</testament>\r\n'
+        '\t<testament name="New">\r\n'
+        '\t\t<book number="63">\r\n'
+        '\t\t\t<chapter number="1">\r\n'
+        '\t\t\t\t<verse number="1">Bóg umiłował nas.</verse>\r\n'
+        '\t\t\t</chapter>\r\n'
+        '\t\t</book>\r\n'
+        '\t</testament>\r\n'
+        '</bible>\r\n'
+    )
+    assert dst.read_bytes() == expected.encode("utf-8")
+
+    records = parse_bible_xml(dst)
+    assert [(r.book_number, r.chapter, r.verse, r.text) for r in records] == [
+        (31, 1, 1, "Pan rzekł & widział."),
+        (63, 1, 1, "Bóg umiłował nas."),
+    ]
+
+    second = tmp_path / "out2.xml"
+    assert _cli(f"--input={src}", f"--output={second}").returncode == 0
+    assert second.read_bytes() == dst.read_bytes()
+
+
+def test_cr18_acceptance_mybible_cli_and_error_exit(tmp_path: Path) -> None:
+    src = make_mybible_module(
+        tmp_path / "mb.mybible",
+        [(310, 1, 1, "<b>Obadjasz</b> &lt; <u>1</u>")],
+        [(310, "Ob", "Abdiasz"), (680, "3 Mach", "Trzecia Księga Machabejska")],
+        description="MyBible Sample",
+    )
+    dst = tmp_path / "out.xml"
+    run = _cli(f"--input={src}", f"--output={dst}")
+    assert run.returncode == 0, run.stderr
+    assert "Rejected books: 680 (3 Mach / Trzecia Księga Machabejska)" in run.stdout
+    assert '<verse number="1">Obadjasz &lt; 1</verse>' in dst.read_text(encoding="utf-8-sig")
+
+    bad = tmp_path / "bad.mybible"
+    bad.write_bytes(b"not sqlite")
+    failed = _cli(f"--input={bad}", f"--output={tmp_path / 'bad.xml'}")
+    assert failed.returncode == 1
+    assert "error:" in failed.stderr
+
+
+@pytest.mark.real_e2e
+def test_cr18_real_bg1875_module(tmp_path: Path) -> None:
+    src = REPO_ROOT / "data" / "BG1875.bbl.mybible"
+    if not src.is_file():
+        pytest.skip("data/BG1875.bbl.mybible not available")
+    dst = tmp_path / "bg1875.xml"
+    run = _cli(f"--input={src}", f"--output={dst}")
+    assert run.returncode == 0, run.stderr
+    assert "Converted 66 books, 1189 chapters, 31171 verses." in run.stdout
+    assert "Removed markup blocks: 8546" in run.stdout
+    records = parse_bible_xml(dst)
+    by_ref = {(r.book_number, r.chapter, r.verse): r.text for r in records}
+    assert by_ref[(1, 1, 1)] == "Na początku stworzył Bóg niebo i ziemię."
+    assert (
+        by_ref[(43, 3, 16)]
+        == "Albowiem tak Bóg umiłował świat, że Syna swego jednorodzonego dał, "
+        "aby każdy, kto weń wierzy, nie zginął, ale miał żywot wieczny."
+    )
+    assert "<RF" not in dst.read_text(encoding="utf-8-sig")
+    assert "<TS" not in dst.read_text(encoding="utf-8-sig")
