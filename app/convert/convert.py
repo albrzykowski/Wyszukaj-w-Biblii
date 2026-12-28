@@ -85,7 +85,9 @@ class CleanedVerse:
     verse: int
     text: str
     dropped_blocks: int
+    stripped_markers: int
     warning: str
+    deduplicated: bool = False
 
 
 @dataclass(slots=True)
@@ -96,12 +98,16 @@ class Report:
     rejected_books: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     dropped_blocks: int = 0
+    stripped_markers: int = 0
+    deduplicated: int = 0
 
     def summary(self) -> str:
         lines = [
             f"Converted {self.books} books, {self.chapters} chapters, {self.verses} verses.",
             f"Rejected books: {', '.join(self.rejected_books) if self.rejected_books else 'none'}",
             f"Removed markup blocks: {self.dropped_blocks}",
+            f"Stripped markers: {self.stripped_markers}",
+            f"Deduplicated verses: {self.deduplicated}",
             f"Warnings: {len(self.warnings)}",
             *self.warnings,
         ]
@@ -115,7 +121,7 @@ def convert_module(input_path: str | Path, output_path: str | Path) -> Report:
     module = read_module(src)
     book_map = map_books(module)
     cleaned = _clean_verses(module.verses, book_map, module.fmt)
-    books = _validate_and_group(cleaned)
+    books, chapter_warnings = _validate_and_group(cleaned)
 
     language = _clean_description(module.language)
     status = (
@@ -128,8 +134,10 @@ def convert_module(input_path: str | Path, output_path: str | Path) -> Report:
         chapters=sum(len(b.chapters) for b in books),
         verses=sum(len(c.verses) for b in books for c in b.chapters),
         rejected_books=book_map.rejected,
-        warnings=[c.warning for c in cleaned if c.warning],
+        warnings=[c.warning for c in cleaned if c.warning] + chapter_warnings,
         dropped_blocks=sum(c.dropped_blocks for c in cleaned),
+        stripped_markers=sum(c.stripped_markers for c in cleaned),
+        deduplicated=sum(1 for c in cleaned if c.deduplicated),
     )
 
 
@@ -198,8 +206,13 @@ def _clean_verses(
                 f"Verse number {raw.verse} in book {number}, chapter {raw.chapter}"
             )
         result = clean_text(raw.text, fmt)
+        text, deduplicated = result.text, False
+        if result.markers and text:
+            collapsed = _deduplicate(text)
+            if collapsed is not None:
+                text, deduplicated = collapsed, True
         warning = ""
-        if not result.text:
+        if not text:
             warning = f"Empty verse skipped: book {number}, {raw.chapter},{raw.verse}"
         elif cleaned and cleaned[-1].book == number and cleaned[-1].chapter == raw.chapter:
             previous_verse = cleaned[-1].verse
@@ -212,13 +225,32 @@ def _clean_verses(
                 )
         cleaned.append(
             CleanedVerse(
-                number, raw.chapter, raw.verse, result.text, result.dropped_blocks, warning
+                number,
+                raw.chapter,
+                raw.verse,
+                text,
+                result.dropped_blocks,
+                result.markers,
+                warning,
+                deduplicated,
             )
         )
     return cleaned
 
 
-def _validate_and_group(cleaned: list[CleanedVerse]) -> list[OutputBook]:
+def _deduplicate(text: str) -> str | None:
+    """Collapse 'A A' (exact double, with or without a space) to A."""
+    half = len(text) // 2
+    if half and text[:half] == text[half:]:
+        return text[:half]
+    if len(text) % 2 == 1 and text[half] == " " and text[:half] == text[half + 1 :]:
+        return text[:half]
+    return None
+
+
+def _validate_and_group(
+    cleaned: list[CleanedVerse],
+) -> tuple[list[OutputBook], list[str]]:
     by_book: dict[int, dict[int, list[OutputVerse]]] = defaultdict(lambda: defaultdict(list))
     chapters_present: dict[int, set[int]] = defaultdict(set)
     for item in cleaned:
@@ -226,24 +258,34 @@ def _validate_and_group(cleaned: list[CleanedVerse]) -> list[OutputBook]:
         if item.text:
             by_book[item.book][item.chapter].append(OutputVerse(item.verse, item.text))
 
-    mismatches = []
+    warnings: list[str] = []
     for number, chapters in sorted(chapters_present.items()):
         expected = chapter_count(number)
-        if len(chapters) != expected or max(chapters) > expected:
-            mismatches.append(f"book {number}: {len(chapters)} chapters, expected {expected}")
-    if mismatches:
-        raise ConversionError("Chapter count mismatch: " + "; ".join(mismatches))
+        keys = sorted(chapters)
+        # A missing chapter in the middle is data corruption; a different total
+        # count (contiguous numbering) is just a different versification.
+        missing = [c for c in range(keys[0], keys[-1] + 1) if c not in chapters]
+        if missing:
+            raise ConversionError(f"Book {number}: missing chapters {missing}")
+        if len(keys) != expected or keys[-1] != expected:
+            warnings.append(
+                f"Book {number}: {len(keys)} chapters, expected {expected}"
+                " (different versification)"
+            )
 
-    return [
+    books = [
         OutputBook(
             number,
             [
-                OutputChapter(chapter, by_book[number][chapter])
-                for chapter in sorted(by_book[number])
+                # A chapter whose every verse is empty still keeps its place
+                # (the corpus itself has an empty chapter: Ml 4 in SNP 2018).
+                OutputChapter(chapter, by_book[number].get(chapter, []))
+                for chapter in sorted(chapters_present[number])
             ],
         )
-        for number in sorted(by_book)
+        for number in sorted(chapters_present)
     ]
+    return books, warnings
 
 
 def _clean_description(description: str) -> str:

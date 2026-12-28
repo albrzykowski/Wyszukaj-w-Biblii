@@ -93,18 +93,98 @@ def test_cr18_convert_mybible_end_to_end(tmp_path) -> None:
     assert '<verse number="1">Bóg &lt; &amp; 1 jest</verse>' in dst.read_text(encoding="utf-8-sig")
 
 
-def test_cr18_verse_zero_and_chapter_mismatch_abort(tmp_path) -> None:
+def test_cr18_verse_zero_and_missing_chapter_abort(tmp_path) -> None:
     src = make_mysword_module(tmp_path / "v0.mybible", [(31, 1, 0, "tytuł")])
     with pytest.raises(ConversionError, match="Verse number 0"):
+        convert_module(src, tmp_path / "out.xml")
+
+    # Missing chapter in the middle of a book is data corruption -> abort.
+    src = make_mysword_module(tmp_path / "gap.mybible", [(43, 1, 1, "a"), (43, 3, 1, "c")])
+    with pytest.raises(ConversionError, match=r"missing chapters \[2\]"):
         convert_module(src, tmp_path / "out.xml")
 
     src = make_mysword_module(tmp_path / "c0.mybible", [(31, 0, 1, "tytuł"), (31, 1, 1, "a")])
     with pytest.raises(ConversionError, match="Chapter number 0"):
         convert_module(src, tmp_path / "out.xml")
 
-    src = make_mysword_module(tmp_path / "bad.mybible", [(31, 1, 1, "a"), (31, 2, 1, "b")])
-    with pytest.raises(ConversionError, match="Chapter count mismatch"):
-        convert_module(src, tmp_path / "out.xml")
+
+def test_cr18_chapter_count_mismatch_is_warning(tmp_path) -> None:
+    # NBG-style versification: Joel with 4 chapters (books.py expects 3).
+    src = make_mysword_module(
+        tmp_path / "jl.mybible",
+        [(29, c, 1, f"w{c}") for c in (1, 2, 3, 4)],
+    )
+    report = convert_module(src, tmp_path / "out.xml")
+    assert report.chapters == 4
+    assert report.warnings == ["Book 29: 4 chapters, expected 3 (different versification)"]
+
+
+def test_cr18_empty_chapter_keeps_its_place(tmp_path) -> None:
+    # Mirror of the corpus precedent: Ml 4 empty in SNP 2018.
+    src = make_mysword_module(
+        tmp_path / "ml.mybible",
+        [(39, 1, 1, "a"), (39, 2, 1, "b"), (39, 3, 1, "c"), (39, 4, 1, "<CM>")],
+    )
+    report = convert_module(src, tmp_path / "out.xml")
+    assert report.chapters == 4
+    assert report.verses == 3
+    assert report.warnings == ["Empty verse skipped: book 39, 4,1"]
+    content = (tmp_path / "out.xml").read_bytes().decode("utf-8-sig")
+    assert '<chapter number="4">\r\n\t\t\t</chapter>' in content
+
+
+def test_cr18_marker_deduplication(tmp_path) -> None:
+    src = make_mysword_module(
+        tmp_path / "bw.mybible",
+        [
+            # single-chapter books (Ab, Flm, 2 J, 3 J) avoid versification warnings
+            # exact double with separator -> collapsed
+            (31, 1, 1, "Pokój <CM> Pokój <CM>"),
+            # exact double without separator -> collapsed
+            (57, 1, 1, "<CM>abab"),
+            # marker but NOT a double -> kept as-is
+            (63, 1, 1, "a <CM> b"),
+            # marker only -> empty verse warning
+            (64, 1, 1, "<CM> "),
+        ],
+    )
+    report = convert_module(src, tmp_path / "out.xml")
+    assert report.stripped_markers == 5
+    assert report.deduplicated == 2
+    assert report.books == 4
+    assert report.chapters == 4
+    assert report.verses == 3
+    assert report.warnings == ["Empty verse skipped: book 64, 1,1"]
+    content = (tmp_path / "out.xml").read_bytes().decode("utf-8-sig")
+    assert '<verse number="1">Pokój</verse>' in content
+    assert '<verse number="1">ab</verse>' in content
+    assert '<verse number="1">a b</verse>' in content
+    # book 64 has only an empty verse: empty book element keeps the structure
+    assert (
+        '\t\t<book number="64">\r\n'
+        '\t\t\t<chapter number="1">\r\n'
+        '\t\t\t</chapter>\r\n'
+        '\t\t</book>\r\n' in content
+    )
+
+
+def test_cr18_no_dedup_without_marker(tmp_path) -> None:
+    src = make_mysword_module(tmp_path / "dup.mybible", [(31, 1, 1, "abab")])
+    report = convert_module(src, tmp_path / "out.xml")
+    assert report.deduplicated == 0
+    assert "<verse number=\"1\">abab</verse>" in (tmp_path / "out.xml").read_text(
+        encoding="utf-8-sig"
+    )
+
+
+def test_cr18_literal_brackets_survive_conversion(tmp_path) -> None:
+    src = make_mysword_module(
+        tmp_path / "bwp.mybible",
+        [(66, 16, 15, "<Oto przychodzę jak złodziej: czuwaj>. Amen.")],
+    )
+    convert_module(src, tmp_path / "out.xml")
+    content = (tmp_path / "out.xml").read_text(encoding="utf-8-sig")
+    assert "&lt;Oto przychodzę jak złodziej: czuwaj&gt;. Amen." in content
 
 
 def test_cr18_warnings_do_not_stop_conversion(tmp_path) -> None:

@@ -40,15 +40,18 @@ def test_cr18_acceptance_mysword_cli_byte_exact(tmp_path: Path) -> None:
                 1,
                 "<TS>Obadiasz<Ts><RF q=*>Ref<Rf>Pan <b>rzekł</b> &amp; <br/>  &nbsp; widział.",
             ),
-            (63, 1, 1, "Bóg <i>umiłował</i><RF q=†>1 Jan 4:9<Rf> nas."),
+            (63, 1, 1, "Bóg <i>umiłował</i><RF q=†>1 Jan 4:9<Rf> nas. <Oto przychodzę: czuwaj>"),
+            (64, 1, 1, "Pokój <CM> Pokój <CM>"),
         ],
         description="BG Sample 1875",
     )
     dst = tmp_path / "out.xml"
     run = _cli(f"--input={src}", f"--output={dst}")
     assert run.returncode == 0, run.stderr
-    assert "Converted 2 books" in run.stdout
+    assert "Converted 3 books, 3 chapters, 3 verses." in run.stdout
     assert "Removed markup blocks: 3" in run.stdout
+    assert "Stripped markers: 2" in run.stdout
+    assert "Deduplicated verses: 1" in run.stdout
 
     digest = hashlib.sha256(src.read_bytes()).hexdigest()
     expected = (
@@ -67,7 +70,12 @@ def test_cr18_acceptance_mysword_cli_byte_exact(tmp_path: Path) -> None:
         '\t<testament name="New">\r\n'
         '\t\t<book number="63">\r\n'
         '\t\t\t<chapter number="1">\r\n'
-        '\t\t\t\t<verse number="1">Bóg umiłował nas.</verse>\r\n'
+        '\t\t\t\t<verse number="1">Bóg umiłował nas. &lt;Oto przychodzę: czuwaj&gt;</verse>\r\n'
+        '\t\t\t</chapter>\r\n'
+        '\t\t</book>\r\n'
+        '\t\t<book number="64">\r\n'
+        '\t\t\t<chapter number="1">\r\n'
+        '\t\t\t\t<verse number="1">Pokój</verse>\r\n'
         '\t\t\t</chapter>\r\n'
         '\t\t</book>\r\n'
         '\t</testament>\r\n'
@@ -78,7 +86,8 @@ def test_cr18_acceptance_mysword_cli_byte_exact(tmp_path: Path) -> None:
     records = parse_bible_xml(dst)
     assert [(r.book_number, r.chapter, r.verse, r.text) for r in records] == [
         (31, 1, 1, "Pan rzekł & widział."),
-        (63, 1, 1, "Bóg umiłował nas."),
+        (63, 1, 1, "Bóg umiłował nas. <Oto przychodzę: czuwaj>"),
+        (64, 1, 1, "Pokój"),
     ]
 
     second = tmp_path / "out2.xml"
@@ -189,3 +198,62 @@ def test_cr18_real_poznanska_and_pubg_modules(tmp_path: Path) -> None:
         assert "Warnings: 0" in run.stdout
         assert f'language="{expected_language}"' in dst.read_text(encoding="utf-8-sig")
         assert len(parse_bible_xml(dst)) == 31102
+
+
+@pytest.mark.real_e2e
+def test_cr18_real_warszawska_module(tmp_path: Path) -> None:
+    src = REPO_ROOT / "data" / "Biblia Warszawska.bbl.mybible"
+    if not src.is_file():
+        pytest.skip("data/Biblia Warszawska.bbl.mybible not available")
+    dst = tmp_path / "bw.xml"
+    run = _cli(f"--input={src}", f"--output={dst}")
+    assert run.returncode == 0, run.stderr
+    assert "Converted 66 books, 1189 chapters, 31014 verses." in run.stdout
+    assert "Stripped markers: 805" in run.stdout
+    assert "Deduplicated verses: 714" in run.stdout
+    assert "Warnings: 88" in run.stdout
+    records = parse_bible_xml(dst)
+    by_ref = {(r.book_number, r.chapter, r.verse): r.text for r in records}
+    # duplicated module text collapsed around <CM>
+    assert (
+        by_ref[(1, 9, 9)]
+        == "Oto Ja, Ja ustanawiam przymierze moje z wami i z potomstwem waszym po was,"
+    )
+    assert (66, 22, 21) not in by_ref or "Amen" in by_ref[(66, 22, 21)]
+    # chapter made only of empty verses keeps its place (empty chapter element,
+    # BW Ml 4 — same precedent as Ml 4 in the SNP corpus)
+    assert '<chapter number="4">\r\n\t\t\t</chapter>' in dst.read_bytes().decode("utf-8-sig")
+
+
+@pytest.mark.real_e2e
+def test_cr18_real_warszawsko_praska_module(tmp_path: Path) -> None:
+    src = REPO_ROOT / "data" / "Biblia Warszawsko-Praska.bbl.mybible"
+    if not src.is_file():
+        pytest.skip("data/Biblia Warszawsko-Praska.bbl.mybible not available")
+    dst = tmp_path / "bwp.xml"
+    run = _cli(f"--input={src}", f"--output={dst}")
+    assert run.returncode == 0, run.stderr
+    assert "Converted 66 books, 1189 chapters, 31102 verses." in run.stdout
+    assert "Warnings: 0" in run.stdout
+    records = parse_bible_xml(dst)
+    by_ref = {(r.book_number, r.chapter, r.verse): r.text for r in records}
+    assert by_ref[(66, 16, 15)].startswith("<Oto przychodzę jak złodziej:")
+    assert "&lt;Oto przychodzę jak złodziej:" in dst.read_bytes().decode("utf-8-sig")
+
+
+@pytest.mark.real_e2e
+def test_cr18_real_nbg_module(tmp_path: Path) -> None:
+    src = REPO_ROOT / "data" / "nbgpolishbible.bbl.mybible"
+    if not src.is_file():
+        pytest.skip("data/nbgpolishbible.bbl.mybible not available")
+    dst = tmp_path / "nbg.xml"
+    run = _cli(f"--input={src}", f"--output={dst}")
+    assert run.returncode == 0, run.stderr
+    assert "Converted 66 books, 1189 chapters, 31162 verses." in run.stdout
+    assert "Warnings: 2" in run.stdout
+    assert "Book 29: 4 chapters, expected 3 (different versification)" in run.stdout
+    assert "Book 39: 3 chapters, expected 4 (different versification)" in run.stdout
+    records = parse_bible_xml(dst)
+    by_ref = {(r.book_number, r.chapter, r.verse): r.text for r in records}
+    assert by_ref[(1, 1, 1)] == "Na początku Bóg stworzył niebiosa i ziemię."
+    assert by_ref[(29, 4, 21)]  # Joel 4 exists in the Hebrew versification

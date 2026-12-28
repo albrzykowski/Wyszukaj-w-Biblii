@@ -30,6 +30,23 @@ def test_cr18_mysword_drops_module_headings_and_keeps_formatting() -> None:
     assert result.dropped_blocks == 1
 
 
+def test_cr18_mysword_strips_layout_markers_keeping_content() -> None:
+    result = clean_text("a <CM> b <CL> c <CI> d", "mysword")
+    assert result.text == "a b c d"
+    assert result.markers == 2  # <CI> is a spacing tag, not a marker
+
+
+def test_cr18_literal_angle_brackets_are_kept_as_text() -> None:
+    raw = "<Oto przychodzę jak złodziej: Błogosławiony każdy, kto czuwa>. Amen."
+    result = clean_text(raw, "mysword")
+    assert result.text == "<Oto przychodzę jak złodziej: Błogosławiony każdy, kto czuwa>. Amen."
+
+
+def test_cr18_tag_shaped_unknown_tag_still_aborts() -> None:
+    with pytest.raises(ConversionError, match="<Uwaga>"):
+        clean_text("text <Uwaga> dalszy", "mysword")
+
+
 def test_cr18_mysword_accepts_xml_style_drop_close() -> None:
     assert clean_text("a<RF q=*>ref</RF>b", "mysword") == clean_text(
         "a<RF q=*>ref<Rf>b", "mysword"
