@@ -373,3 +373,29 @@ decyzje: ADR-14)*
   strony nie mogą się dublować ani gubić.
 - **Ryzyko:** pełna lista z polami przy wielotysiącowych wynikach
   (~MB) — akceptowane; projekcja pól ogranicza rozmiar.
+
+### CR-17 | 2026-12-28 | Znak dolnego oszacowania liczników (próg głębokości 10 000)
+
+*(przyjęty przez użytkownika 2026-12-28; do wdrożenia — plan:
+`cr17-implementation.md`)*
+
+- **Status:** przyjęty — do wdrożenia.
+- **Problem:** przy zapytaniu z >10 000 trafień (pełny korpus) OBA liczniki
+  (wersety i fragmenty) są dolnym oszacowaniem pokazywanym jak dokładne:
+  counts.verses = 10 000, pager = 400 stron, strony 401+ → „no_matches".
+  W-S-13 („liczba WSZYSTKICH trafień") jest wtedy naruszona; specyfikacja
+  jest tu wewnętrznie sprzeczna (W-S-7 każe ograniczyć ranking do 10 000;
+  „zawsze pełny" licznik wersetów opierał się na count-API nieumiejącym
+  zastosować zapytania — CR-16).
+- **Rozwiązanie:** uczciwy znak dolnego oszacowania: (1) API — gdy ranking
+  sięgnął głębokości, odpowiedź dodaje `counts_capped: true`; (2) GUI —
+  „znaleziono: 10 000+ wersetów…" i „400+ stron"; (3) W-S-13 zyskuje
+  klauzulę dolnego oszacowania.
+- **Wpływ na specyfikację:** W-S-13, W-S-1 (licznik), D-S-1 (pole
+  `counts_capped`), W-S-7 (limit bez zmian).
+- **Uzasadnienie:** dolne oszacowanie z jawnym znakiem to prawda; dolne
+  oszacowanie bez znaku to kłamstwo.
+- **Ryzyko:** brak (jedno porównanie); determinizm zachowany.
+- **Alternatywy odrzucone:** nieograniczona lista rankingowa dla licznika
+  (pełny ranking 31k wersetów na każde żądanie); osobne nieograniczone
+  zliczanie (niemożliwe — count-API nie stosuje zapytania, CR-16).
