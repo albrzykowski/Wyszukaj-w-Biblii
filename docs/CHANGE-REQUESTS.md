@@ -564,3 +564,60 @@ bez zmian w architekturze bazy)*
      → OSTRZEŻENIE, konwersja trwa ( zmiana względem pkt 5:
      różna wersyfikacja jest cechą przekładu, nie błędem
      konwersji; ostrzeżenie zachowuje widoczność).
+
+### CR-19 | 2026-12-28 | Czasowe cofnięcie wyszukiwania sens/oba i embeddings (zostaje tryb słowa)
+
+*(zgłoszone przez użytkownika 2026-12-28: „I want to remove the embedding
+and sens/oba search functionality for the moment. It is complicated and I
+need to rethink it." Decyzje użytkownika z dyskusji planu: parametr `mode`
+usunięty całkowicie — każde żądanie z `mode=` → HTTP 400; kod usunięty
+całkowicie z drzewa roboczego, powrót po przemyśleniu przez odtworzenie
+z historii gita.)*
+
+- **Status:** przyjęty przez użytkownika 2026-12-28 — do wdrożenia
+  (plan: `cr19-remove-sens-oba.md`).
+- **Problem:** ścieżka semantyczna (BGE-M3 + reranker cross-encoder +
+  progi dense) jest złożona, wolna na CPU (reranker 20-38 s na stronę,
+  deployment ma go wyłączonego) i wymaga przemyślenia. Utrzymywanie jej
+  „na pół gwizdka" utrudnia prace nad wyszukiwarką.
+- **Rozwiązanie (cofnięcie funkcji, bez zmian w pozostałych elementach):**
+  1. **Zostaje** wyszukiwanie leksykalne: BM25 raw/lemma/ascii + fuzja RRF
+     (3 wektory sparse), zapas ASCII (CR-1), zapytania bez znaków słownych
+     (CR-13), kreskowane podkreślenia lematów (CR-12 — to nadal BM25),
+     `counts_capped` (CR-17), rozpoznawanie odniesień, widok rozdziału,
+     filtry, paginacja; konwerter (CR-18) nietknięty.
+  2. **Znika** z load: wektor `dense` ze schematu kolekcji (tylko 3 sparse
+     z IDF), model BGE-M3 i custom-rejestracja fastembed (zostaje
+     `Qdrant/bm25` i spaCy); side search: usunięcie `app/search/rerank.py`,
+     gałęzi `sens`, prefetch dense, progów dense, plakietek `sens`/`oba`
+     oraz przełącznika trybów w GUI.
+  3. **API:** parametr `mode` usunięty całkowicie — każde żądanie
+     z `mode=` → HTTP 400 z komunikatem (brak cichego mapowania;
+     spójne z ISSUE-1).
+  4. **Config:** usunięcie `reranker_enabled` i `min_dense_score` z kodu
+     i z `config/search.toml` **w tym samym commicie** (nieznany klucz
+     = błąd startu serwera).
+  5. **Testy:** usunięcie `tests/unit/test_search_rerank.py`; przycięcie
+     testów jednostkowych (embedding/store/service/repository/config/api/
+     shaping) i `test_embeddings.py` (bez BGE-M3); `fakes.py` bez dense
+     i rerankera; testy akceptacyjne i GUI bez trybów; checklist manualny.
+  6. **Dokumentacja:** `README.md`, `AGENTS.md`, wersja 0.8.0 (SemVer);
+     w SPEC-SEARCH reguły W-S-x dotyczące dense/sens/oba oznaczone jako
+     czasowo cofnięte (CR-19) — zmiana w docs wymaga osobnej zgody
+     użytkownika.
+  7. **Przebudowa indeksu (jednorazowa):** zmiana schemy wymaga
+     `python -m app.load --force` (teraz minuty — bez BGE-M3)
+     i ręcznego smoke testu.
+- **Kroki wdrożenia (dla agenta implementującego):** load → search →
+  GUI → testy → docs/wersja → bramki (ruff + unit + acceptance) →
+  przegląd dialektyczny → refaktoryzacja → bramki → `--force` rebuild →
+  commity `feat(cr-19): ...`.
+- **Zakres (czego NIE dotyczy):** konwertera CR-18, loadera poza schemą
+  i embeddings, CR-1/12/13/17 w częściach leksykalnych; formatu API poza
+  parametrem `mode`.
+- **Ryzyko:** powrót funkcji wymaga przebudowy indeksu z dense
+  (pełny load z BGE-M3, godziny na CPU); stare linki z `mode=oba`
+  dostaną HTTP 400 (celowe, jawne); dotychczasowe wyniki z plakietkami
+  sens/oba w GUI przestaną występować.
+- **Wpływ na specyfikację:** SPEC-SEARCH czasowo okrojony (CR-19 ponad
+  W-S-x dotyczących dense/sens); przy powrocie funkcji — nowy CR.
