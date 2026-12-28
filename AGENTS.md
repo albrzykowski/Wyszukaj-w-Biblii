@@ -6,6 +6,7 @@ Bible search engine (Polish, SNP 2018 translation). **Spec-driven repo: `docs/SP
 
 - SPEC-LOAD implemented (base + CR-1 `text_ascii`/`bm25_ascii` + CR-2 batching/parallelism/progress): `app/load/`, CLI `python -m app.load`.
 - SPEC-SEARCH implemented (v0.4): search API + GUI in `app/search/` — Bottle app (`python -m app.search`, dev server `wsgiref`), endpoints `GET /api/search`, `GET /api/chapter`, `GET /api/books`, vanilla-JS GUI in `app/search/static/` (no frameworks). Version 0.7.0.
+- CR-18 implemented (`6e2b6ea`): `app/convert/`, CLI `python -m app.convert` (MyBible/MySword SQLite → Beblia XML, stdlib only).
 - Tooling exists: `pyproject.toml`, `docker-compose.yml` (Qdrant), `shell.nix`. No CI.
 - Implement one spec/CR at a time; W-x/Z-x/D-x IDs and CR sections are the acceptance criteria.
 

@@ -414,8 +414,7 @@ dostępny do wglądu i zweryfikowany bezpośrednio — patrz pkt „Ustalenie
 z weryfikacji"; zakres na wyraźne polecenie użytkownika: TYLKO konwerter,
 bez zmian w architekturze bazy)*
 
-- **Status:** przyjęty przez użytkownika 2026-12-28 — do wdrożenia
-  (plan: `cr18-implementation.md`).
+- **Status:** wdrożony 2026-12-28 (`6e2b6ea`; plan: `cr18-implementation.md`).
 - **Ustalenie z weryfikacji (2026-12-28):** `data/BG1875.bbl.mybible`,
   mimo rozszerzenia `.mybible`, jest modułem **MySword** (tabele
   `Bible(Book, Chapter, Verse, Scripture)` i `Details`; numery ksiąg

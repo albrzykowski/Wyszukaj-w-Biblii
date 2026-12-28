@@ -47,6 +47,22 @@ Projekt pozwala na przeszukiwanie Pisma Świętego (przekład SNP 2018).
    collection_size: 31102
    ```
 
+## Konwersja modułów MyBible / MySword (CR-18)
+
+Moduły SQLite (`.mybible`, także pliki MySword z tym rozszerzeniem, jak
+`data/BG1875.bbl.mybible`) można zamienić na XML w formacie Beblia,
+który przyjmuje `python -m app.load`:
+
+```bash
+python -m app.convert --input=data/BG1875.bbl.mybible --output=/tmp/bg1875.xml
+python -m app.load --source-file=/tmp/bg1875.xml
+```
+
+Konwerter wykrywa format po tabelach, usuwa formatowanie oraz przypisy
+i nagłówki MySword (`<RF>`, `<TS>`), odrzuca księgi spoza kanonu 66 ksiąg
+i wypisuje raport (w tym ostrzeżenia i liczbę usuniętych bloków).
+Wynik jest deterministyczny; źródło jest otwierane tylko do odczytu.
+
 ## Sprawdzanie wpisów w bazie
 
 Baza Qdrant działa pod adresem `http://localhost:6333`. Liczbę wpisów
