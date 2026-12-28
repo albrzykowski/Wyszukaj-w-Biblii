@@ -622,3 +622,20 @@ z historii gita.)*
   sens/oba w GUI przestaną występować.
 - **Wpływ na specyfikację:** SPEC-SEARCH czasowo okrojony (CR-19 ponad
   W-S-x dotyczących dense/sens); przy powrocie funkcji — nowy CR.
+
+### CR-20 | 2026-12-28 | Jedna warstwa testów na zachowanie + redukcja boilerplate'u
+
+*(zaakceptowane przez użytkownika 2026-12-28 — „Yes" na propozycję Tier 1
+z analizy redukcji kodu; konwerter zostaje w repo)*
+
+- **Zakres:** usunięcie duplikacji testowej między warstwami (jednostkowe
+  z atrapami vs akceptacyjne na realnych wejściach pokrywają te same
+  zachowania), zlanie mikro-modułów w konsumujące je pliki, skrócenie
+  komentarzy w testach. BEZ zmian zachowania (Z-x/W-x nietknięte),
+  bez cięcia funkcji (CR-12/17/18 zostają).
+- **Zasada:** akceptacja (realne wejścia: CLI, HTTP, Qdrant, jsdom)
+  jest bramką specyfikacji; testy jednostkowe zostają wyłącznie dla
+  czystej logiki, której akceptacja nie widzi (parsowanie odniesień,
+  czyszczenie tekstu, walidacje brzegowe).
+- **Wynik:** repo bez utraty pokrycia zewnętrznego, mniejszy koszt
+  utrzymania testów.
