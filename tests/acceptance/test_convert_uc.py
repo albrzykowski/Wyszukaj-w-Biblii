@@ -170,3 +170,22 @@ def test_cr18_real_bt5_module(tmp_path: Path) -> None:
     content = dst.read_text(encoding="utf-8-sig")
     assert "<br>" not in content
     assert "\xa0" not in content
+
+
+@pytest.mark.real_e2e
+def test_cr18_real_poznanska_and_pubg_modules(tmp_path: Path) -> None:
+    for name, expected_language, expected_blocks in (
+        ("Biblia_Poznanska.bbl.mybible", "Biblia poznanska - z apokryfami v.1.5", 0),
+        ("pubg.bbl.mybible", "Uwspółcześniona Biblia Gdańska", 116),
+    ):
+        src = REPO_ROOT / "data" / name
+        if not src.is_file():
+            pytest.skip(f"data/{name} not available")
+        dst = tmp_path / f"{name}.xml"
+        run = _cli(f"--input={src}", f"--output={dst}")
+        assert run.returncode == 0, run.stderr
+        assert "Converted 66 books, 1189 chapters, 31102 verses." in run.stdout
+        assert f"Removed markup blocks: {expected_blocks}" in run.stdout
+        assert "Warnings: 0" in run.stdout
+        assert f'language="{expected_language}"' in dst.read_text(encoding="utf-8-sig")
+        assert len(parse_bible_xml(dst)) == 31102
