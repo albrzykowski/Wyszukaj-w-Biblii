@@ -1104,3 +1104,37 @@ zapytanie, rejestr SNP 2018 + BG1875, pole `bible` w payload)*
   (mieszanie rankingów z różnych przestrzeni IDF to osobny CR).
 - **Uwaga:** BUG-8 (brak Jl 3,6-21 w pliku SNP 2018) pozostaje wadą
   danych źródłowych; wybór BG1875 (pełny Jl 3) pozwala obejść brak.
+
+### CR-27 | 2026-12-30 | Widoczne, nieaktywne opcje w trybie „formy"
+
+*(zgłoszone przez użytkownika 2026-12-30: „When I switch to 'formy'
+mode I want to see this options but first should be checked and second
+uncheck and also both should be inactive - unavailable for chenge";
+kolejność: po CR-26)*
+
+- **Status:** przyjęty, do wdrożenia (plan:
+  `cr27-forms-mode-disabled-options.md` poza repo); **nie wdrożony**
+  na życzenie użytkownika (2026-12-30).
+- **Zakres (wyłącznie GUI, bez zmian w API i backendzie):** w trybie
+  „formy" oba checkboxy opcji pozostają **widoczne, lecz zablokowane**
+  (`disabled`):
+  - „bez rozróżniania wielkości liter" — **zaznaczona**,
+  - „bez ogonków" — **odznaczona**.
+  W trybie „dokładnie" oba pola są aktywne i zachowują wybór
+  użytkownika (przejście `dokładnie → formy → dokładnie` nie gubi
+  jego stanu). Zmiana trybu nadal nie odpala wyszukiwania (CR-24);
+  opcje pozostają wyłączne dla `exact` w API (CR-23).
+- **Uzasadnienie:** stany te są faktyczną, sztywną semantyką trybu
+  „formy" (lematyzacja ignoruje wielkość liter; `text_lemma` nie ma
+  składania ogonków, `forms_ascii` usunięty w CR-23). Zamiast ukrywać
+  checkboxy, GUI pokazuje ich niezmienność wprost — uczciwość
+  interfejsu bez zmiany zachowania wyszukiwania.
+- **Pliki:** `app.js` (synchronizacja stanu przy zmianie trybu,
+  zapamiętanie stanu dla „dokładnie"), `styles.css` (wyszarzenie
+  `input:disabled` + etykiety, `cursor: not-allowed`); `index.html`
+  bez zmian; testy jsdom + punkt w checklist manualnym.
+- **Wersja:** 0.12.1 (po CR-26 na 0.12.0); commit `feat(cr-27): ...`.
+- **Antyteza:** ukrywanie opcji w „formy" (status quo z CR-23) —
+  odrzucona przez użytkownika; zablokowane pole komunikuje regułę
+  bez konieczności sięgania do specyfikacji. Ryzyko próby kliknięcia
+  w nieaktywne pole mitygowane wyszarzeniem.
