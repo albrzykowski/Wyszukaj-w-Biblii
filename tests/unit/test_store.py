@@ -109,15 +109,17 @@ def test_cr21_ensure_collection_schema_two_sparse_four_text_indexes(monkeypatch)
 
     indexes = [c for c in client.calls if c[0] == "create_payload_index"]
     assert [c[1]["field_name"] for c in indexes] == list(TEXT_INDEX_FIELDS)
-    # CR-23: three text fields (text_lemma_ascii removed); text_ascii keeps
-    # ascii_folding + scoring (Option B ranking for ignore_diacritics).
+    # CR-23: three text fields (text_lemma_ascii removed). BUG-11: scoring on
+    # ALL text indexes (so TextQuery ranking works as a fallback when sparse
+    # query vectors are empty, e.g. ultra-common short words like "on").
+    # Only text_ascii is folded (ignore_diacritics option).
     by_field = {c[1]["field_name"]: c[1]["field_schema"] for c in indexes}
-    plain = ("TextIndexParams", {"type": "text", "tokenizer": "word", "lowercase": True,
-                                 "ascii_folding": None, "scoring": None})
+    scored = ("TextIndexParams", {"type": "text", "tokenizer": "word", "lowercase": True,
+                                  "ascii_folding": None, "scoring": True})
     folded = ("TextIndexParams", {"type": "text", "tokenizer": "word", "lowercase": True,
                                   "ascii_folding": True, "scoring": True})
-    assert by_field["text"] == plain
-    assert by_field["text_lemma"] == plain
+    assert by_field["text"] == scored
+    assert by_field["text_lemma"] == scored
     assert by_field["text_ascii"] == folded
     assert all(c[1]["wait"] is True for c in indexes)
 

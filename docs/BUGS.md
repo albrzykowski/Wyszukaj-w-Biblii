@@ -214,8 +214,9 @@ Jeden błąd = jedna sekcja; status aktualizujemy w miejscu
 
 ## BUG-11 | 2026-12-28 | Pusty wektor zapytania anuluje działający recall (krótkie słowa)
 
-- **Status:** NOWY (2026-12-28) — naprawa **wstrzymana decyzją
-  użytkownika** (plan: `bug11-empty-sparse-query.md` poza repo).
+- **Status:** NAPRAWIONY (2026-12-29; `app/load/store.py`,
+  `app/search/repository.py` + testy regresyjne; mały korpus przebudowany,
+  wdrożone w kontenerze, zweryfikowane live).
 - **Objaw:** `?q=On&match=exact` zwraca `no_matches`, mimo że Rdz 1,16
   zawiera „Utworzył **On** również gwiazdy." (próbka Rdz 1–2, Wj 1–2).
 - **Diagnoza (empiryczna):** recall DZIAŁA (MatchText „on" → 6 wersetów),
@@ -228,12 +229,14 @@ Jeden błąd = jedna sekcja; status aktualizujemy w miejscu
 - **Klasa błędu:** ta sama co Opcja B (etap rankingu wektorowego anuluje
   działający filtr przypomnienia); dotyczy krótkich/częstych słów
   („on", „ona", „ja", „ty"…) i obu trybów.
-- **Naprawa (zaplanowana, nie wdrażana):** `scoring: true` na wszystkich
-  trzech indeksach tekstowych; w `ranking`: oba wektory puste → ranking
-  `TextQuery` na polu trybu; jeden niepusty → RRF z jednego niepustego
-  prefetcha; przebudowa małego korpusu + smoke krótkich słów.
-- **Uwaga:** port 8000 serwuje INNĄ aplikację (GUI z `data-theme`,
-  nie nasz kod) — możliwa druga instancja projektu; nasz kontener: 8080.
+- **Naprawa:** `scoring: true` na wszystkich trzech indeksach tekstowych;
+  w `ranking`: oba wektory zapytania puste → ranking `TextQuery` na polu
+  trybu (`spec.field`) z zachowanym filtrem przypomnienia; jeden niepusty
+  → RRF z jednego niepustego prefetcha; oba niepuste → RRF bez zmian.
+  Przebudowa małego korpusu + smoke: „On"/exact → Rdz 1,16 i Rdz 2,3
+  (twarda weryfikacja wielkości litery); „on" → 4 trafienia; „On" +
+  `ignore_case` → 6; „ja" → Wj 2,9; „Bóg" i `forms`/`ignore_diacritics`
+  bez regresji; bramki unit + acceptance + ruff przechodzą.
 
 ## BUG-8 | 2026-12-28 | Korpus SNP 2018 nie zawiera treści Jl 3:6-21 (hebr. Jl 4)
 

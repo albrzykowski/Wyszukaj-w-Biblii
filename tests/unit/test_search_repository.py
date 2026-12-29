@@ -174,6 +174,54 @@ def test_cr23_exact_with_diacritics_option_ranks_via_text_query() -> None:
     assert client2.calls[0]["query"] == models.FusionQuery(fusion=models.Fusion.RRF)
 
 
+def test_bug11_empty_sparse_vectors_fall_back_to_text_query() -> None:
+    # BUG-11: an ultra-common short word ("on") can produce empty sparse query
+    # vectors (all weights zero) — vector search then returns nothing and
+    # voids the working recall filter. Fall back to TextQuery on the mode's
+    # payload text index (ranking stays consistent with Option B).
+    client = FakeQdrantClient(
+        points=[_Point(id="p1", score=0.3, payload={"reference": "Rdz 1,16"})]
+    )
+    repo = SearchRepository(client)
+    empty = QueryVectors(
+        normalized="on",
+        bm25_raw={"indices": [], "values": []},
+        bm25_lemma={"indices": [], "values": []},
+        lemma_query="on",
+    )
+    spec = MatchSpec(mode="exact", field="text", needle="On", tokens=["On"])
+
+    hits = repo.ranking(query=empty, spec=spec)
+
+    call = client.calls[0]
+    assert call["query"] == models.TextQuery(text="On")
+    assert call["using"] == "text"
+    assert "prefetch" not in call
+    # recall filter is still attached (AND of query words on the field)
+    qfilter = call["query_filter"]
+    match_conditions = [(c.key, c.match.text) for c in qfilter.must if hasattr(c.match, "text")]
+    assert match_conditions == [("text", "on")]
+    assert [h.point_id for h in hits] == ["p1"]
+
+
+def test_bug11_one_empty_sparse_vector_uses_single_prefetch_rrf() -> None:
+    # Only one sparse vector is non-empty: fuse the single non-empty prefetch
+    # (RRF with one source = that source's order) — no TextQuery fallback.
+    client = FakeQdrantClient()
+    repo = SearchRepository(client)
+    qv = QueryVectors(
+        normalized="on",
+        bm25_raw={"indices": [7], "values": [0.4]},
+        bm25_lemma={"indices": [], "values": []},
+        lemma_query="on",
+    )
+    repo.ranking(query=qv, spec=_spec(mode="exact"))
+
+    call = client.calls[0]
+    assert [p.using for p in call["prefetch"]] == [BM25_RAW]
+    assert call["query"] == models.FusionQuery(fusion=models.Fusion.RRF)
+
+
 def test_read_only_repository_has_no_write_methods() -> None:
     # Z-S-1: search code must not expose write operations.
     repo = SearchRepository(FakeQdrantClient())

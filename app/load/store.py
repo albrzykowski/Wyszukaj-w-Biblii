@@ -74,9 +74,11 @@ def _create_collection(client: Any, collection: str) -> None:
     )
     # CR-21: recall filter (`match_text`) runs on payload full-text indexes;
     # lowercase on the index makes one index serve both ignore_case states.
-    # Folded fields (option B, user decision): ascii_folding folds BOTH sides
-    # (query with or without ogonki hits), scoring=True ranks the folded
-    # modes by BM25 on the index itself (TextQuery) instead of a sparse vector.
+    # Folded field: ascii_folding folds BOTH sides (query with/without ogonki).
+    # BUG-11 / CR-23: scoring on ALL text indexes so ranking can fall back to
+    # TextQuery (BM25 on the index) when sparse query vectors are empty (e.g.
+    # ultra-common short words like "on") — same class of bug as CR-21 Option B,
+    # where a vector-space ranking voided a working recall filter.
     for field_name in TEXT_INDEX_FIELDS:
         folded = field_name == TEXT_ASCII  # CR-23: only text_ascii is folded
         client.create_payload_index(
@@ -87,7 +89,7 @@ def _create_collection(client: Any, collection: str) -> None:
                 tokenizer=_qm.TokenizerType.WORD,
                 lowercase=True,
                 ascii_folding=True if folded else None,
-                scoring=True if folded else None,
+                scoring=True,
             ),
             wait=True,
         )

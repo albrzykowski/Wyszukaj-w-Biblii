@@ -102,6 +102,15 @@ def _hit(point: Any) -> SearchHit:
     )
 
 
+def _is_empty_vector(vector: Any) -> bool:
+    # fastembed drops zero-weight terms; an ultra-common token (e.g. "on")
+    # can yield a vector with no indices/values at all.
+    if not vector:
+        return True
+    indices = vector.get("indices") if isinstance(vector, dict) else None
+    return not indices
+
+
 class SearchRepository:
     def __init__(self, client: Any, *, collection: str = COLLECTION) -> None:
         self._client = client
@@ -144,10 +153,15 @@ class SearchRepository:
             return []
         qfilter = _combined_filter(filters, spec)
 
-        if spec.mode == "exact" and spec.field == "text_ascii":
-            # CR-23 Option B (user decision): with the ignore_diacritics option
-            # the folded query vector has zero overlap with bm25_* spaces —
-            # rank by BM25 on the payload text index instead.
+        # CR-23 Option B: with ignore_diacritics the folded query vector has
+        # zero overlap with bm25_* spaces; BUG-11: both sparse query vectors
+        # can be empty for ultra-common short words like "on" (zero IDF).
+        # In both cases rank by BM25 on the mode's payload text index instead
+        # of letting a vector query void the working recall filter.
+        folded_mode = spec.mode == "exact" and spec.field == "text_ascii"
+        vectors = [(name, self._vector_for(query, name)) for name in (BM25_RAW, BM25_LEMMA)]
+        non_empty = [(name, vec) for name, vec in vectors if not _is_empty_vector(vec)]
+        if folded_mode or not non_empty:
             response = self._client.query_points(
                 collection_name=self._collection,
                 query=models.TextQuery(text=" ".join(spec.tokens)),
@@ -159,13 +173,8 @@ class SearchRepository:
             )
         else:
             prefetches = [
-                models.Prefetch(
-                    query=self._vector_for(query, name),
-                    using=name,
-                    limit=depth,
-                    filter=qfilter,
-                )
-                for name in (BM25_RAW, BM25_LEMMA)
+                models.Prefetch(query=vec, using=name, limit=depth, filter=qfilter)
+                for name, vec in non_empty
             ]
             response = self._client.query_points(
                 collection_name=self._collection,
