@@ -1289,3 +1289,52 @@ zmiana specyfikacji = ten CR)*
   odrzucone (kolizje słów, normalizacja musi iść po parserze); XOR →
   nieobsługiwany; pominięcie cudzysłowów → odrzucone przez użytkownika
   (luka literalnego `AND` i niespójność `exact` vs `forms`).
+
+### CR-31 | 2026-12-30 | Udostępnialne URL-e: stan wyszukiwania i wybrany werset
+
+*(zgłoszone przez użytkownika 2026-12-30: „When I hit search butto, the
+URL in browser doesnt change. That means that I cant share search
+results with somebody (send somebody the link). How to fix this?";
+doprecyzowane: historia pushState + popstate oraz link do dokładnie
+wskazanego fragmentu/wersetu)*
+
+- **Status:** przyjęty, do wdrożenia (plan:
+  `cr31-shareable-urls.md` poza repo); **nie wdrożony** na życzenie
+  użytkownika (2026-12-30).
+- **Zakres (wyłącznie GUI, bez zmian w API i backendzie):** stan
+  potwierdzonego wyszukiwania i wybrany werset synchronizowane z URL
+  przez vanilla History API (D-S-6):
+  `/?q=…&match=…&ignore_case=…&ignore_diacritics=…&testament=…&book=…&page=…&sel=<book>,<chapter>,<verse>`
+  - Pomijamy parametry domyślne (`match=exact`, wyłączone opcje,
+    `page=1`, brak filtrów, brak `sel`); `URLSearchParams` koduje
+    polskie znaki. `sel` to stabilny identyfikator
+    `(book_number, chapter, verse)` determinujący otwarty rozdział
+    i podświetlony werset.
+  - **„Szukaj"/Enter i paginacja → `history.pushState`** (Wstecz/Dalej
+    przechodzi między wyszukiwaniami i stronami; `popstate` odtwarza
+    pełny stan: formularz, wyniki, stronę, rozdział, werset).
+  - **Klik w wynik (wybór wersetu) → `history.replaceState`** —
+    aktualizuje `sel` w bieżącym wpisie historii bez jej zaśmiecania;
+    skopiowany link zawsze prowadzi do aktualnie wybranego wersetu.
+  - **Zmiana trybu/filtrów/checkboxów bez „Szukaj" nie zmienia URL**
+    (spójnie z CR-24; URL = stan potwierdzony).
+  - **Otwarcie linka z parametrami** → wypełnienie formularza,
+    automatyczne wykonanie wyszukiwania i (jeśli `sel`) otwarcie
+    rozdziału + przewinięcie/podświetlenie wersetu. URL bez
+    parametrów → strona startowa bez auto-search.
+  - Walidacja liczbowych parametrów (`page`, `sel`, `book`) z obroną
+    przed `NaN`; nieznane parametry ignorowane. Reguły GUI
+    (BUG-1/5/6/7/10) bez zmian.
+- **Uwaga integracyjna:** po wdrożeniu CR-26 serializacja/deserializacja
+  obejmuje też parametr `bible` (wymagany w API od CR-26).
+- **Testy:** jsdom (serializacja, push/replace, odtwarzanie z URL-a
+  wraz z `sel`, `popstate`, CR-24, błędne parametry), checklist
+  manualny (skopiuj link → nowa karta → ten sam wynik/strona/werset;
+  Wstecz/Dalej), ruff + unit + acceptance, rebuild i smoke live.
+- **Wersja:** po CR-26 (0.12.0), CR-27 (0.12.1), CR-28 (0.13.0),
+  CR-29 (0.13.1), CR-30 (0.14.0) → **0.15.0**; commit `feat(cr-31): ...`.
+- **Antytezy:** samo `replaceState` (odrzucone — użytkownik chce
+  historii Wstecz/Dalej); `pushState` przy każdym kliku w werset
+  (zalewa historię); osobne parametry rozdziału i wersetu (zbędne,
+  `sel` wyznacza oba); zmiana URL przy niepotwierdzonych zmianach
+  filtrów (sprzeczna z CR-24).
