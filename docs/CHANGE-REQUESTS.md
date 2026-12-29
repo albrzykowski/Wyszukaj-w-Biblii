@@ -1052,3 +1052,55 @@ MIT — wchodzi)*
   responsywności zostaje, jeśli wtyczka go potrzebuje.
 - **Ryzyka:** weryfikacja wizualna przez checklist (jsdom nie widzi
   pikseli — BUG-7); wersja przypięta.
+
+### CR-26 | 2026-12-30 | Wyszukiwanie w wielu Bibliach (selektor przekładu)
+
+*(zgłoszone przez użytkownika 2026-12-29/30: „I want to be able to search
+in multiple Bibles, so that should be additional 'filter' to select Bible.
+It probably implies to use different collections for each Bible";
+decyzje z dyskusji: parametr wymagany, wyłącznie jedna Biblia na
+zapytanie, rejestr SNP 2018 + BG1875, pole `bible` w payload)*
+
+- **Status:** przyjęty, do wdrożenia (plan: `cr26-multi-bible-search.md`
+  poza repo); **nie wdrożony** na życzenie użytkownika (2026-12-30).
+- **Zakres:** użytkownik wybiera przekład („Biblia") jako dodatkowy filtr
+  w GUI i API. **Osobna kolekcja Qdranta na każdy przekład**: `bible_snp`
+  (istniejąca, bez zmiany nazwy), `bible_bg1875` (nowa). Rejestr Biblii
+  w `app/load/bibles.py` (wzorzec `books.py`, SPEC-LOAD D-4):
+  `id → {collection, nazwa}`; na start `snp` (SNP 2018) i `bg1875`
+  (BG1875, skonwertowany przez CR-18).
+- **API:** `GET /api/bibles` (lista `{id, name}` dla GUI, wzorzec
+  `/api/books`); parametr `bible` **wymagany** na `GET /api/search`
+  i `GET /api/chapter` — brak lub nieznana wartość → HTTP 400
+  (konsekwentnie z `match`, CR-23; brak back-compat i wartości
+  domyślnej). `SearchRepository` działa na kolekcji wybranej Biblii.
+- **Load:** `python -m app.load --source-file=... --bible=<id>` ładuje
+  do kolekcji przypisanej do id; każdy punkt dostaje w payload pole
+  `bible` (id przekładu) obok `doc_hash`/`verse_hash` (SPEC-LOAD D-1)
+  — proweniencja i przygotowanie pod przyszłe scalanie (wymaga
+  przebudowy korpusów przy wdrożeniu). Niezmienniki Z-x bez zmian:
+  `doc_hash` → skip/rebuild **per przekład**, all-or-nothing,
+  niezależne statystyki IDF/BM25.
+- **GUI:** trzeci select „Biblia" (pierwszy z lewej, przed Testamentem
+  i Księgą), opcje z `/api/bibles`; zgodnie z CR-24 zmiana wyboru
+  aktualizuje tylko stan, wyszukiwanie dopiero po „Szukaj"/Enter;
+  żądania `search`/`chapter` zawsze przesyłają `bible=`. Bez nowych
+  zależności (D-S-6, vanilla JS).
+- **Zakres wyników:** wyłącznie **jedna Biblia na zapytanie** (filtr
+  zawęża też liczniki, fragmenty, paginację i rozdział). Scalanie
+  wyników z wielu przekładów nie jest w tym CR (osobny CR w przyszłości).
+- **Testy:** unit (rejestr, walidacja 400, `/api/bibles`, wybór kolekcji,
+  pole `bible` w payload), acceptance (dwie kolekcje, load/skip/rebuild
+  per przekład, izolacja wyników, determinizm), jsdom (selektor,
+  CR-24, brak auto-search) + checklist manualny.
+- **Wersja:** 0.12.0 (po CR-25 wycofanym; bieżąca 0.11.0 → 0.12.0);
+  commit `feat(cr-26): ...`.
+- **Uzasadnienie (antytezy):** jedna kolekcja + pole `translation`
+  vs kolekcja na przekład — ta pierwsza łamie niezmiennik `doc_hash`
+  → skip (różne pliki źródłowe, różne hashe w jednej kolekcji) i
+  miesza IDF między tłumaczeniami → **odrzucona**; domyślne `bible=snp`
+  vs parametr wymagany → jawność i spójność z CR-23 (decyzja
+  użytkownika); tryb „wszystkie Biblie" od razu → **odrzucony**
+  (mieszanie rankingów z różnych przestrzeni IDF to osobny CR).
+- **Uwaga:** BUG-8 (brak Jl 3,6-21 w pliku SNP 2018) pozostaje wadą
+  danych źródłowych; wybór BG1875 (pełny Jl 3) pozwala obejść brak.
