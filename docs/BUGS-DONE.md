@@ -8,19 +8,7 @@ i nieodnawialne.
 Baza: `docs/BUGS-TODO.md` (otwarte) · `docs/BUGS-DONE.md` (naprawione)
 · rejestr CR: `docs/CHANGE-REQUESTS-TODO.md` / `docs/CHANGE-REQUESTS-DONE.md`.
 
-## Statusy (jednolita tabela)
-
-| Typ | Status kanoniczny | Plik | Znaczenie |
-|-----|-------------------|------|-----------|
-| BUG | `NOWY` | `BUGS-TODO.md` | zgłoszony, nie naprawiony |
-| BUG | `NAPRAWIONY` | `BUGS-DONE.md` | naprawiony; dopuszczalny dopisek `przez USUNIĘCIE funkcji`, data lub commit |
-| CR | `przyjęty, do wdrożenia` | `CHANGE-REQUESTS-TODO.md` | przyjęty, **nie wdrożony** na życzenie użytkownika |
-| CR | `wdrożony` | `CHANGE-REQUESTS-DONE.md` | zaimplementowany; dopuszczalny dopisek `wstecznie`, data lub commit |
-| CR | `COFNIĘTY` | `CHANGE-REQUESTS-DONE.md` | wdrożony, a następnie wycofany |
-
-Zmiana statusu = aktualizacja linii `- **Status:**`, przeniesienie całej sekcji
-między plikami TODO/DONE i odświeżenie indeksów w obu plikach; indeks zawsze
-używa etykiety kanonicznej z tabeli (z opcjonalnym dopiskiem w nawiasie).
+Statusy i zasada zmiany statusu: patrz `AGENTS.md` („Register statuses").
 
 ## Indeks
 

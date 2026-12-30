@@ -2,6 +2,24 @@
 
 Bible search engine (Polish, SNP 2018 translation). **Spec-driven repo: `docs/SPEC-*.md` + `docs/CHANGE-REQUESTS-TODO.md` + `docs/CHANGE-REQUESTS-DONE.md` are the only source of truth and supersede assumptions.** Read both specs (and the CR registers) before writing any code. Specs, README, and `DECISIONS.md` are in Polish; keep them that way. `docs/` is read-only for the agent (never modify) **except the four register files** `docs/BUGS-TODO.md`, `docs/BUGS-DONE.md`, `docs/CHANGE-REQUESTS-TODO.md`, `docs/CHANGE-REQUESTS-DONE.md` (sections are moved/appended there only on explicit user instruction; the agent never edits the content of a BUG/CR section, only its status line and the index tables) — keep their entries in Polish. **Two tracked objects only** (Occam's razor, user decision 2026-12-28): a BUG („implementacja ≠ specyfikacja", `docs/BUGS-TODO.md` / `docs/BUGS-DONE.md`) and a Change Request („zmiana specyfikacji / nowa funkcja", `docs/CHANGE-REQUESTS-TODO.md` / `docs/CHANGE-REQUESTS-DONE.md`); there is no third register — observations that are neither are not registered. Registers are split by status with an index table at the top of each file (hybrid, user decision 2026-12-30); a status change = update the status line in place, move the whole section between TODO/DONE and refresh both indices; IDs are globally unique and never reused. CRs are appended by the user; specs refer to them by ID. Locked implementation decisions are recorded in `DECISIONS.md` (append-only); ephemeral step plans live outside the repo. Source-of-truth hierarchy: `docs/SPEC-*.md` + `docs/CHANGE-REQUESTS-{TODO,DONE}.md` > `DECISIONS.md` > plan files.
 
+## Register statuses
+
+Single source of truth for the status vocabulary used in the four register
+files (`docs/BUGS-{TODO,DONE}.md`, `docs/CHANGE-REQUESTS-{TODO,DONE}.md`),
+whose entries stay in Polish:
+
+| Object | Status | File | Meaning |
+|--------|--------|------|---------|
+| BUG | `NOWY` | `BUGS-TODO.md` | reported, not fixed |
+| BUG | `NAPRAWIONY` | `BUGS-DONE.md` | fixed (allowed suffix: `przez USUNIĘCIE funkcji`, date or commit) |
+| CR | `przyjęty, do wdrożenia` | `CHANGE-REQUESTS-TODO.md` | accepted, **not implemented** at the user's request |
+| CR | `wdrożony` | `CHANGE-REQUESTS-DONE.md` | implemented (allowed suffix: date or commit) |
+| CR | `wdrożony wstecznie` | `CHANGE-REQUESTS-DONE.md` | implemented retroactively against existing behaviour |
+| CR | `COFNIĘTY` | `CHANGE-REQUESTS-DONE.md` | implemented, then reverted |
+
+A status change = update the status line in place, move the whole section between
+TODO/DONE and refresh both indices; never edit the content of a BUG/CR section.
+
 ## Status
 
 - SPEC-LOAD implemented (base + CR-1 `text_ascii`/`bm25_ascii` + CR-2 batching/parallelism/progress): `app/load/`, CLI `python -m app.load`.
