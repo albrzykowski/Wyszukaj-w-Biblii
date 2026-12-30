@@ -1325,12 +1325,24 @@ wskazanego fragmentu/wersetu)*
   - Walidacja liczbowych parametrów (`page`, `sel`, `book`) z obroną
     przed `NaN`; nieznane parametry ignorowane. Reguły GUI
     (BUG-1/5/6/7/10) bez zmian.
+  - **Przycisk „Kopiuj link" obok „Szukaj"** (rozszerzenie zatwierdzone
+    2026-12-30): kopiuje do schowka **aktualny stan** tą samą funkcją
+    serializacji co URL-sync (z `sel`, gdy werset wybrany; przed
+    pierwszym wyszukiwaniem nieaktywny lub kopiuje URL bazowy —
+    decyzja implementacyjna). `navigator.clipboard.writeText(...)` +
+    krótki komunikat potwierdzający; przy błędzie lub braku Clipboard
+    API (HTTP poza `localhost` = nieSecure context) **fallback bez
+    cichej porażki**: pole z URL-em do ręcznego skopiowania (próba
+    `document.execCommand('copy')`, w ostateczności zaznaczenie
+    tekstu). Bez zmian w API; vanilla JS (D-S-6).
 - **Uwaga integracyjna:** po wdrożeniu CR-26 serializacja/deserializacja
   obejmuje też parametr `bible` (wymagany w API od CR-26).
 - **Testy:** jsdom (serializacja, push/replace, odtwarzanie z URL-a
-  wraz z `sel`, `popstate`, CR-24, błędne parametry), checklist
-  manualny (skopiuj link → nowa karta → ten sam wynik/strona/werset;
-  Wstecz/Dalej), ruff + unit + acceptance, rebuild i smoke live.
+  wraz z `sel`, `popstate`, CR-24, błędne parametry, „Kopiuj link"
+  z fake `navigator.clipboard`: sukces → komunikat, odrzucenie/brak
+  API → fallback bez wyjątku), checklist manualny (skopiuj link →
+  nowa karta → ten sam wynik/strona/werset; Wstecz/Dalej; przypadek
+  HTTP-LAN z fallbackiem), ruff + unit + acceptance, rebuild i smoke live.
 - **Wersja:** po CR-26 (0.12.0), CR-27 (0.12.1), CR-28 (0.13.0),
   CR-29 (0.13.1), CR-30 (0.14.0) → **0.15.0**; commit `feat(cr-31): ...`.
 - **Antytezy:** samo `replaceState` (odrzucone — użytkownik chce
