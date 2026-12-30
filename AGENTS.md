@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Bible search engine (Polish, SNP 2018 translation). **Spec-driven repo: `docs/SPEC-*.md` + `docs/CHANGE-REQUESTS.md` are the only source of truth and supersede assumptions.** Read both specs (and the CR register) before writing any code. Specs, README, and `DECISIONS.md` are in Polish; keep them that way. `docs/` is read-only for the agent (never modify) **except `docs/BUGS.md`** (bug register) **and `docs/CHANGE-REQUESTS.md`** (CR sections are moved/appended there only on explicit user instruction; the agent never edits the content of a CR section) — keep their entries in Polish. **Two tracked objects only** (Occam's razor, user decision 2026-12-28): a BUG („implementacja ≠ specyfikacja", `docs/BUGS.md`) and a Change Request („zmiana specyfikacji / nowa funkcja", `docs/CHANGE-REQUESTS.md`); there is no third register — observations that are neither are not registered. Change Requests (CRs) live in `docs/CHANGE-REQUESTS.md` (one section per CR, appended by the user); specs refer to them by ID. Locked implementation decisions are recorded in `DECISIONS.md` (append-only); ephemeral step plans live outside the repo. Source-of-truth hierarchy: `docs/SPEC-*.md` + `docs/CHANGE-REQUESTS.md` > `DECISIONS.md` > plan files.
+Bible search engine (Polish, SNP 2018 translation). **Spec-driven repo: `docs/SPEC-*.md` + `docs/CHANGE-REQUESTS-TODO.md` + `docs/CHANGE-REQUESTS-DONE.md` are the only source of truth and supersede assumptions.** Read both specs (and the CR registers) before writing any code. Specs, README, and `DECISIONS.md` are in Polish; keep them that way. `docs/` is read-only for the agent (never modify) **except the four register files** `docs/BUGS-TODO.md`, `docs/BUGS-DONE.md`, `docs/CHANGE-REQUESTS-TODO.md`, `docs/CHANGE-REQUESTS-DONE.md` (sections are moved/appended there only on explicit user instruction; the agent never edits the content of a BUG/CR section, only its status line and the index tables) — keep their entries in Polish. **Two tracked objects only** (Occam's razor, user decision 2026-12-28): a BUG („implementacja ≠ specyfikacja", `docs/BUGS-TODO.md` / `docs/BUGS-DONE.md`) and a Change Request („zmiana specyfikacji / nowa funkcja", `docs/CHANGE-REQUESTS-TODO.md` / `docs/CHANGE-REQUESTS-DONE.md`); there is no third register — observations that are neither are not registered. Registers are split by status with an index table at the top of each file (hybrid, user decision 2026-12-30); a status change = update the status line in place, move the whole section between TODO/DONE and refresh both indices; IDs are globally unique and never reused. CRs are appended by the user; specs refer to them by ID. Locked implementation decisions are recorded in `DECISIONS.md` (append-only); ephemeral step plans live outside the repo. Source-of-truth hierarchy: `docs/SPEC-*.md` + `docs/CHANGE-REQUESTS-{TODO,DONE}.md` > `DECISIONS.md` > plan files.
 
 ## Status
 
@@ -39,7 +39,7 @@ Bible search engine (Polish, SNP 2018 translation). **Spec-driven repo: `docs/SP
 - Static code analysis is required in the development cycle.
 - No new dependencies/libraries without explicit permission. When asking to add a dependency, include its license. Allowed: MIT, Apache-2.0, MPL, GPL/LGPL/AGPL (and GPL derivatives).
 - Git: Conventional Commits + SemVer; never commit or push without explicit permission.
-- Change Requests (CRs) live in `docs/CHANGE-REQUESTS.md` (one section per CR, appended there by the user). Plan and implement each CR as separate work from the base spec: its own plan (separate plan file, S0-style approvals incl. dependency licenses), its own full cycle (tests/implementation -> static analysis + tests -> dialectical review -> refactor -> static analysis + tests), and its own commits referencing the CR ID (e.g. `feat(cr-1): ...`). Never mix CR work into base-spec steps, tests, or commits.
+- Change Requests (CRs) live in `docs/CHANGE-REQUESTS-TODO.md` (pending) and `docs/CHANGE-REQUESTS-DONE.md` (implemented/reverted), one section per CR, appended by the user. Plan and implement each CR as separate work from the base spec: its own plan (separate plan file, S0-style approvals incl. dependency licenses), its own full cycle (tests/implementation -> static analysis + tests -> dialectical review -> refactor -> static analysis + tests), and its own commits referencing the CR ID (e.g. `feat(cr-1): ...`). Never mix CR work into base-spec steps, tests, or commits.
 
 ## GUI (vanilla JS) rules
 
@@ -55,7 +55,7 @@ Lessons from BUG-1 (chapter-reload crash); apply to every change in
   error state (`fetchJson` never rejects); network data is guarded
   (`Number(...)`, missing fields) before use.
 - Before finishing GUI work: run the DOM test suite (see Testing) and
-  the manual checklist; register found bugs in `docs/BUGS.md`.
+  the manual checklist; register found bugs in `docs/BUGS-TODO.md`.
 
 ## Testing
 

@@ -1,16 +1,42 @@
-# CHANGE-REQUESTS — zgłoszenia zmian (CR)
+# CHANGE-REQUESTS-DONE — zrealizowane i cofnięte zgłoszenia
 
-Wszystkie zgłoszenia zmian (ang. Change Request, CR) do obu specyfikacji
-(`SPEC-LOAD.md`, `SPEC-SEARCH.md`) trzymamy w tym jednym pliku: jedna
-sekcja na jedno zgłoszenie, nowe dodajemy na końcu (dodaje je użytkownik).
-**CR = propozycja zmiany specyfikacji lub nowej funkcji** — wdrażany po
-akceptacji użytkownika; wsteczne CR (CR-4..CR-11) dokumentują zmiany już
-wdrożone, których specyfikacja jeszcze nie opisuje (treść do wbudowania
-w specyfikację przy jej następnej rewizji).
-Specyfikacje odwołują się do zgłoszeń przez identyfikator (np. „CR-1");
-ten plik jest częścią źródła prawdy (hierarchia: `AGENTS.md`).
+Jedno zgłoszenie = jedna sekcja; **status aktualizujemy w miejscu**,
+a przy zmianie statusu przenosimy sekcję między
+`CHANGE-REQUESTS-TODO.md` i `CHANGE-REQUESTS-DONE.md` i odświeżamy
+indeksy w obu plikach. Numery ID są globalnie unikalne i nieodnawialne.
+Treści sekcji CR nie edytujemy (zmienia je użytkownik).
 
-*Plik źródłowy: `docs/SPEC-LOAD.md` (sekcja 8) · Stan: zaimplementowany (v0.6)*
+Baza: `docs/CHANGE-REQUESTS-TODO.md` (do wdrożenia) ·
+`docs/CHANGE-REQUESTS-DONE.md` (wdrożone / cofnięte) · rejestr błędów:
+`docs/BUGS-TODO.md` / `docs/BUGS-DONE.md`.
+
+## Indeks
+
+| ID | Tytuł | Status |
+|-----|-------|--------|
+| CR-1 | Odporność na brak ogonków (pole `text_ascii`, indeks `bm25_ascii`) | wdrożony |
+| CR-2 | Szybkie ładowanie i widoczny postęp (partie, równoległość, postęp) | wdrożony |
+| CR-3 | Próg podobieństwa dla trafień gęstych (tryby `sens`/`oba`) | przyjęty i wdrożony |
+| CR-4 | Walidacja parametrów żądania (mode, testament) | wdrożony wstecznie |
+| CR-5 | Licznik wyników z polską odmianą | wdrożony wstecznie |
+| CR-6 | Limit długości zapytania | wdrożony wstecznie |
+| CR-7 | Ścisła walidacja numeru strony | wdrożony wstecznie |
+| CR-8 | Ikona favikony w interfejsie | wdrożony wstecznie |
+| CR-9 | Komunikat dla miejsca nieobecnego w indeksie | wdrożony wstecznie |
+| CR-10 | Sukces czyści komunikat niepowodzenia | wdrożony wstecznie |
+| CR-11 | Zmiana trybu przy pustym polu wyszukiwania | wdrożony wstecznie |
+| CR-12 | Trzeci styl podkreślenia dla trafień lematycznych | wdrożony |
+| CR-13 | Zapytanie bez znaków słownych → „no_matches" | wdrożony |
+| CR-14 | Wektor gęsty z oryginalnego zapytania; próg decyduje o plakietkach | wdrożony |
+| CR-15 | Usunięcie „szukaj w rozdziale" | wdrożony |
+| CR-16 | Jedno zapytanie rankingowe zamiast limit/offset i osobnego zliczania | wdrożony wstecznie |
+| CR-17 | Znak dolnego oszacowania liczników (próg głębokości 10 000) | wdrożony |
+| CR-18 | Konwerter modułów MyBible (SQLite) na XML korpusu | wdrożony 2026-12-28 |
+| CR-19 | Czasowe cofnięcie wyszukiwania sens/oba i embeddings (zostaje tryb słowa) | wdrożony 2026-12-28 |
+| CR-20 | Jedna warstwa testów na zachowanie + redukcja boilerplate'u | wdrożony (`d68d654`; sekcja bez linii Status) |
+| CR-21 | Cztery tryby dopasowania twardego (parametr `match`), opcja wielkości liter, przebudowa kolekcji | wdrożony 2026-12-28 |
+| CR-23 | Dwa tryby dopasowania: „dokładnie" i „formy"; „dokładnie" z dwiema opcjami | wdrożony 2026-12-28 |
+| CR-25 | Przepisanie GUI na Picnic CSS | COFNIĘTY (archiwum) |
 
 ### CR-1: Odporność na brak ogonków (pole `text_ascii`, indeks `bm25_ascii`)
 
@@ -1053,300 +1079,3 @@ MIT — wchodzi)*
 - **Ryzyka:** weryfikacja wizualna przez checklist (jsdom nie widzi
   pikseli — BUG-7); wersja przypięta.
 
-### CR-26 | 2026-12-30 | Wyszukiwanie w wielu Bibliach (selektor przekładu)
-
-*(zgłoszone przez użytkownika 2026-12-29/30: „I want to be able to search
-in multiple Bibles, so that should be additional 'filter' to select Bible.
-It probably implies to use different collections for each Bible";
-decyzje z dyskusji: parametr wymagany, wyłącznie jedna Biblia na
-zapytanie, rejestr SNP 2018 + BG1875, pole `bible` w payload)*
-
-- **Status:** przyjęty, do wdrożenia (plan: `cr26-multi-bible-search.md`
-  poza repo); **nie wdrożony** na życzenie użytkownika (2026-12-30).
-- **Zakres:** użytkownik wybiera przekład („Biblia") jako dodatkowy filtr
-  w GUI i API. **Osobna kolekcja Qdranta na każdy przekład**: `bible_snp`
-  (istniejąca, bez zmiany nazwy), `bible_bg1875` (nowa). Rejestr Biblii
-  w `app/load/bibles.py` (wzorzec `books.py`, SPEC-LOAD D-4):
-  `id → {collection, nazwa}`; na start `snp` (SNP 2018) i `bg1875`
-  (BG1875, skonwertowany przez CR-18).
-- **API:** `GET /api/bibles` (lista `{id, name}` dla GUI, wzorzec
-  `/api/books`); parametr `bible` **wymagany** na `GET /api/search`
-  i `GET /api/chapter` — brak lub nieznana wartość → HTTP 400
-  (konsekwentnie z `match`, CR-23; brak back-compat i wartości
-  domyślnej). `SearchRepository` działa na kolekcji wybranej Biblii.
-- **Load:** `python -m app.load --source-file=... --bible=<id>` ładuje
-  do kolekcji przypisanej do id; każdy punkt dostaje w payload pole
-  `bible` (id przekładu) obok `doc_hash`/`verse_hash` (SPEC-LOAD D-1)
-  — proweniencja i przygotowanie pod przyszłe scalanie (wymaga
-  przebudowy korpusów przy wdrożeniu). Niezmienniki Z-x bez zmian:
-  `doc_hash` → skip/rebuild **per przekład**, all-or-nothing,
-  niezależne statystyki IDF/BM25.
-- **GUI:** trzeci select „Biblia" (pierwszy z lewej, przed Testamentem
-  i Księgą), opcje z `/api/bibles`; zgodnie z CR-24 zmiana wyboru
-  aktualizuje tylko stan, wyszukiwanie dopiero po „Szukaj"/Enter;
-  żądania `search`/`chapter` zawsze przesyłają `bible=`. Bez nowych
-  zależności (D-S-6, vanilla JS).
-- **Zakres wyników:** wyłącznie **jedna Biblia na zapytanie** (filtr
-  zawęża też liczniki, fragmenty, paginację i rozdział). Scalanie
-  wyników z wielu przekładów nie jest w tym CR (osobny CR w przyszłości).
-- **Testy:** unit (rejestr, walidacja 400, `/api/bibles`, wybór kolekcji,
-  pole `bible` w payload), acceptance (dwie kolekcje, load/skip/rebuild
-  per przekład, izolacja wyników, determinizm), jsdom (selektor,
-  CR-24, brak auto-search) + checklist manualny.
-- **Wersja:** 0.12.0 (po CR-25 wycofanym; bieżąca 0.11.0 → 0.12.0);
-  commit `feat(cr-26): ...`.
-- **Uzasadnienie (antytezy):** jedna kolekcja + pole `translation`
-  vs kolekcja na przekład — ta pierwsza łamie niezmiennik `doc_hash`
-  → skip (różne pliki źródłowe, różne hashe w jednej kolekcji) i
-  miesza IDF między tłumaczeniami → **odrzucona**; domyślne `bible=snp`
-  vs parametr wymagany → jawność i spójność z CR-23 (decyzja
-  użytkownika); tryb „wszystkie Biblie" od razu → **odrzucony**
-  (mieszanie rankingów z różnych przestrzeni IDF to osobny CR).
-- **Uwaga:** BUG-8 (brak Jl 3,6-21 w pliku SNP 2018) pozostaje wadą
-  danych źródłowych; wybór BG1875 (pełny Jl 3) pozwala obejść brak.
-
-### CR-27 | 2026-12-30 | Widoczne, nieaktywne opcje w trybie „formy"
-
-*(zgłoszone przez użytkownika 2026-12-30: „When I switch to 'formy'
-mode I want to see this options but first should be checked and second
-uncheck and also both should be inactive - unavailable for chenge";
-kolejność: po CR-26)*
-
-- **Status:** przyjęty, do wdrożenia (plan:
-  `cr27-forms-mode-disabled-options.md` poza repo); **nie wdrożony**
-  na życzenie użytkownika (2026-12-30).
-- **Zakres (wyłącznie GUI, bez zmian w API i backendzie):** w trybie
-  „formy" oba checkboxy opcji pozostają **widoczne, lecz zablokowane**
-  (`disabled`):
-  - „bez rozróżniania wielkości liter" — **zaznaczona**,
-  - „bez ogonków" — **odznaczona**.
-  W trybie „dokładnie" oba pola są aktywne i zachowują wybór
-  użytkownika (przejście `dokładnie → formy → dokładnie` nie gubi
-  jego stanu). Zmiana trybu nadal nie odpala wyszukiwania (CR-24);
-  opcje pozostają wyłączne dla `exact` w API (CR-23).
-- **Uzasadnienie:** stany te są faktyczną, sztywną semantyką trybu
-  „formy" (lematyzacja ignoruje wielkość liter; `text_lemma` nie ma
-  składania ogonków, `forms_ascii` usunięty w CR-23). Zamiast ukrywać
-  checkboxy, GUI pokazuje ich niezmienność wprost — uczciwość
-  interfejsu bez zmiany zachowania wyszukiwania.
-- **Pliki:** `app.js` (synchronizacja stanu przy zmianie trybu,
-  zapamiętanie stanu dla „dokładnie"), `styles.css` (wyszarzenie
-  `input:disabled` + etykiety, `cursor: not-allowed`); `index.html`
-  bez zmian; testy jsdom + punkt w checklist manualnym.
-- **Wersja:** 0.12.1 (po CR-26 na 0.12.0); commit `feat(cr-27): ...`.
-- **Antyteza:** ukrywanie opcji w „formy" (status quo z CR-23) —
-  odrzucona przez użytkownika; zablokowane pole komunikuje regułę
-  bez konieczności sięgania do specyfikacji. Ryzyko próby kliknięcia
-  w nieaktywne pole mitygowane wyszarzeniem.
-
-### CR-28 | 2026-12-30 | Etykieta trafności (względny %) przy każdym wersecie listy wyników
-
-*(zgłoszone przez użytkownika 2026-12-30: „I want to have a label with
-relevance score for each result that is presented in left column";
-decyzje z dyskusji: względny %, per werset, wyłącznie lewa kolumna)*
-
-- **Status:** przyjęty, do wdrożenia (plan:
-  `cr28-relevance-labels.md` poza repo); **nie wdrożony** na życzenie
-  użytkownika (2026-12-30).
-- **Zakres:** każdy werset w listach fragmentów (lewa kolumna) dostaje
-  etykietę **względnej trafności w procentach**
-  `round(100 * score / max_score)`, gdzie `max_score` to najwyższy
-  wynik w pełnym rankingu zapytania (deterministycznie, ADR-14;
-  przy progu `counts_capped` z CR-17 — maksimum z pobranej głębokości).
-  Najlepsze trafienie = `100`; ten sam werset ma identyczny %
-  niezależnie od strony (normalizacja nie zależy od wycinka strony).
-  Etykieta opcjonalnie z podpowiedzią (`title`) wyjaśniającą sens
-  wartości. Widok rozdziału (prawa kolumna) i pozostałe pola
-  kontraktu `results` bez zmian, poza nowym polem w wersecie.
-- **Uzasadnienie formatu (antyteza):** surowy `score` nie nadaje się do
-  prezentacji — zależy od ścieżki rankingu (RRF ≈ 0.03 dla `exact`/
-  `forms`, nieograniczony BM25 przy `ignore_diacritics` i fallbacku
-  BUG-11), więc byłby nieporównywalny między trybami i nieczytelny.
-  Względny % jest zrozumiały i stabilny w obrębie zapytania (nie jest
-  jednak miarą trafności bezwzględnej — stąd podpowiedź).
-- **Antytezy (odrzucone):** etykieta na poziomie fragmentu (rozdziału)
-  i etykieta w widoku rozdziału — użytkownik wybrał per werset i tylko
-  lewa kolumna; powrót do usuniętych w CR-21 badge'ów parametrów
-  dopasowania to odrębna funkcja (nie ta zmiana).
-- **Pliki:** `shaping.py` (`ShapedVerse.relevance`, `max_score` w
-  `shape_page`), `service.py` (`max_score` z rankingu), `app.js` +
-  `styles.css` (render małej etykiety % przy referencji wersu,
-  tooltip, bez zmian w `renderChapter`); testy unit, jsdom,
-  acceptance (spójność % między stronami) + checklist manualny.
-- **Kolejność / wersja:** po CR-26 (0.12.0) i CR-27 (0.12.1); CR-28
-  zmienia kontrakt API → **0.13.0**; commit `feat(cr-28): ...`.
-
-### CR-29 | 2026-12-30 | Usunięcie etykiety „wynik wybrany" z ramki zaznaczonego wersetu
-
-*(zgłoszone przez użytkownika 2026-12-30 jako „New Bug": „Remove label
-'wynik wybrany' in the frame that highlits selected result in right
-column. Frame is enught. This label sometimes covers the verset text
-that is below." Klasyfikacja: **CR, nie BUG** — etykieta pochodzi
-ze szablonu D-S-6, więc implementacja jest zgodna ze specyfikacją;
-zmiana wzorca GUI = zmiana specyfikacji)*
-
-- **Status:** przyjęty, do wdrożenia (plan:
-  `cr29-remove-selected-label.md` poza repo); **nie wdrożony**
-  na życzenie użytkownika (2026-12-30).
-- **Diagnoza:** etykieta jest generowana pseudoelementem
-  `.verse--selected::after { content: "wynik wybrany"; position:
-  absolute; top: 6px; right: 8px; … }` w `app/search/static/styles.css`
-  (linia 124), skopiowanym ze szablonu D-S-6
-  (`docs/szablon-gui-wyszukiwarki-html.html`, linia 126). Spec
-  W-S-9 używa pojęcia „podświetlenie «wynik wybrany»" dla stanu
-  zaznaczenia (ramka + tło), nie nakładki tekstowej. Ponieważ
-  etykieta jest pozycjonowana absolutnie nad wersem o paddingu
-  `3px 8px`, nachodzi na tekst i czasem zasłania werset poniżej.
-- **Zakres:** usunięcie reguły `.verse--selected::after` w
-  `styles.css`; sam styl ramki i tła `.verse--selected` oraz
-  logika zaznaczania/kliku/przewijania (`app.js`) zostają bez zmian.
-  Szablon D-S-6 w `docs/` jest read-only dla agenta — CR odnotowuje
-  celowe odstępstwo implementacji od szablonu do uwzględnienia
-  przy kolejnej rewizji specyfikacji.
-- **Testy / weryfikacja:** strażniczy test w
-  `tests/unit/test_css_rules.py` (brak `content: "wynik wybrany"`
-  w `styles.css`, analogicznie do strażnika `[hidden]` z BUG-7),
-  punkt w checklist manualnym (ramka bez etykiety, tekst nie
-  zasłonięty), ruff + unit + jsdom + acceptance, rebuild i
-  weryfikacja wizualna w przeglądarce.
-- **Wersja:** po CR-26 (0.12.0), CR-27 (0.12.1), CR-28 (0.13.0)
-  → **0.13.1** (zmiana wizualna, bez zmiany API); commit
-  `feat(cr-29): ...`.
-- **Antyteza:** etykieta pomagała zlokalizować zaznaczony werset po
-  przewinięciu rozdziału — odrzucona przez użytkownika: ramka + tło
-  wystarczają, a zasłanianie tekstu jest gorsze.
-
-### CR-30 | 2026-12-30 | Operatory boolowskie `AND` / `OR` / `NOT` i cudzysłowy jako literal
-
-*(zgłoszone przez użytkownika 2026-12-30: „Do we have CR to handle
-boolean operators in user search phrase?", doprecyzowane w dyskusji:
-składnia `slowo AND NOT slowo` / `slowo OR NOT slowo` zamiast
-minuslisty, inkluzywny OR, AND > OR, bez nawiasów w v1, operatory
-wyłącznie WIELKIMI literami, cudzysłowy jako escape, parser przed
-normalizacją. Spec `SPEC-SEARCH.md` odrzucała operatory z furtką CR;
-zmiana specyfikacji = ten CR)*
-
-- **Status:** przyjęty, do wdrożenia (plan:
-  `cr30-boolean-operators.md` poza repo); **nie wdrożony** na życzenie
-  użytkownika (2026-12-30).
-- **Gramatyka:**
-  `zapytanie : term (OP term)*`, `OP = AND | OR`;
-  `term : [NOT] element`; `element : słowo | fraza | "literal"`
-  (fraza = słowa rozdzielone spacjami).
-  - Operatory **wyłącznie WIELKIMI literami** (`AND`, `OR`, `NOT`);
-    małe `and`/`or`/`not`, „i", „nie" to zwykłe słowa zapytania.
-  - `NOT` **tylko** jako modyfikator termu po operatorze:
-    `a AND NOT b` / `a OR NOT b`. Samotne `NOT` (`a NOT b`, `NOT a`)
-    → **HTTP 400** (konwencja walidacji CR-23).
-  - Priorytet **AND > OR**: `a AND b OR c` = `(a AND b) OR c`.
-    **Nawiasy nie są obsługiwane w v1** (YAGNI; osobny CR w przyszłości).
-  - `OR` jest **inkluzywny** (logiczne ∨), **nie XOR**:
-    `p OR NOT q` ≡ p ∨ ¬q (odrzucenie tylko gdy ¬p ∧ q); w wersecie
-    zawierającym oba słowa trafia. XOR nie istnieje w języku.
-  - **Cudzysłowy** `"…"` oznaczają element literalny — wyłączają
-    rozpoznawanie operatora (`"AND"` = szukanie słowa „AND"); poza
-    operatorami są neutralne (`"On"` ≡ `On`, zwraca te same wyniki
-    co `On`); niedomknięty cudzysłów → **HTTP 400**. Naprawiają
-    dzisiejszą niespójność (`exact` szukał dosłownych znaków `"`,
-    `forms` wycinał je przez tokenizację).
-  - **Parser działa na surowym zapytaniu, przed wszelką normalizacją**:
-    `ignore_case`, `ignore_diacritics` i lematyzacja dotyczą WYŁĄCZNIE
-    termów, nigdy tokenów gramatyki (gdyby `AND` zlowerpowano do
-    `and`, zapytanie cicho zmieniłoby sens na frazę — pułapka,
-    przed którą ostrzega spec).
-  - Zapytania **bez operatorów** działają dokładnie jak dziś (fraza
-    sąsiednia, CR-23 / BUG-11 bez zmian). Puste wyniki (w tym gdy
-    `NOT` wykluczy wszystko) → standardowy `no_matches` (W-S-4), bez
-    sekcji „co usunięto".
-- **Przykłady:** `światło AND ciemność`; `światło AND NOT ciemność`;
-  `grzech OR pokuta`; `grzech OR NOT pokuta`; `duch święty AND ogień`;
-  `"AND" OR światło`; `"On"` ≡ `On`; błędy 400:
-  `światło NOT ciemność`, `NOT światło`, `"On`.
-- **Mechanizm:** nowy parser (`app/search/query_lang.py`) → drzewo
-  boolowskie; recall w `repository.py` odwzorowuje drzewo 1:1 na filtr
-  Qdranta (`AND` → `must`, `OR` → `should`, `NOT` → `must_not`
-  MatchText na polu trybu) jako nadzbiór weryfikacji; `verify.py`
-  ewaluuje drzewo per werset (fraza = sąsiednia sekwencja, `AND` =
-  obecność niezależna, `NOT` = nieobecność) i wyznacza zakresy
-  podkreśleń dodatnich elementów (styl wg trybu). Ranking, liczniki
-  i paginacja bez zmian — jedna zweryfikowana lista (ADR-14), więc
-  spójność licznika z listą (D-S-9 w furtce specu) jest automatyczna.
-- **Tryby:** `exact` (word-bounded literal, z opcjami wielkości
-  liter/ogonków stosowanymi do termów) i `forms` (po lemacie).
-- **GUI / zależności:** brak zmian w v1; brak nowych bibliotek
-  (D-S-6, Z-S-x bez zmian).
-- **Testy:** unit (parser: gramatyka, priorytet AND>OR, cudzysłowy,
-  WIELKIE vs małe, błędy składni → 400, parser przed normalizacją;
-  verify: AND/OR/NOT w obu trybach i `p OR NOT q`; repository:
-  `must`/`should`/`must_not`), acceptance (zapytania mieszane,
-  determinizm, spójność liczników/paginacji, `no_matches`),
-  bramki ruff + unit + acceptance + rebuild i smoke live.
-- **Kolejność / wersja:** po CR-26 (0.12.0), CR-27 (0.12.1),
-  CR-28 (0.13.0), CR-29 (0.13.1) → **0.14.0**; commit `feat(cr-30): ...`.
-- **Antytezy:** minuslista `-słowo` → odrzucona (słowny `NOT`);
-  samotny `a NOT b` → odrzucony (wymagany operator); nawiasy w v1 →
-  odrzucone (YAGNI); operatory niewrażliwe na wielkość liter →
-  odrzucone (kolizje słów, normalizacja musi iść po parserze); XOR →
-  nieobsługiwany; pominięcie cudzysłowów → odrzucone przez użytkownika
-  (luka literalnego `AND` i niespójność `exact` vs `forms`).
-
-### CR-31 | 2026-12-30 | Udostępnialne URL-e: stan wyszukiwania i wybrany werset
-
-*(zgłoszone przez użytkownika 2026-12-30: „When I hit search butto, the
-URL in browser doesnt change. That means that I cant share search
-results with somebody (send somebody the link). How to fix this?";
-doprecyzowane: historia pushState + popstate oraz link do dokładnie
-wskazanego fragmentu/wersetu)*
-
-- **Status:** przyjęty, do wdrożenia (plan:
-  `cr31-shareable-urls.md` poza repo); **nie wdrożony** na życzenie
-  użytkownika (2026-12-30).
-- **Zakres (wyłącznie GUI, bez zmian w API i backendzie):** stan
-  potwierdzonego wyszukiwania i wybrany werset synchronizowane z URL
-  przez vanilla History API (D-S-6):
-  `/?q=…&match=…&ignore_case=…&ignore_diacritics=…&testament=…&book=…&page=…&sel=<book>,<chapter>,<verse>`
-  - Pomijamy parametry domyślne (`match=exact`, wyłączone opcje,
-    `page=1`, brak filtrów, brak `sel`); `URLSearchParams` koduje
-    polskie znaki. `sel` to stabilny identyfikator
-    `(book_number, chapter, verse)` determinujący otwarty rozdział
-    i podświetlony werset.
-  - **„Szukaj"/Enter i paginacja → `history.pushState`** (Wstecz/Dalej
-    przechodzi między wyszukiwaniami i stronami; `popstate` odtwarza
-    pełny stan: formularz, wyniki, stronę, rozdział, werset).
-  - **Klik w wynik (wybór wersetu) → `history.replaceState`** —
-    aktualizuje `sel` w bieżącym wpisie historii bez jej zaśmiecania;
-    skopiowany link zawsze prowadzi do aktualnie wybranego wersetu.
-  - **Zmiana trybu/filtrów/checkboxów bez „Szukaj" nie zmienia URL**
-    (spójnie z CR-24; URL = stan potwierdzony).
-  - **Otwarcie linka z parametrami** → wypełnienie formularza,
-    automatyczne wykonanie wyszukiwania i (jeśli `sel`) otwarcie
-    rozdziału + przewinięcie/podświetlenie wersetu. URL bez
-    parametrów → strona startowa bez auto-search.
-  - Walidacja liczbowych parametrów (`page`, `sel`, `book`) z obroną
-    przed `NaN`; nieznane parametry ignorowane. Reguły GUI
-    (BUG-1/5/6/7/10) bez zmian.
-  - **Przycisk „Kopiuj link" obok „Szukaj"** (rozszerzenie zatwierdzone
-    2026-12-30): kopiuje do schowka **aktualny stan** tą samą funkcją
-    serializacji co URL-sync (z `sel`, gdy werset wybrany; przed
-    pierwszym wyszukiwaniem nieaktywny lub kopiuje URL bazowy —
-    decyzja implementacyjna). `navigator.clipboard.writeText(...)` +
-    krótki komunikat potwierdzający; przy błędzie lub braku Clipboard
-    API (HTTP poza `localhost` = nieSecure context) **fallback bez
-    cichej porażki**: pole z URL-em do ręcznego skopiowania (próba
-    `document.execCommand('copy')`, w ostateczności zaznaczenie
-    tekstu). Bez zmian w API; vanilla JS (D-S-6).
-- **Uwaga integracyjna:** po wdrożeniu CR-26 serializacja/deserializacja
-  obejmuje też parametr `bible` (wymagany w API od CR-26).
-- **Testy:** jsdom (serializacja, push/replace, odtwarzanie z URL-a
-  wraz z `sel`, `popstate`, CR-24, błędne parametry, „Kopiuj link"
-  z fake `navigator.clipboard`: sukces → komunikat, odrzucenie/brak
-  API → fallback bez wyjątku), checklist manualny (skopiuj link →
-  nowa karta → ten sam wynik/strona/werset; Wstecz/Dalej; przypadek
-  HTTP-LAN z fallbackiem), ruff + unit + acceptance, rebuild i smoke live.
-- **Wersja:** po CR-26 (0.12.0), CR-27 (0.12.1), CR-28 (0.13.0),
-  CR-29 (0.13.1), CR-30 (0.14.0) → **0.15.0**; commit `feat(cr-31): ...`.
-- **Antytezy:** samo `replaceState` (odrzucone — użytkownik chce
-  historii Wstecz/Dalej); `pushState` przy każdym kliku w werset
-  (zalewa historię); osobne parametry rozdziału i wersetu (zbędne,
-  `sel` wyznacza oba); zmiana URL przy niepotwierdzonych zmianach
-  filtrów (sprzeczna z CR-24).

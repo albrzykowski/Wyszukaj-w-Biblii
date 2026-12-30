@@ -1,7 +1,7 @@
 "use strict";
 
 // GUI DOM tests (node --test tests/ui/). Named after the bug/requirement
-// they pin; see plan js-regression-protections.md and docs/BUGS.md (BUG-1).
+// they pin; see plan js-regression-protections.md and docs/BUGS-DONE.md (BUG-1).
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
