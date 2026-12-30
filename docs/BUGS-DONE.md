@@ -8,6 +8,20 @@ i nieodnawialne.
 Baza: `docs/BUGS-TODO.md` (otwarte) · `docs/BUGS-DONE.md` (naprawione)
 · rejestr CR: `docs/CHANGE-REQUESTS-TODO.md` / `docs/CHANGE-REQUESTS-DONE.md`.
 
+## Statusy (jednolita tabela)
+
+| Typ | Status kanoniczny | Plik | Znaczenie |
+|-----|-------------------|------|-----------|
+| BUG | `NOWY` | `BUGS-TODO.md` | zgłoszony, nie naprawiony |
+| BUG | `NAPRAWIONY` | `BUGS-DONE.md` | naprawiony; dopuszczalny dopisek `przez USUNIĘCIE funkcji`, data lub commit |
+| CR | `przyjęty, do wdrożenia` | `CHANGE-REQUESTS-TODO.md` | przyjęty, **nie wdrożony** na życzenie użytkownika |
+| CR | `wdrożony` | `CHANGE-REQUESTS-DONE.md` | zaimplementowany; dopuszczalny dopisek `wstecznie`, data lub commit |
+| CR | `COFNIĘTY` | `CHANGE-REQUESTS-DONE.md` | wdrożony, a następnie wycofany |
+
+Zmiana statusu = aktualizacja linii `- **Status:**`, przeniesienie całej sekcji
+między plikami TODO/DONE i odświeżenie indeksów w obu plikach; indeks zawsze
+używa etykiety kanonicznej z tabeli (z opcjonalnym dopiskiem w nawiasie).
+
 ## Indeks
 
 | ID | Tytuł | Status |
@@ -20,7 +34,7 @@ Baza: `docs/BUGS-TODO.md` (otwarte) · `docs/BUGS-DONE.md` (naprawione)
 | BUG-6 | „Szukaj w rozdziale" niszczy tekst wersetu | NAPRAWIONY przez USUNIĘCIE funkcji |
 | BUG-7 | Atrybut `hidden` nie działa wizualnie (CSS nadpisuje) | NAPRAWIONY |
 | BUG-9 | Pełny load pada na finalnym upsercie (limit 32 MB) | NAPRAWIONY |
-| BUG-10 | Fragmenty rozdziałów rozbite przy przeplatanym rankingu (W-S-7) | NAPRAWIONY (`9d50c9b`; status w sekcji nieaktualny) |
+| BUG-10 | Fragmenty rozdziałów rozbite przy przeplatanym rankingu (W-S-7) | NAPRAWIONY (`9d50c9b`) |
 | BUG-11 | Pusty wektor zapytania anuluje działający recall (krótkie słowa) | NAPRAWIONY |
 
 ## BUG-1 | 2026-12-27 | Klik w wynik z innej księgi nie przeładowuje rozdziału
@@ -203,9 +217,8 @@ Baza: `docs/BUGS-TODO.md` (otwarte) · `docs/BUGS-DONE.md` (naprawione)
 
 ## BUG-10 | 2026-12-28 | Fragmenty rozdziałów rozbite przy przeplatanym rankingu (W-S-7)
 
-- **Status:** NOWY (2026-12-28) — naprawa zaplanowana, **wstrzymana
-  decyzją użytkownika** (plan: `bug10-chapter-fragment-grouping.md`
-  poza repo).
+- **Status:** NAPRAWIONY (2026-12-29; `9d50c9b`; naprawa zaplanowana
+  w `bug10-chapter-fragment-grouping.md` poza repo).
 - **Objaw:** wyszukiwanie `q=Bóg`, `match=exact`, `testament=Stary
   Testament` — licznik mówi „37 wersetów w **4** fragmentach", ale lista
   renderuje **14 grup**; trafienia Rdz 1 są rozbite na 5 fragmentów

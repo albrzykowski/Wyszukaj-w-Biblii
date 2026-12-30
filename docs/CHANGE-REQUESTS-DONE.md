@@ -10,13 +10,27 @@ Baza: `docs/CHANGE-REQUESTS-TODO.md` (do wdrożenia) ·
 `docs/CHANGE-REQUESTS-DONE.md` (wdrożone / cofnięte) · rejestr błędów:
 `docs/BUGS-TODO.md` / `docs/BUGS-DONE.md`.
 
+## Statusy (jednolita tabela)
+
+| Typ | Status kanoniczny | Plik | Znaczenie |
+|-----|-------------------|------|-----------|
+| BUG | `NOWY` | `BUGS-TODO.md` | zgłoszony, nie naprawiony |
+| BUG | `NAPRAWIONY` | `BUGS-DONE.md` | naprawiony; dopuszczalny dopisek `przez USUNIĘCIE funkcji`, data lub commit |
+| CR | `przyjęty, do wdrożenia` | `CHANGE-REQUESTS-TODO.md` | przyjęty, **nie wdrożony** na życzenie użytkownika |
+| CR | `wdrożony` | `CHANGE-REQUESTS-DONE.md` | zaimplementowany; dopuszczalny dopisek `wstecznie`, data lub commit |
+| CR | `COFNIĘTY` | `CHANGE-REQUESTS-DONE.md` | wdrożony, a następnie wycofany |
+
+Zmiana statusu = aktualizacja linii `- **Status:**`, przeniesienie całej sekcji
+między plikami TODO/DONE i odświeżenie indeksów w obu plikach; indeks zawsze
+używa etykiety kanonicznej z tabeli (z opcjonalnym dopiskiem w nawiasie).
+
 ## Indeks
 
 | ID | Tytuł | Status |
 |-----|-------|--------|
 | CR-1 | Odporność na brak ogonków (pole `text_ascii`, indeks `bm25_ascii`) | wdrożony |
 | CR-2 | Szybkie ładowanie i widoczny postęp (partie, równoległość, postęp) | wdrożony |
-| CR-3 | Próg podobieństwa dla trafień gęstych (tryby `sens`/`oba`) | przyjęty i wdrożony |
+| CR-3 | Próg podobieństwa dla trafień gęstych (tryby `sens`/`oba`) | wdrożony |
 | CR-4 | Walidacja parametrów żądania (mode, testament) | wdrożony wstecznie |
 | CR-5 | Licznik wyników z polską odmianą | wdrożony wstecznie |
 | CR-6 | Limit długości zapytania | wdrożony wstecznie |
@@ -31,16 +45,16 @@ Baza: `docs/CHANGE-REQUESTS-TODO.md` (do wdrożenia) ·
 | CR-15 | Usunięcie „szukaj w rozdziale" | wdrożony |
 | CR-16 | Jedno zapytanie rankingowe zamiast limit/offset i osobnego zliczania | wdrożony wstecznie |
 | CR-17 | Znak dolnego oszacowania liczników (próg głębokości 10 000) | wdrożony |
-| CR-18 | Konwerter modułów MyBible (SQLite) na XML korpusu | wdrożony 2026-12-28 |
-| CR-19 | Czasowe cofnięcie wyszukiwania sens/oba i embeddings (zostaje tryb słowa) | wdrożony 2026-12-28 |
-| CR-20 | Jedna warstwa testów na zachowanie + redukcja boilerplate'u | wdrożony (`d68d654`; sekcja bez linii Status) |
-| CR-21 | Cztery tryby dopasowania twardego (parametr `match`), opcja wielkości liter, przebudowa kolekcji | wdrożony 2026-12-28 |
-| CR-23 | Dwa tryby dopasowania: „dokładnie" i „formy"; „dokładnie" z dwiema opcjami | wdrożony 2026-12-28 |
-| CR-25 | Przepisanie GUI na Picnic CSS | COFNIĘTY (archiwum) |
+| CR-18 | Konwerter modułów MyBible (SQLite) na XML korpusu | wdrożony (2026-12-28) |
+| CR-19 | Czasowe cofnięcie wyszukiwania sens/oba i embeddings (zostaje tryb słowa) | wdrożony (2026-12-28) |
+| CR-20 | Jedna warstwa testów na zachowanie + redukcja boilerplate'u | wdrożony (`d68d654`) |
+| CR-21 | Cztery tryby dopasowania twardego (parametr `match`), opcja wielkości liter, przebudowa kolekcji | wdrożony (2026-12-28) |
+| CR-23 | Dwa tryby dopasowania: „dokładnie" i „formy"; „dokładnie" z dwiema opcjami | wdrożony (2026-12-28) |
+| CR-25 | Przepisanie GUI na Picnic CSS | COFNIĘTY |
 
 ### CR-1: Odporność na brak ogonków (pole `text_ascii`, indeks `bm25_ascii`)
 
-- **Status:** przyjęty, do wbudowania w wersję 0.6.
+- **Status:** wdrożony (v0.7).
 - **Problem:** BM25 porównuje dokładne formy. Zapytanie bez polskich
   znaków („Krakow") nie trafia w „Kraków"; lematyzacja tego nie
   rozwiązuje, bo `text_lemma` powstaje z tekstu oryginalnego
@@ -79,7 +93,7 @@ Baza: `docs/CHANGE-REQUESTS-TODO.md` (do wdrożenia) ·
 
 ### CR-2: Szybkie ładowanie i widoczny postęp (partie, równoległość, postęp)
 
-- **Status:** przyjęty, do wbudowania w wersję 0.7.
+- **Status:** wdrożony (v0.7).
 - **Problem:** ładowanie pełnego korpusu trwa wiele godzin, bo każdy werset
   jest wektoryzowany osobno (pojedyncze wywołanie modelu na werset).
   Operator czeka bez żadnej informacji: ile wersetów już zapisano,
@@ -103,7 +117,7 @@ Baza: `docs/CHANGE-REQUESTS-TODO.md` (do wdrożenia) ·
 *(przyjęty i wdrożony 2026-12-27 (v0.7); znalezisko pentestu z 2026-12-27;
 wartość progu: MIN_DENSE_SCORE = 0.4 (konfiguracja, D-S-10); do strojenia)*
 
-- **Status:** przyjęty i wdrożony — progu pilnują testy jednostkowe
+- **Status:** wdrożony — progu pilnują testy jednostkowe
   (repozytorium) i akceptacyjne; filtr działa w repozytorium, więc
   licznik, fragmenty i „cd." liczone są z przefiltrowanej listy
   (spójność D-S-9 z definicji).
@@ -654,6 +668,7 @@ z historii gita.)*
 *(zaakceptowane przez użytkownika 2026-12-28 — „Yes" na propozycję Tier 1
 z analizy redukcji kodu; konwerter zostaje w repo)*
 
+- **Status:** wdrożony (`d68d654`).
 - **Zakres:** usunięcie duplikacji testowej między warstwami (jednostkowe
   z atrapami vs akceptacyjne na realnych wejściach pokrywają te same
   zachowania), zlanie mikro-modułów w konsumujące je pliki, skrócenie
@@ -1050,7 +1065,7 @@ macierz 4 trybów oraz szkic usunięcia samego forms_ascii)*
 `https://github.com/franciscop/picnic`; decyzja: BSD → NIE; Picnic jest
 MIT — wchodzi)*
 
-- **Status:** **COFNIĘTY** (2026-12-29; revert `dd51760`, `f53bd30`,
+- **Status:** COFNIĘTY (2026-12-29; revert `dd51760`, `f53bd30`,
   `13115a1` — GUI wraca do własnego CSS sprzed Picnic). Powód: problemy
   integracji (5 zgłoszonych wad: kolizja styli, brak siatki wg
   dokumentacji, przycisk wewnątrz pola, niewidoczne checkboxy,
