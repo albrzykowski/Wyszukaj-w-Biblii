@@ -23,7 +23,6 @@ Statusy i zasada zmiany statusu: patrz `AGENTS.md` („Register statuses").
 | CR-30 | Operatory boolowskie `AND` / `OR` / `NOT` i cudzysłowy jako literal | przyjęty, do wdrożenia |
 | CR-31 | Udostępnialne URL-e: stan wyszukiwania i wybrany werset | przyjęty, do wdrożenia |
 | CR-32 | Porównanie przekładów wers w wers (osobna strona) | przyjęty, do wdrożenia |
-| CR-35 | Złożoność cyklomatyczna ≤ 5 | przyjęty, do wdrożenia |
 
 ### CR-26 | 2026-12-30 | Wyszukiwanie w wielu Bibliach (selektor przekładu)
 
@@ -388,41 +387,3 @@ fizyczny podział na dwie strony z nawigacją, Qdrant jako jedyne
   prawdy); scalanie w GUI przez dwa `/api/chapter` (backend waliduje
   i scala, W-S-7); word-diff / znaczniki różnic / 3+ przekłady
   (odrzucone przez użytkownika, YAGNI).
-
-### CR-35 | 2026-12-30 | Złożoność cyklomatyczna ≤ 5
-
-*(zgłoszone przez użytkownika 2026-12-30 po wprowadzeniu pomiaru CC:
-próg początkowy 12 = obecne maksimum, cel docelowy 5; decyzja:
-refaktoryzację wykonujemy jako osobny CR, nie blokując bieżącej bramki)*
-
-- **Status:** przyjęty, do wdrożenia (plan: `static-metrics-and-cr35.md`
-  poza repo); **nie wdrożony** na życzenie użytkownika (2026-12-30).
-- **Zależność:** wymaga wprowadzenia pomiaru `C901` (Ruff) i progu 12
-  w `pyproject.toml` (bramka zielona na stanie obecnym).
-- **Cel:** żadna funkcja w `app/` ani `tests/` nie przekracza złożoności
-  cyklomatycznej **5** wg `C901` (McCabe). Zmiana wyłącznie strukturalna
-  (wyciągnięcie helperów, uproszczenie warunków) — **bez zmiany zachowania**
-  (W-x / Z-x / kontrakt API nietknięte).
-- **Zakres (14 funkcji, stan na 2026-12-30):**
-  - `app/convert/convert.py:144` `map_books` (11), `:190` `_clean_verses` (12),
-    `:251` `_validate_and_group` (6);
-  - `app/convert/text.py:55` `clean_text` (11);
-  - `app/convert/writer.py:32` `write_bible_xml` (6);
-  - `app/load/pipeline.py:108` `run_load` (6);
-  - `app/load/xml_parser.py:17` `parse_bible_xml` (7), `:41` `_parse_root` (6);
-  - `app/search/api.py:21` `create_app` (12);
-  - `app/search/config.py:43` `load_config` (7);
-  - `app/search/reference.py:70` `parse_reference` (8);
-  - `app/search/service.py:109` `build_filters` (7), `:163` `search` (8);
-  - `tests/unit/test_search_api.py:50` atrapa `search` (12).
-- **Zmiany konfiguracyjne:** `[tool.ruff.lint.mccabe] max-complexity = 5`
-  w `pyproject.toml` oraz asercja `max <= 5` w `tests/unit/test_complexity.py`;
-  raport nadal pokazuje maks., średnią, top-5 i liczbę funkcji > 5 (docelowo 0).
-- **Testy / bramki:** `ruff check app tests`, unit (w tym `test_complexity.py`),
-  acceptance (brak regresji API, CLI, Qdrant), rebuild i smoke live;
-  przegląd dialektyczny + refaktoryzacja w osobnym cyklu.
-- **Wersja / commit:** po CR-32 (0.16.0) i CR-35 jako osobny krok;
-  commit `refactor(cr-35): reduce cyclomatic complexity to 5`.
-- **Antytezy:** `noqa: C901` na istniejących funkcjach (zostawiałoby dług techniczny
-  widoczny tylko w komentarzach) → odrzucone na rzecz rzeczywistego uproszczenia;
-  próg 10 zamiast 5 → odrzucone przez użytkownika jako zbyt łagodny.
