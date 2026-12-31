@@ -197,3 +197,17 @@ w całości. Usunięcie dense skraca pełny ładowanie z godzin do minut.
 configiem (szybszy powrót, ale martwy kod i testy do utrzymania oraz
 myląca dokumentacja) i ciche mapowanie `mode=sens/oba` na `słowa`
 (sprzeczne z ISSUE-1: brak cichego fallbacku).
+
+## ADR-17 | 2026-12-31 | Sekcje Given/When/Then w testach
+
+**Decyzja.** Każdy test zawiera komentarze `# Given`, `# When`, `# Then`
+rozdzielające logiczne sekcje: przygotowanie, akcję i asercje. Dla
+prostych przypadków dopuszczalny jest zwięzły podział (np. wspólny
+`# Given / When`), ale podział musi być czytelny.
+
+**Dlaczego.** Jednolita struktura testów ułatwia czytanie i przegląd
+(człowiekowi i agentowi).
+
+**Konsekwencja.** Nowe i zmieniane testy piszemy w tym formacie;
+istniejące testy uzupełniamy przy okazji ich modyfikacji (bez osobnego
+masowego przerabiania bez potrzeby).
