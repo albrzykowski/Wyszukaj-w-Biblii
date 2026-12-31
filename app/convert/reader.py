@@ -29,6 +29,21 @@ class ModuleData:
     book_names: dict[int, tuple[str, str]]
 
 
+def _table_names(con: sqlite3.Connection) -> set[str]:
+    return {row[0] for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+
+
+def _read_by_schema(con: sqlite3.Connection, tables: set[str], name: str) -> ModuleData:
+    if tables >= MYSWORD_TABLES:
+        return _read_mysword(con)
+    if tables >= MYBIBLE_TABLES:
+        return _read_mybible(con)
+    raise ConversionError(
+        f"Unrecognised module schema in {name}: tables {sorted(tables)}; "
+        f"expected {sorted(MYSWORD_TABLES)} or {sorted(MYBIBLE_TABLES)}"
+    )
+
+
 def read_module(path: str | Path) -> ModuleData:
     p = Path(path)
     if not p.is_file():
@@ -36,18 +51,7 @@ def read_module(path: str | Path) -> ModuleData:
     con = _connect(p)
     try:
         con.row_factory = sqlite3.Row
-        tables = {
-            row[0]
-            for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'")
-        }
-        if tables >= MYSWORD_TABLES:
-            return _read_mysword(con)
-        if tables >= MYBIBLE_TABLES:
-            return _read_mybible(con)
-        raise ConversionError(
-            f"Unrecognised module schema in {p.name}: tables {sorted(tables)}; "
-            f"expected {sorted(MYSWORD_TABLES)} or {sorted(MYBIBLE_TABLES)}"
-        )
+        return _read_by_schema(con, _table_names(con), p.name)
     except sqlite3.Error as e:
         raise ConversionError(f"Invalid SQLite module {p}: {e}") from e
     finally:

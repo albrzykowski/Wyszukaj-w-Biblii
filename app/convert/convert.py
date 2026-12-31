@@ -167,6 +167,14 @@ def _resolve_mybible_book(short: str, long: str) -> int | None:
     return found.pop()
 
 
+def _reject_mybible_book(
+    number: int, short: str, long: str, rejected: list[str], rejected_sources: set[int]
+) -> None:
+    label = " / ".join(part for part in (short, long) if part) or "unnamed"
+    rejected.append(f"{number} ({label})")
+    rejected_sources.add(number)
+
+
 def _map_mybible_books(book_names: dict[int, tuple[str, str]]) -> BookMapping:
     mapping: dict[int, int] = {}
     rejected: list[str] = []
@@ -175,19 +183,17 @@ def _map_mybible_books(book_names: dict[int, tuple[str, str]]) -> BookMapping:
     # PalmBible+ canonical book numbers are 10, 20, ..., 660; 670+ are deuterocanonical.
     for number, (short, long) in sorted(book_names.items()):
         if number > 660:
-            label = " / ".join(part for part in (short, long) if part) or "unnamed"
-            rejected.append(f"{number} ({label})")
-            rejected_sources.add(number)
+            _reject_mybible_book(number, short, long, rejected, rejected_sources)
             continue
         if number < 10 or number % 10 != 0:
             raise ConversionError(f"Invalid PalmBible+ book number: {number}")
         mapped = _resolve_mybible_book(short, long)
         if mapped is None:
             unresolved.append(f"{number}: {short!r} / {long!r}")
-            continue
-        if mapped in mapping.values():
+        elif mapped in mapping.values():
             raise ConversionError(f"Duplicate book mapping to {mapped}")
-        mapping[number] = mapped
+        else:
+            mapping[number] = mapped
     if unresolved:
         raise ConversionError("Unrecognised book names: " + "; ".join(unresolved))
     return BookMapping(mapping, rejected, frozenset(rejected_sources))
