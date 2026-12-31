@@ -18,64 +18,57 @@ from app.search.service import DB_ERROR_MESSAGE, SearchService
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
-def create_app(
-    *,
-    service: SearchService | None = None,
-    config: SearchConfig | None = None,
-    qdrant_url: str | None = None,
-    static_dir: str | Path | None = None,
-    embedder: Any | None = None,
-) -> Any:
-    from bottle import Bottle, request, response, static_file
+def _default_service(
+    cfg: SearchConfig, qdrant_url: str | None, embedder: Any | None
+) -> SearchService:
+    from qdrant_client import QdrantClient
 
-    cfg = config or load_config()
-    if service is None:
-        from qdrant_client import QdrantClient
+    from app.search.embedding import QueryEmbedder
+    from app.search.repository import SearchRepository
 
-        from app.search.embedding import QueryEmbedder
-        from app.search.repository import SearchRepository
+    url = qdrant_url or os.environ.get("QDRANT_URL", "http://localhost:6333")
+    return SearchService(
+        repo=SearchRepository(QdrantClient(url=url)),
+        embedder=embedder or QueryEmbedder(),
+        config=cfg,
+    )
 
-        url = qdrant_url or os.environ.get("QDRANT_URL", "http://localhost:6333")
-        service = SearchService(
-            repo=SearchRepository(QdrantClient(url=url)),
-            embedder=embedder or QueryEmbedder(),
-            config=cfg,
-        )
-    root = str(Path(static_dir) if static_dir is not None else STATIC_DIR)
-    app = Bottle()
 
-    def _json(data: dict[str, Any]) -> str:
-        response.content_type = "application/json; charset=UTF-8"
-        return json.dumps(data, ensure_ascii=False)
+def _respond(data: dict[str, Any], *, status: int = 200) -> str:
+    from bottle import response
 
-    @app.get("/api/search")
+    response.content_type = "application/json; charset=UTF-8"
+    response.status = status
+    return json.dumps(data, ensure_ascii=False)
+
+
+def _bad_request(message: str) -> str:
+    return _respond({"status": "bad_request", "message": message}, status=400)
+
+
+def _search_rejection(params: Any, max_query_length: int) -> str | None:
+    if len(params.get("q", "")) > max_query_length:
+        # ISSUE-3: a huge query would blow the D-S-7 time budget on CPU.
+        return f"Zapytanie jest zbyt długie (limit {max_query_length} znaków)."
+    # CR-19: the mode switch was removed together with the semantic path;
+    # stale links with mode=sens/oba must fail loudly, not silently change.
+    if params.get("mode"):
+        return "Parametr mode nie jest już obsługiwany (tryb sens/oba został czasowo wycofany)."
+    return None
+
+
+def _search_handler(service: SearchService, cfg: SearchConfig) -> Any:
     def api_search() -> str:
+        from bottle import request
+
         # WSGI query strings arrive latin-1 decoded; decode() restores UTF-8 (Polish).
         params = request.query.decode()
-        query = params.get("q", "")
-        if len(query) > cfg.max_query_length:
-            # ISSUE-3: a huge query would blow the D-S-7 time budget on CPU.
-            response.status = 400
-            return _json(
-                {
-                    "status": "bad_request",
-                    "message": f"Zapytanie jest zbyt długie (limit {cfg.max_query_length} znaków).",
-                }
-            )
-        # CR-19: the mode switch was removed together with the semantic path;
-        # stale links with mode=sens/oba must fail loudly, not silently change.
-        if params.get("mode"):
-            response.status = 400
-            return _json(
-                {
-                    "status": "bad_request",
-                    "message": "Parametr mode nie jest już obsługiwany "
-                    "(tryb sens/oba został czasowo wycofany).",
-                }
-            )
+        rejection = _search_rejection(params, cfg.max_query_length)
+        if rejection is not None:
+            return _bad_request(rejection)
         try:
             payload = service.search(
-                query=query,
+                query=params.get("q", ""),
                 match=params.get("match"),
                 ignore_case=params.get("ignore_case", False),
                 ignore_diacritics=params.get("ignore_diacritics", False),
@@ -86,36 +79,76 @@ def create_app(
         except ValueError as exc:
             # Invalid request parameters (ISSUE-1/3/4) are input errors,
             # not application states (D-S-1 states stay HTTP 200).
-            response.status = 400
-            return _json({"status": "bad_request", "message": str(exc)})
-        return _json(payload)
+            return _bad_request(str(exc))
+        return _respond(payload)
 
-    @app.get("/api/chapter")
+    return api_search
+
+
+def _chapter_handler(service: SearchService) -> Any:
     def api_chapter() -> str:
+        from bottle import request
+
         params = request.query.decode()
-        return _json(
+        return _respond(
             service.chapter(
                 book=params.get("book", ""),
                 chapter=params.get("chapter", ""),
             )
         )
 
-    @app.get("/api/books")
+    return api_chapter
+
+
+def _books_handler(service: SearchService) -> Any:
     def api_books() -> str:
-        return _json({"status": "ok", "books": service.books()})
+        return _respond({"status": "ok", "books": service.books()})
 
-    @app.get("/")
-    def index() -> Any:
+    return api_books
+
+
+def _static_handler(root: str, *filenames: str) -> Any:
+    from bottle import static_file
+
+    def serve(filename: str | None = None) -> Any:
         # no-cache: an updated GUI must never be served from browser cache.
-        return static_file("index.html", root=root, headers={"Cache-Control": "no-cache"})
+        return static_file(
+            filenames[0] if filenames else filename,
+            root=root,
+            headers={"Cache-Control": "no-cache"},
+        )
 
-    @app.get("/static/<filename>")
-    def assets(filename: str) -> Any:
-        return static_file(filename, root=root, headers={"Cache-Control": "no-cache"})
+    return serve
 
-    @app.error(500)
-    def server_error(error: Any) -> str:
-        response.status = 500
-        return _json({"status": "error", "message": DB_ERROR_MESSAGE})
 
+def _server_error(error: Any) -> str:
+    return _respond({"status": "error", "message": DB_ERROR_MESSAGE}, status=500)
+
+
+def _register_routes(
+    app: Any, service: SearchService, cfg: SearchConfig, root: str
+) -> None:
+    app.get("/api/search")(_search_handler(service, cfg))
+    app.get("/api/chapter")(_chapter_handler(service))
+    app.get("/api/books")(_books_handler(service))
+    app.get("/")(_static_handler(root, "index.html"))
+    app.get("/static/<filename>")(_static_handler(root))
+    app.error(500)(_server_error)
+
+
+def create_app(
+    *,
+    service: SearchService | None = None,
+    config: SearchConfig | None = None,
+    qdrant_url: str | None = None,
+    static_dir: str | Path | None = None,
+    embedder: Any | None = None,
+) -> Any:
+    from bottle import Bottle
+
+    cfg = config or load_config()
+    svc = service if service is not None else _default_service(cfg, qdrant_url, embedder)
+    root = str(Path(static_dir) if static_dir is not None else STATIC_DIR)
+    app = Bottle()
+    _register_routes(app, svc, cfg, root)
     return app
