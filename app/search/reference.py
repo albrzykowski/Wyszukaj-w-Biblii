@@ -67,6 +67,31 @@ def _normalize(text: str) -> str:
     return " ".join(without_dots.split())
 
 
+def _valid_numbers(rest: list[str]) -> bool:
+    if len(rest) > 2 or not _NUMBER_RE.fullmatch(rest[0]):
+        return False
+    return len(rest) == 1 or bool(_NUMBER_RE.fullmatch(rest[1]))
+
+
+def _reference_from_parts(book_number: int, rest: list[str]) -> ParsedQuery:
+    if not _valid_numbers(rest):
+        return ParsedQuery(kind="text")
+    chapter = int(rest[0])
+    if not 1 <= chapter <= chapter_count(book_number):
+        return ParsedQuery(
+            kind="invalid_ref", reference=Reference(book_number, chapter, None)
+        )
+    verse = int(rest[1]) if len(rest) == 2 else None
+    return ParsedQuery(kind="reference", reference=Reference(book_number, chapter, verse))
+
+
+def _parse_candidate(parts: list[str], take: int) -> ParsedQuery | None:
+    book_number = _BOOK_INDEX.get(" ".join(parts[:take]))
+    if book_number is None:
+        return None
+    return _reference_from_parts(book_number, parts[take:])
+
+
 def parse_reference(query: str) -> ParsedQuery:
     """Classify the query: a valid reference, an invalid one, or plain text."""
     # W-S-2 step 1: parts are separated by spaces and commas; empty parts
@@ -81,27 +106,7 @@ def parse_reference(query: str) -> ParsedQuery:
     for take in (3, 2, 1):
         if len(parts) < take + 1:
             continue
-        book_number = _BOOK_INDEX.get(" ".join(parts[:take]))
-        if book_number is None:
-            continue
-        rest = parts[take:]
-        if len(rest) > 2:
-            return ParsedQuery(kind="text")
-        chapter_text = rest[0]
-        verse_text = rest[1] if len(rest) == 2 else None
-        if not _NUMBER_RE.fullmatch(chapter_text) or (
-            verse_text is not None and not _NUMBER_RE.fullmatch(verse_text)
-        ):
-            return ParsedQuery(kind="text")
-        chapter = int(chapter_text)
-        if not 1 <= chapter <= chapter_count(book_number):
-            return ParsedQuery(
-                kind="invalid_ref",
-                reference=Reference(book_number=book_number, chapter=chapter, verse=None),
-            )
-        verse = int(verse_text) if verse_text is not None else None
-        return ParsedQuery(
-            kind="reference",
-            reference=Reference(book_number=book_number, chapter=chapter, verse=verse),
-        )
+        parsed = _parse_candidate(parts, take)
+        if parsed is not None:
+            return parsed
     return ParsedQuery(kind="text")
