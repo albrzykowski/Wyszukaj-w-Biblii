@@ -22,18 +22,32 @@ def _is_word_char(index: int, text: str) -> bool:
 
 def find_literal(haystack: str, needle: str) -> list[tuple[int, int]]:
     """All word-bounded occurrences of `needle` in `haystack` (exact mode)."""
-    if not needle:
-        return []
     spans: list[tuple[int, int]] = []
     start = 0
-    while True:
-        i = haystack.find(needle, start)
-        if i < 0:
-            return spans
+    while needle and (i := haystack.find(needle, start)) >= 0:
         end = i + len(needle)
         if not _is_word_char(i - 1, haystack) and not _is_word_char(end, haystack):
             spans.append((i, end))
         start = i + 1
+    return spans
+
+
+def _verify_exact(
+    text: str, text_ascii: str, spec: MatchSpec, *, ignore_case: bool
+) -> list[tuple[int, int]]:
+    hay = text_ascii if spec.field == "text_ascii" else text
+    needle = spec.needle
+    if ignore_case:
+        hay, needle = hay.lower(), needle.lower()
+    return find_literal(hay, needle)
+
+
+def _verify_forms(text: str, text_lemma: str, spec: MatchSpec) -> list[tuple[int, int]]:
+    spans = find_token_sequence(text_lemma, spec.tokens)
+    surface = _surface_token_spans(text)
+    if len(surface) != len(WORD_RE.findall(text_lemma)):
+        return []
+    return [(surface[i][0], surface[j - 1][1]) for i, j in spans]
 
 
 def find_token_sequence(haystack: str, tokens: list[str]) -> list[tuple[int, int]]:
@@ -77,15 +91,8 @@ def verify(
     still counts as a hit — verification ran in lemma space).
     """
     if spec.mode == "exact":
-        hay = text_ascii if spec.field == "text_ascii" else text
-        needle = spec.needle
-        if ignore_case:
-            hay, needle = hay.lower(), needle.lower()
-        return find_literal(hay, needle)
+        return _verify_exact(text, text_ascii, spec, ignore_case=ignore_case)
     if spec.mode == "forms":
-        spans = find_token_sequence(text_lemma, spec.tokens)
-        surface = _surface_token_spans(text)
-        if len(surface) != len(WORD_RE.findall(text_lemma)):
-            return []
-        return [(surface[i][0], surface[j - 1][1]) for i, j in spans]
+        return _verify_forms(text, text_lemma, spec)
+    raise ValueError(f"unknown match mode: {spec.mode}")
     raise ValueError(f"unknown match mode: {spec.mode}")

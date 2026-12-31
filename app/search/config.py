@@ -40,6 +40,14 @@ _MIN_VALUES = {
 }
 
 
+def _validate_key(key: str, expected: type, value: object) -> None:
+    # bool is a subclass of int; reject it where an int is expected.
+    if expected is int and isinstance(value, bool):
+        raise ValueError(f"config key {key} must be an integer")
+    if not isinstance(value, expected):
+        raise ValueError(f"config key {key} must be a {expected.__name__}")
+
+
 def load_config(path: str | Path | None = None) -> SearchConfig:
     file = Path(path) if path is not None else DEFAULT_CONFIG_PATH
     if not file.is_file():
@@ -51,14 +59,8 @@ def load_config(path: str | Path | None = None) -> SearchConfig:
     if unknown:
         raise ValueError(f"unknown config keys: {sorted(unknown)}")
     for key, expected in _KNOWN_KEYS.items():
-        if key not in data:
-            continue
-        value = data[key]
-        # bool is a subclass of int; reject it where an int is expected.
-        if expected is int and isinstance(value, bool):
-            raise ValueError(f"config key {key} must be an integer")
-        if not isinstance(value, expected):
-            raise ValueError(f"config key {key} must be a {expected.__name__}")
+        if key in data:
+            _validate_key(key, expected, data[key])
 
     config = SearchConfig(**{key: data[key] for key in _KNOWN_KEYS if key in data})
     _validate(config)
