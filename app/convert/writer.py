@@ -29,6 +29,22 @@ def _attr(value: str) -> str:
     return '"' + escape(value, {'"': "&quot;"}) + '"'
 
 
+def _render_chapter(lines: list[str], chapter: OutputChapter) -> None:
+    lines.append(f'\t\t\t<chapter number="{chapter.number}">')
+    lines.extend(
+        f'\t\t\t\t<verse number="{verse.number}">{escape(verse.text)}</verse>'
+        for verse in chapter.verses
+    )
+    lines.append("\t\t\t</chapter>")
+
+
+def _render_book(lines: list[str], book: OutputBook) -> None:
+    lines.append(f'\t\t<book number="{book.number}">')
+    for chapter in book.chapters:
+        _render_chapter(lines, chapter)
+    lines.append("\t\t</book>")
+
+
 def write_bible_xml(
     path: str | Path,
     *,
@@ -46,15 +62,7 @@ def write_bible_xml(
             continue
         lines.append(f'\t<testament name="{testament}">')
         for book in group:
-            lines.append(f'\t\t<book number="{book.number}">')
-            for chapter in book.chapters:
-                lines.append(f'\t\t\t<chapter number="{chapter.number}">')
-                for verse in chapter.verses:
-                    lines.append(
-                        f'\t\t\t\t<verse number="{verse.number}">{escape(verse.text)}</verse>'
-                    )
-                lines.append("\t\t\t</chapter>")
-            lines.append("\t\t</book>")
+            _render_book(lines, book)
         lines.append("\t</testament>")
     lines.append("</bible>")
     content = "\ufeff" + "\r\n".join(lines) + "\r\n"

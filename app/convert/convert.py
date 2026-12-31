@@ -141,28 +141,39 @@ def convert_module(input_path: str | Path, output_path: str | Path) -> Report:
     )
 
 
-def map_books(module: ModuleData) -> BookMapping:
-    """Map source book numbers to 1-66 and list rejected deuterocanonical books."""
-    if module.fmt == "mysword":
-        mapping: dict[int, int] = {}
-        rejected: list[str] = []
-        rejected_sources: set[int] = set()
-        for number in sorted({v.book for v in module.verses}):
-            if 1 <= number <= 66:
-                mapping[number] = number
-            elif number > 66:
-                rejected.append(str(number))
-                rejected_sources.add(number)
-            else:
-                raise ConversionError(f"Invalid book number: {number}")
-        return BookMapping(mapping, rejected, frozenset(rejected_sources))
+def _map_mysword_books(verses: list[RawVerse]) -> BookMapping:
+    mapping: dict[int, int] = {}
+    rejected: list[str] = []
+    rejected_sources: set[int] = set()
+    for number in sorted({v.book for v in verses}):
+        if number < 1:
+            raise ConversionError(f"Invalid book number: {number}")
+        if number > 66:
+            rejected.append(str(number))
+            rejected_sources.add(number)
+            continue
+        mapping[number] = number
+    return BookMapping(mapping, rejected, frozenset(rejected_sources))
 
-    mapping = {}
-    rejected = []
-    rejected_sources = set()
+
+def _resolve_mybible_book(short: str, long: str) -> int | None:
+    found = {
+        _NAME_TO_NUMBER.get(_normalize_name(name))
+        for name in (short, long)
+        if name
+    } - {None}
+    if len(found) != 1:
+        return None
+    return found.pop()
+
+
+def _map_mybible_books(book_names: dict[int, tuple[str, str]]) -> BookMapping:
+    mapping: dict[int, int] = {}
+    rejected: list[str] = []
+    rejected_sources: set[int] = set()
     unresolved: list[str] = []
     # PalmBible+ canonical book numbers are 10, 20, ..., 660; 670+ are deuterocanonical.
-    for number, (short, long) in sorted(module.book_names.items()):
+    for number, (short, long) in sorted(book_names.items()):
         if number > 660:
             label = " / ".join(part for part in (short, long) if part) or "unnamed"
             rejected.append(f"{number} ({label})")
@@ -170,21 +181,23 @@ def map_books(module: ModuleData) -> BookMapping:
             continue
         if number < 10 or number % 10 != 0:
             raise ConversionError(f"Invalid PalmBible+ book number: {number}")
-        found = {
-            _NAME_TO_NUMBER.get(_normalize_name(name))
-            for name in (short, long)
-            if name
-        } - {None}
-        if len(found) != 1:
+        mapped = _resolve_mybible_book(short, long)
+        if mapped is None:
             unresolved.append(f"{number}: {short!r} / {long!r}")
             continue
-        mapped = found.pop()
         if mapped in mapping.values():
             raise ConversionError(f"Duplicate book mapping to {mapped}")
         mapping[number] = mapped
     if unresolved:
         raise ConversionError("Unrecognised book names: " + "; ".join(unresolved))
     return BookMapping(mapping, rejected, frozenset(rejected_sources))
+
+
+def map_books(module: ModuleData) -> BookMapping:
+    """Map source book numbers to 1-66 and list rejected deuterocanonical books."""
+    if module.fmt == "mysword":
+        return _map_mysword_books(module.verses)
+    return _map_mybible_books(module.book_names)
 
 
 def _clean_verses(
