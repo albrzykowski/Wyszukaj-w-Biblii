@@ -63,18 +63,17 @@ class Embedder:
 
         results: list[dict[str, Any]] = []
         for start in range(0, len(texts), batch_size):
-            end = start + batch_size
-            chunk_text = texts[start:end]
-            chunk_lemma = lemmas[start:end]
-            raw = list(self._get_sparse_raw().embed(chunk_text))
-            lemma = list(self._get_sparse_lemma().embed(chunk_lemma))
-            results.extend(
-                {
-                    "bm25_raw": self._to_plain(r),
-                    "bm25_lemma": self._to_plain(lemmat),
-                }
-                for r, lemmat in zip(raw, lemma, strict=True)
-            )
+            chunk_text = texts[start : start + batch_size]
+            chunk_lemma = lemmas[start : start + batch_size]
+            raw = self._get_sparse_raw().embed(chunk_text)
+            lemma = self._get_sparse_lemma().embed(chunk_lemma)
+            for r, lemmat in zip(raw, lemma, strict=True):
+                results.append(
+                    {
+                        "bm25_raw": self._to_plain(r),
+                        "bm25_lemma": self._to_plain(lemmat),
+                    }
+                )
         return results
 
     @staticmethod

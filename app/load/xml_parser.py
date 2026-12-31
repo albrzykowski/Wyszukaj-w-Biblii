@@ -20,15 +20,20 @@ def parse_bible_xml(path: str | Path) -> list[VerseRecord]:
         raise FileNotFoundError(f"File not found: {p}")
     if p.stat().st_size == 0:
         raise ValueError("File is empty")
+    root = _parse_root_element(p)
+    if root.tag != "bible":
+        raise ValueError("Expected root element <bible>")
+    return _validated_verses(root)
 
+
+def _parse_root_element(path: Path) -> ET.Element:
     try:
-        root = ET.parse(p).getroot()
+        return ET.parse(path).getroot()
     except ET.ParseError as e:
         raise ValueError(f"File is not valid XML: {e}") from e
 
-    if root.tag != "bible":
-        raise ValueError("Expected root element <bible>")
 
+def _validated_verses(root: ET.Element) -> list[VerseRecord]:
     try:
         verses = _parse_root(root)
     except (KeyError, TypeError) as e:
@@ -38,12 +43,17 @@ def parse_bible_xml(path: str | Path) -> list[VerseRecord]:
     return verses
 
 
+def _testament_name(testament_el: ET.Element) -> str:
+    testament = testament_el.attrib["name"]
+    if testament not in {"Old", "New"}:
+        raise ValueError(f"Unknown testament: {testament!r}")
+    return testament
+
+
 def _parse_root(root: ET.Element) -> list[VerseRecord]:
     verses: list[VerseRecord] = []
     for testament_el in root.findall("testament"):
-        testament = testament_el.attrib["name"]
-        if testament not in {"Old", "New"}:
-            raise ValueError(f"Unknown testament: {testament!r}")
+        testament = _testament_name(testament_el)
         for book_el in testament_el.findall("book"):
             book_number = int(book_el.attrib["number"])
             for chapter_el in book_el.findall("chapter"):
