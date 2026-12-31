@@ -34,7 +34,7 @@ def test_cr18_detects_mybible_schema(tmp_path) -> None:
 def test_cr18_non_sqlite_and_unknown_schema_abort(tmp_path) -> None:
     bogus = tmp_path / "bogus.mybible"
     bogus.write_bytes(b"not a sqlite file")
-    with pytest.raises(ConversionError, match="Cannot open sqlite|SQLite"):
+    with pytest.raises(ConversionError, match=r"Cannot open sqlite|SQLite"):
         read_module(bogus)
 
     empty = tmp_path / "empty.sqlite"

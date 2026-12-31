@@ -61,9 +61,11 @@ class _StubService:
         if ignore_case in (True, "true", "True") and match != "exact":
             raise ValueError("ignore_case is only allowed with match=exact")
         ignore_diacritics = kwargs.get("ignore_diacritics", False)
-        if isinstance(ignore_diacritics, str):
-            if ignore_diacritics.lower() not in ("true", "false"):
-                raise ValueError(f"invalid ignore_diacritics value: {ignore_diacritics}")
+        if isinstance(ignore_diacritics, str) and ignore_diacritics.lower() not in (
+            "true",
+            "false",
+        ):
+            raise ValueError(f"invalid ignore_diacritics value: {ignore_diacritics}")
         if ignore_diacritics in (True, "true", "True") and match != "exact":
             raise ValueError("ignore_diacritics is only allowed with match=exact")
         testament = kwargs.get("testament")
@@ -176,7 +178,7 @@ def test_q3_static_gui_served_from_same_app(tmp_path: Path) -> None:
 
 
 def test_books_endpoint_serves_book_table(tmp_path: Path) -> None:
-    app, service = _app(tmp_path)
+    app, _service = _app(tmp_path)
 
     status, _, body = _get(app, "/api/books")
 
@@ -243,7 +245,7 @@ def test_cr23_removed_modes_are_rejected_with_http_400(tmp_path: Path) -> None:
     app, service = _app(tmp_path)
 
     for mode in ("exact_ascii", "forms_ascii", "WORDS"):
-        status, headers, body = _get(app, "/api/search", q="x", match=mode)
+        status, _headers, body = _get(app, "/api/search", q="x", match=mode)
         assert status == "400 Bad Request"
         assert json.loads(body.decode("utf-8"))["status"] == "bad_request"
     # the stub mirrors the real service: validation happens INSIDE search(),

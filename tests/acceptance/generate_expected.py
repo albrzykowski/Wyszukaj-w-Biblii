@@ -14,11 +14,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from app.load.ascii_fold import fold  # noqa: E402
-from app.load.books import get_book  # noqa: E402
-from app.load.xml_parser import parse_bible_xml  # noqa: E402
-from app.search.match_mode import transform_query  # noqa: E402
-from app.search.verify import verify  # noqa: E402
+from app.load.ascii_fold import fold
+from app.load.books import get_book
+from app.load.xml_parser import parse_bible_xml
+from app.search.match_mode import transform_query
+from app.search.verify import verify
 
 CORPUS = Path(__file__).resolve().parents[2] / "data" / "Polish2018Bible-book1-2-ch1-2.xml"
 
@@ -26,10 +26,9 @@ CORPUS = Path(__file__).resolve().parents[2] / "data" / "Polish2018Bible-book1-2
 class _Lemma:
     """Same fake as tests.acceptance.fakes.FakeLemmatizer."""
 
-    _MAP = {"czego": "co", "czym": "co", "światła": "światło", "światłem": "światło"}
-
     def lemmatize(self, text: str) -> str:
-        return " ".join(self._MAP.get(w.lower(), w.lower()) for w in re.findall(r"\w+", text))
+        mapping = {"czego": "co", "czym": "co", "światła": "światło", "światłem": "światło"}
+        return " ".join(mapping.get(w.lower(), w.lower()) for w in re.findall(r"\w+", text))
 
 
 def refs(

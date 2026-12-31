@@ -48,7 +48,8 @@ class _FakeRepo:
 
 
 class _FakeEmbedder:
-    calls: list[str] = []
+    def __init__(self) -> None:
+        self.calls: list[str] = []
 
     def embed_query(self, text: str) -> QueryVectors:
         self.calls.append(text)

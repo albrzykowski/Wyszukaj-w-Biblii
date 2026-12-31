@@ -40,9 +40,9 @@ def read_module(path: str | Path) -> ModuleData:
             row[0]
             for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }
-        if MYSWORD_TABLES <= tables:
+        if tables >= MYSWORD_TABLES:
             return _read_mysword(con)
-        if MYBIBLE_TABLES <= tables:
+        if tables >= MYBIBLE_TABLES:
             return _read_mybible(con)
         raise ConversionError(
             f"Unrecognised module schema in {p.name}: tables {sorted(tables)}; "

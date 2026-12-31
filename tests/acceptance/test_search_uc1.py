@@ -125,7 +125,8 @@ def test_cr21_golden1_exact_hits_whole_words_only(server) -> None:
         for verse in item["verses"]
         for u in verse["underlines"]
     ]
-    assert marks and set(marks) == {"full"}
+    assert marks
+    assert set(marks) == {"full"}
 
 
 def test_cr23_exact_with_ignore_diacritics_is_symmetric_case_significant(server) -> None:
@@ -173,9 +174,8 @@ def test_cr23_golden8_forms_ascii_mode_is_gone(server) -> None:
     url = server["base"] + "/api/search?" + urllib.parse.urlencode(
         {"q": "swiatlo", "match": "forms_ascii"}
     )
-    with pytest.raises(urllib.error.HTTPError) as excinfo:
-        with urllib.request.urlopen(url, timeout=10):
-            pass
+    with pytest.raises(urllib.error.HTTPError) as excinfo, urllib.request.urlopen(url, timeout=10):
+        pass
     assert excinfo.value.code == 400
 
 
@@ -293,9 +293,8 @@ def test_cr19_mode_parameter_rejected_with_http_400(server) -> None:
     url = server["base"] + "/api/search?" + urllib.parse.urlencode(
         {"q": "niebo", "match": "exact", "mode": "oba"}
     )
-    with pytest.raises(urllib.error.HTTPError) as excinfo:
-        with urllib.request.urlopen(url, timeout=10):
-            pass
+    with pytest.raises(urllib.error.HTTPError) as excinfo, urllib.request.urlopen(url, timeout=10):
+        pass
     assert excinfo.value.code == 400
     body = json.loads(excinfo.value.read().decode("utf-8"))
     assert body["status"] == "bad_request"

@@ -40,8 +40,40 @@ target-version = "py312"
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP"]
-ignore = []
+select = [
+    "E", "F", "B", "UP", "RUF",   # default
+    "I", "C4", "SIM", "PIE", "PERF",
+    "A", "ERA", "DTZ",
+    "PT", "PLE", "C90",
+    "PLR0911", "PLR0912", "PLR0913", "PLR0914", "PLR0915", "PLR0916", "PLR1702",
+    "T20", "TID251",
+]
+ignore = [
+    "TID252",
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 8
+
+[tool.ruff.lint.pylint]
+max-returns = 3
+max-branches = 5
+max-args = 5
+max-positional-args = 3
+max-locals = 7
+max-statements = 10
+max-bool-expr = 4
+max-nested-blocks = 2
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"torch".msg = "ADR-11: BSD-licensed dependency is forbidden; use fastembed"
+"sentence_transformers".msg = "ADR-11: BSD-licensed dependency is forbidden; use fastembed"
+
+[tool.ruff.lint.per-file-ignores]
+"app/load/*"    = ["T20"]
+"app/convert/*" = ["T20"]
+"app/search/__main__.py" = ["T20"]
+"tests/*"       = ["T20", "PLR0915", "PLR0913"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["app"]
