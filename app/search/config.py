@@ -48,13 +48,7 @@ def _validate_key(key: str, expected: type, value: object) -> None:
         raise ValueError(f"config key {key} must be a {expected.__name__}")
 
 
-def load_config(path: str | Path | None = None) -> SearchConfig:
-    file = Path(path) if path is not None else DEFAULT_CONFIG_PATH
-    if not file.is_file():
-        return SearchConfig()
-    with file.open("rb") as f:
-        data = tomllib.load(f)
-
+def _validate_data(data: dict[str, object]) -> None:
     unknown = set(data) - set(_KNOWN_KEYS)
     if unknown:
         raise ValueError(f"unknown config keys: {sorted(unknown)}")
@@ -62,6 +56,14 @@ def load_config(path: str | Path | None = None) -> SearchConfig:
         if key in data:
             _validate_key(key, expected, data[key])
 
+
+def load_config(path: str | Path | None = None) -> SearchConfig:
+    file = Path(path) if path is not None else DEFAULT_CONFIG_PATH
+    if not file.is_file():
+        return SearchConfig()
+    with file.open("rb") as f:
+        data = tomllib.load(f)
+    _validate_data(data)
     config = SearchConfig(**{key: data[key] for key in _KNOWN_KEYS if key in data})
     _validate(config)
     return config
