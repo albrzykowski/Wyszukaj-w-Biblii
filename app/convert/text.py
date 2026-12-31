@@ -52,62 +52,66 @@ class CleanedText:
     markers: int = 0
 
 
-def clean_text(raw: str, fmt: str) -> CleanedText:
-    """Return plain verse text, dropped content blocks and stripped markers."""
-    allowed = FORMAT_TAGS[fmt]
-    drop = DROP_TAGS[fmt]
-    markers = MARKER_TAGS[fmt]
-    parts: list[str] = []
-    cursor = 0
-    pos = 0
-    dropped = 0
-    stripped = 0
+class _VerseScanner:
+    def __init__(self, raw: str, fmt: str) -> None:
+        self.raw = raw
+        self.allowed = FORMAT_TAGS[fmt]
+        self.drop = DROP_TAGS[fmt]
+        self.markers = MARKER_TAGS[fmt]
+        self.parts: list[str] = []
+        self.cursor = 0
+        self.pos = 0
+        self.dropped = 0
+        self.stripped = 0
 
-    while True:
-        tag = _TAG_RE.search(raw, pos)
-        if tag is None:
-            if "<" in raw[pos:]:
-                raise ConversionError(f"Unclosed '<' in verse: {raw[:120]!r}")
-            parts.append(raw[cursor:])
-            break
+    def run(self) -> CleanedText:
+        while (tag := _TAG_RE.search(self.raw, self.pos)) is not None:
+            self._step(tag)
+        if "<" in self.raw[self.pos :]:
+            raise ConversionError(f"Unclosed '<' in verse: {self.raw[:120]!r}")
+        self.parts.append(self.raw[self.cursor :])
+        plain = html.unescape("".join(self.parts))
+        return CleanedText(re.sub(r"\s+", " ", plain).strip(), self.dropped, self.stripped)
 
+    def _step(self, tag: re.Match[str]) -> None:
         match = _TAG_SHAPE_RE.fullmatch(tag.group(0)[1:-1])
         if match is None:
             # Not tag-shaped: literal text, kept as-is (escaped by the writer).
-            parts.append(raw[cursor : tag.end()])
-            cursor = tag.end()
-            pos = tag.end()
-            continue
-
+            self.parts.append(self.raw[self.cursor : tag.end()])
+            self.cursor = self.pos = tag.end()
+            return
         name = match.group("name").lower()
-        closing = tag.group(0)[1] == "/"
-        parts.append(raw[cursor : tag.start()])
+        self.parts.append(self.raw[self.cursor : tag.start()])
+        if name in self.drop:
+            self._drop_block(tag, name)
+            return
+        self._keep_tag(tag, name)
 
-        if name in drop:
-            if closing:
-                raise ConversionError(
-                    f"Unmatched closing tag {tag.group(0)!r} in verse: {raw[:120]!r}"
-                )
-            # MySword closes with a case-flipped tag (<RF>...<Rf>); XML-style
-            # closing tags (</RF>) are accepted too.
-            end = re.search(rf"</?\s*{name}\s*>", raw[tag.end() :], re.IGNORECASE)
-            if end is None:
-                raise ConversionError(
-                    f"Unclosed tag {tag.group(0)!r} in verse: {raw[:120]!r}"
-                )
-            dropped += 1
-            pos = tag.end() + end.end()
-            cursor = pos
-            continue
+    def _drop_block(self, tag: re.Match[str], name: str) -> None:
+        if tag.group(0)[1] == "/":
+            raise ConversionError(
+                f"Unmatched closing tag {tag.group(0)!r} in verse: {self.raw[:120]!r}"
+            )
+        # MySword closes with a case-flipped tag (<RF>...<Rf>); XML-style
+        # closing tags (</RF>) are accepted too.
+        end = re.search(rf"</?\s*{name}\s*>", self.raw[tag.end() :], re.IGNORECASE)
+        if end is None:
+            raise ConversionError(
+                f"Unclosed tag {tag.group(0)!r} in verse: {self.raw[:120]!r}"
+            )
+        self.dropped += 1
+        self.cursor = self.pos = tag.end() + end.end()
 
-        if name in markers:
-            stripped += 1
-        elif name not in allowed:
-            raise ConversionError(f"Unknown tag {tag.group(0)!r} in verse: {raw[:120]!r}")
-        if name in ("br", "ci") or name in markers:
-            parts.append(" ")
-        cursor = tag.end()
-        pos = tag.end()
+    def _keep_tag(self, tag: re.Match[str], name: str) -> None:
+        if name in self.markers:
+            self.stripped += 1
+        elif name not in self.allowed:
+            raise ConversionError(f"Unknown tag {tag.group(0)!r} in verse: {self.raw[:120]!r}")
+        if name in ("br", "ci") or name in self.markers:
+            self.parts.append(" ")
+        self.cursor = self.pos = tag.end()
 
-    plain = html.unescape("".join(parts))
-    return CleanedText(re.sub(r"\s+", " ", plain).strip(), dropped, stripped)
+
+def clean_text(raw: str, fmt: str) -> CleanedText:
+    """Return plain verse text, dropped content blocks and stripped markers."""
+    return _VerseScanner(raw, fmt).run()
