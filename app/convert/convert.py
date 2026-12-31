@@ -11,7 +11,7 @@ from pathlib import Path
 
 from app.convert.errors import ConversionError
 from app.convert.reader import ModuleData, RawVerse, read_module
-from app.convert.text import clean_text
+from app.convert.text import CleanedText, clean_text
 from app.convert.writer import OutputBook, OutputChapter, OutputVerse, write_bible_xml
 from app.load.ascii_fold import fold
 from app.load.books import BOOKS, chapter_count
@@ -167,36 +167,47 @@ def _resolve_mybible_book(short: str, long: str) -> int | None:
     return found.pop()
 
 
-def _reject_mybible_book(
-    number: int, short: str, long: str, rejected: list[str], rejected_sources: set[int]
-) -> None:
-    label = " / ".join(part for part in (short, long) if part) or "unnamed"
-    rejected.append(f"{number} ({label})")
-    rejected_sources.add(number)
+@dataclass
+class _MyBibleBooks:
+    mapping: dict[int, int] = field(default_factory=dict)
+    rejected: list[str] = field(default_factory=list)
+    rejected_sources: set[int] = field(default_factory=set)
+    unresolved: list[str] = field(default_factory=list)
+
+    def add(self, number: int, short: str, long: str) -> None:
+        if number > 660:
+            self._reject(number, short, long)
+        elif number < 10 or number % 10 != 0:
+            raise ConversionError(f"Invalid PalmBible+ book number: {number}")
+        else:
+            self._assign(number, short, long)
+
+    def _assign(self, number: int, short: str, long: str) -> None:
+        mapped = _resolve_mybible_book(short, long)
+        if mapped is None:
+            self.unresolved.append(f"{number}: {short!r} / {long!r}")
+        elif mapped in self.mapping.values():
+            raise ConversionError(f"Duplicate book mapping to {mapped}")
+        else:
+            self.mapping[number] = mapped
+
+    def _reject(self, number: int, short: str, long: str) -> None:
+        label = " / ".join(part for part in (short, long) if part) or "unnamed"
+        self.rejected.append(f"{number} ({label})")
+        self.rejected_sources.add(number)
+
+    def result(self) -> BookMapping:
+        if self.unresolved:
+            raise ConversionError("Unrecognised book names: " + "; ".join(self.unresolved))
+        return BookMapping(self.mapping, self.rejected, frozenset(self.rejected_sources))
 
 
 def _map_mybible_books(book_names: dict[int, tuple[str, str]]) -> BookMapping:
-    mapping: dict[int, int] = {}
-    rejected: list[str] = []
-    rejected_sources: set[int] = set()
-    unresolved: list[str] = []
     # PalmBible+ canonical book numbers are 10, 20, ..., 660; 670+ are deuterocanonical.
+    collector = _MyBibleBooks()
     for number, (short, long) in sorted(book_names.items()):
-        if number > 660:
-            _reject_mybible_book(number, short, long, rejected, rejected_sources)
-            continue
-        if number < 10 or number % 10 != 0:
-            raise ConversionError(f"Invalid PalmBible+ book number: {number}")
-        mapped = _resolve_mybible_book(short, long)
-        if mapped is None:
-            unresolved.append(f"{number}: {short!r} / {long!r}")
-        elif mapped in mapping.values():
-            raise ConversionError(f"Duplicate book mapping to {mapped}")
-        else:
-            mapping[number] = mapped
-    if unresolved:
-        raise ConversionError("Unrecognised book names: " + "; ".join(unresolved))
-    return BookMapping(mapping, rejected, frozenset(rejected_sources))
+        collector.add(number, short, long)
+    return collector.result()
 
 
 def map_books(module: ModuleData) -> BookMapping:
@@ -206,54 +217,78 @@ def map_books(module: ModuleData) -> BookMapping:
     return _map_mybible_books(module.book_names)
 
 
+def _validate_coordinates(raw: RawVerse, number: int) -> None:
+    if raw.chapter <= 0:
+        raise ConversionError(
+            f"Chapter number {raw.chapter} in book {number}, verse {raw.verse}"
+        )
+    if raw.verse <= 0:
+        raise ConversionError(
+            f"Verse number {raw.verse} in book {number}, chapter {raw.chapter}"
+        )
+
+
+def _clean_verse_text(raw: RawVerse, fmt: str) -> tuple[CleanedText, str, bool]:
+    result = clean_text(raw.text, fmt)
+    text, deduplicated = result.text, False
+    if result.markers and text:
+        collapsed = _deduplicate(text)
+        if collapsed is not None:
+            text, deduplicated = collapsed, True
+    return result, text, deduplicated
+
+
+def _sequence_warning(cleaned: list[CleanedVerse], number: int, raw: RawVerse) -> str:
+    if not cleaned or cleaned[-1].book != number or cleaned[-1].chapter != raw.chapter:
+        return ""
+    previous = cleaned[-1].verse
+    warning = ""
+    if raw.verse == previous:
+        warning = f"Duplicate verse in book {number}, {raw.chapter},{raw.verse}"
+    elif raw.verse != previous + 1:
+        warning = (
+            f"Verse numbering gap in book {number}, "
+            f"chapter {raw.chapter}: {previous} -> {raw.verse}"
+        )
+    return warning
+
+
+def _verse_warning(cleaned: list[CleanedVerse], number: int, raw: RawVerse, text: str) -> str:
+    if not text:
+        return f"Empty verse skipped: book {number}, {raw.chapter},{raw.verse}"
+    return _sequence_warning(cleaned, number, raw)
+
+
+def _clean_verse(
+    cleaned: list[CleanedVerse], raw: RawVerse, book_map: BookMapping, fmt: str
+) -> CleanedVerse | None:
+    if raw.book in book_map.rejected_sources:
+        return None
+    if raw.book not in book_map.source_to_number:
+        raise ConversionError(f"Verse from unmapped book number {raw.book}")
+    number = book_map.source_to_number[raw.book]
+    _validate_coordinates(raw, number)
+    result, text, deduplicated = _clean_verse_text(raw, fmt)
+    return CleanedVerse(
+        number,
+        raw.chapter,
+        raw.verse,
+        text,
+        result.dropped_blocks,
+        result.markers,
+        _verse_warning(cleaned, number, raw, text),
+        deduplicated,
+    )
+
+
 def _clean_verses(
     verses: list[RawVerse], book_map: BookMapping, fmt: str
 ) -> list[CleanedVerse]:
     cleaned: list[CleanedVerse] = []
     for raw in sorted(verses, key=lambda v: (v.book, v.chapter, v.verse)):
-        if raw.book in book_map.rejected_sources:
-            continue
-        if raw.book not in book_map.source_to_number:
-            raise ConversionError(f"Verse from unmapped book number {raw.book}")
-        number = book_map.source_to_number[raw.book]
-        if raw.chapter <= 0:
-            raise ConversionError(
-                f"Chapter number {raw.chapter} in book {number}, verse {raw.verse}"
-            )
-        if raw.verse <= 0:
-            raise ConversionError(
-                f"Verse number {raw.verse} in book {number}, chapter {raw.chapter}"
-            )
-        result = clean_text(raw.text, fmt)
-        text, deduplicated = result.text, False
-        if result.markers and text:
-            collapsed = _deduplicate(text)
-            if collapsed is not None:
-                text, deduplicated = collapsed, True
-        warning = ""
-        if not text:
-            warning = f"Empty verse skipped: book {number}, {raw.chapter},{raw.verse}"
-        elif cleaned and cleaned[-1].book == number and cleaned[-1].chapter == raw.chapter:
-            previous_verse = cleaned[-1].verse
-            if raw.verse == previous_verse:
-                warning = f"Duplicate verse in book {number}, {raw.chapter},{raw.verse}"
-            elif raw.verse != previous_verse + 1:
-                warning = (
-                    f"Verse numbering gap in book {number}, "
-                    f"chapter {raw.chapter}: {previous_verse} -> {raw.verse}"
-                )
-        cleaned.append(
-            CleanedVerse(
-                number,
-                raw.chapter,
-                raw.verse,
-                text,
-                result.dropped_blocks,
-                result.markers,
-                warning,
-                deduplicated,
-            )
-        )
+        item = _clean_verse(cleaned, raw, book_map, fmt)
+        if item is not None:
+            cleaned.append(item)
     return cleaned
 
 
@@ -267,6 +302,22 @@ def _deduplicate(text: str) -> str | None:
     return None
 
 
+def _chapter_warning(number: int, chapters: set[int]) -> str:
+    expected = chapter_count(number)
+    keys = sorted(chapters)
+    # A missing chapter in the middle is data corruption; a different total
+    # count (contiguous numbering) is just a different versification.
+    missing = [c for c in range(keys[0], keys[-1] + 1) if c not in chapters]
+    if missing:
+        raise ConversionError(f"Book {number}: missing chapters {missing}")
+    if len(keys) != expected or keys[-1] != expected:
+        return (
+            f"Book {number}: {len(keys)} chapters, expected {expected}"
+            " (different versification)"
+        )
+    return ""
+
+
 def _validate_and_group(
     cleaned: list[CleanedVerse],
 ) -> tuple[list[OutputBook], list[str]]:
@@ -277,20 +328,11 @@ def _validate_and_group(
         if item.text:
             by_book[item.book][item.chapter].append(OutputVerse(item.verse, item.text))
 
-    warnings: list[str] = []
-    for number, chapters in sorted(chapters_present.items()):
-        expected = chapter_count(number)
-        keys = sorted(chapters)
-        # A missing chapter in the middle is data corruption; a different total
-        # count (contiguous numbering) is just a different versification.
-        missing = [c for c in range(keys[0], keys[-1] + 1) if c not in chapters]
-        if missing:
-            raise ConversionError(f"Book {number}: missing chapters {missing}")
-        if len(keys) != expected or keys[-1] != expected:
-            warnings.append(
-                f"Book {number}: {len(keys)} chapters, expected {expected}"
-                " (different versification)"
-            )
+    warnings = [
+        warning
+        for number, chapters in sorted(chapters_present.items())
+        if (warning := _chapter_warning(number, chapters))
+    ]
 
     books = [
         OutputBook(

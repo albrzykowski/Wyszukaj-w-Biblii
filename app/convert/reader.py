@@ -44,11 +44,7 @@ def _read_by_schema(con: sqlite3.Connection, tables: set[str], name: str) -> Mod
     )
 
 
-def read_module(path: str | Path) -> ModuleData:
-    p = Path(path)
-    if not p.is_file():
-        raise ConversionError(f"Input file not found: {p}")
-    con = _connect(p)
+def _read_connection(con: sqlite3.Connection, p: Path) -> ModuleData:
     try:
         con.row_factory = sqlite3.Row
         return _read_by_schema(con, _table_names(con), p.name)
@@ -56,6 +52,13 @@ def read_module(path: str | Path) -> ModuleData:
         raise ConversionError(f"Invalid SQLite module {p}: {e}") from e
     finally:
         con.close()
+
+
+def read_module(path: str | Path) -> ModuleData:
+    p = Path(path)
+    if not p.is_file():
+        raise ConversionError(f"Input file not found: {p}")
+    return _read_connection(_connect(p), p)
 
 
 def _connect(path: Path) -> sqlite3.Connection:
