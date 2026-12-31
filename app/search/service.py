@@ -106,27 +106,37 @@ _TESTAMENT_ALIASES = {
 }
 
 
+def _parse_testament_filter(testament: str | None) -> str | None:
+    if not testament:
+        return None
+    value = _TESTAMENT_ALIASES.get(fold(testament.strip()).lower())
+    if value is None:
+        raise ValueError(f"unknown testament filter: {testament}")
+    return value
+
+
+def _parse_book_filter(book: int | str | None) -> int | None:
+    if book is None:
+        return None
+    try:
+        candidate = int(book)
+    except (TypeError, ValueError):
+        return None
+    try:
+        chapter_count(candidate)
+    except ValueError:
+        return None
+    return candidate
+
+
 def build_filters(testament: str | None, book: int | str | None) -> SearchFilters | None:
     """Build the filter set; raises ValueError for an unknown testament
     (ISSUE-1: it used to be silently dropped, so the filter did nothing)."""
-    t: str | None = None
-    if testament:
-        t = _TESTAMENT_ALIASES.get(fold(testament.strip()).lower())
-        if t is None:
-            raise ValueError(f"unknown testament filter: {testament}")
-    b: int | None = None
-    if book is not None:
-        try:
-            candidate = int(book)
-        except (TypeError, ValueError):
-            candidate = 0
-        try:
-            chapter_count(candidate)
-        except ValueError:
-            pass
-        else:
-            b = candidate
-    return SearchFilters(testament=t, book_number=b) if (t or b is not None) else None
+    t = _parse_testament_filter(testament)
+    b = _parse_book_filter(book)
+    if t is None and b is None:
+        return None
+    return SearchFilters(testament=t, book_number=b)
 
 
 class SearchService:
@@ -155,6 +165,9 @@ class SearchService:
             return self._invalid_ref()
         if not 1 <= chapter_num <= max_chapter:
             return self._invalid_ref()
+        return self._chapter_ok(book_num, chapter_num)
+
+    def _chapter_ok(self, book_num: int, chapter_num: int) -> dict[str, Any]:
         try:
             return {"status": "ok", "chapter": self._chapter_payload(book_num, chapter_num)}
         except Exception:
