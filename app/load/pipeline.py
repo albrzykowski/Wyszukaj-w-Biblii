@@ -52,42 +52,56 @@ def make_reference(book_abbr: str, chapter: int, verse: int) -> str:
     return f"{book_abbr} {chapter},{verse}"
 
 
-def build_payload(
-    *,
-    testament: str,
-    book_number: int,
-    chapter: int,
-    verse: int,
-    text: str,
-    text_lemma: str,
-    doc_hash: str,
-    verse_hash_value: str,
-) -> dict[str, Any]:
-    number, book_name, book_abbr = get_book(book_number)
+@dataclass(frozen=True, slots=True)
+class VersePayloadInput:
+    testament: str
+    book_number: int
+    chapter: int
+    verse: int
+    text: str
+    text_lemma: str
+    doc_hash: str
+    verse_hash_value: str
+
+
+@dataclass(frozen=True, slots=True)
+class _FoldContext:
+    book_abbr: str
+    chapter: int
+    verse: int
+
+
+def _validate_fold_length(*, field_name: str, value: str, ctx: _FoldContext) -> None:
+    folded = fold(value)
+    if len(folded) != len(value):
+        ref = f"{ctx.book_abbr} {ctx.chapter},{ctx.verse}"
+        raise ValueError(
+            f"fold() does not preserve length for {field_name} ({ref}): {value!r} -> {folded!r}"
+        )
+
+
+def build_payload(data: VersePayloadInput) -> dict[str, Any]:
+    number, book_name, book_abbr = get_book(data.book_number)
     # CR-21: fold() MUST preserve string length — verification matches on
     # text_ascii / text_lemma_ascii and maps offsets back 1:1 onto
     # text / text_lemma. A violation means the offset guarantee is broken:
     # abort the load loudly (W-9) instead of corrupting underlines.
-    for field_name, value in (("text", text), ("text_lemma", text_lemma)):
-        folded = fold(value)
-        if len(folded) != len(value):
-            raise ValueError(
-                f"fold() does not preserve length for {field_name} "
-                f"({book_abbr} {chapter},{verse}): {value!r} -> {folded!r}"
-            )
+    ctx = _FoldContext(book_abbr=book_abbr, chapter=data.chapter, verse=data.verse)
+    for field_name, value in (("text", data.text), ("text_lemma", data.text_lemma)):
+        _validate_fold_length(field_name=field_name, value=value, ctx=ctx)
     return {
-        "testament": TESTAMENT_MAP[testament],
+        "testament": TESTAMENT_MAP[data.testament],
         "book_number": number,
         "book_name": book_name,
         "book_abbr": book_abbr,
-        "chapter": chapter,
-        "verse": verse,
-        "reference": make_reference(book_abbr, chapter, verse),
-        "text": text,
-        "text_lemma": text_lemma,
-        "text_ascii": fold(text),
-        "doc_hash": doc_hash,
-        "verse_hash": verse_hash_value,
+        "chapter": data.chapter,
+        "verse": data.verse,
+        "reference": make_reference(book_abbr, data.chapter, data.verse),
+        "text": data.text,
+        "text_lemma": data.text_lemma,
+        "text_ascii": fold(data.text),
+        "doc_hash": data.doc_hash,
+        "verse_hash": data.verse_hash_value,
     }
 
 
@@ -105,101 +119,146 @@ def _make_client(client: Any = None, *, qdrant_url: str | None = None) -> Any:
     return QdrantClient(url=url) if url else QdrantClient()
 
 
-def run_load(
-    source_file: str | Path,
-    *,
-    force: bool = False,
-    client: Any = None,
-    qdrant_url: str | None = None,
-    lemmatizer: Lemmatizer | None = None,
-    embedder: Embedder | None = None,
-    logs_dir: str | Path = "logs",
-    collection: str = "bible_snp",
-) -> LoadResult:
+@dataclass(frozen=True, slots=True)
+class _LoadDeps:
+    client: Any = None
+    qdrant_url: str | None = None
+    lemmatizer: Lemmatizer | None = None
+    embedder: Embedder | None = None
+    logs_dir: str | Path = "logs"
+    collection: str = "bible_snp"
+
+
+def _load_deps(kwargs: dict[str, Any]) -> _LoadDeps:
+    allowed = {"client", "qdrant_url", "lemmatizer", "embedder", "logs_dir", "collection"}
+    unknown = sorted(set(kwargs) - allowed)
+    if unknown:
+        raise TypeError(f"unexpected keyword argument(s): {', '.join(unknown)}")
+    return _LoadDeps(**kwargs)
+
+
+@dataclass(frozen=True, slots=True)
+class _LoadContext:
+    log: Any
+    source: Path
+    doc_hash: str
+    qdrant: Any
+    started: float
+    collection: str
+
+
+@dataclass(frozen=True, slots=True)
+class _BuildContext:
+    doc_hash: str
+    lemmatizer: Lemmatizer
+    embedder: Embedder
+    log: Any
+    started: float
+
+
+def _skip_result(ctx: _LoadContext) -> LoadResult:
+    size = collection_count(ctx.qdrant, collection=ctx.collection)
+    ctx.log.event(
+        "skipped",
+        doc_hash=ctx.doc_hash,
+        source_file=str(ctx.source),
+        reason="doc_hash unchanged",
+        verses=size,
+    )
+    elapsed = time.perf_counter() - ctx.started
+    print(f"skipped (pominięto): doc_hash unchanged ({size} verses)")
+    print_summary(size, elapsed, size)
+    return LoadResult("skipped", 0, ctx.doc_hash, ctx.log.path, elapsed, collection_size=size)
+
+
+def _point_for(v: Any, text_lemma: str, vectors: dict[str, Any], dhash: str) -> Any:
+    _, _, abbr = get_book(v.book_number)
+    reference = make_reference(abbr, v.chapter, v.verse)
+    vhash = verse_hash(reference, v.text)
+    payload = build_payload(
+        VersePayloadInput(
+            v.testament, v.book_number, v.chapter, v.verse, v.text, text_lemma, dhash, vhash
+        )
+    )
+    return build_point(verse_hash=vhash, payload=payload, vectors=vectors)
+
+
+def _log_progress(ctx: _BuildContext, *, done: int, total: int) -> None:
+    elapsed = time.perf_counter() - ctx.started
+    ctx.log.event("progress", doc_hash=ctx.doc_hash, verses_done=done, verses_total=total)
+    eta_s = elapsed / done * (total - done)
+    print(f"loaded {done}/{total} verses ({done / total:.0%}), eta_s: {eta_s:.0f}")
+
+
+def _build_points(verses: list[Any], ctx: _BuildContext) -> list[Any]:
+    total = len(verses)
+    points: list[Any] = []
+    for start in range(0, total, 128):
+        batch = verses[start : start + 128]
+        lemmas = [ctx.lemmatizer.lemmatize(v.text) for v in batch]
+        vectors_list = ctx.embedder.embed_many([v.text for v in batch], lemmas)
+        for v, text_lemma, vectors in zip(batch, lemmas, vectors_list, strict=True):
+            points.append(_point_for(v, text_lemma, vectors, ctx.doc_hash))
+        _log_progress(ctx, done=len(points), total=total)
+    return points
+
+
+def run_load(source_file: str | Path, *, force: bool = False, **kwargs: Any) -> LoadResult:
     source = Path(source_file)
     started = time.perf_counter()
-    log = new_load_log(logs_dir)
-
+    deps = _load_deps(kwargs)
+    log = new_load_log(deps.logs_dir)
     if not source.exists():
         raise FileNotFoundError(f"File not found: {source}")
     dhash = doc_hash(source)
+    qdrant = _make_client(deps.client, qdrant_url=deps.qdrant_url)
+    decision = load_decision(
+        existing_doc_hash=get_existing_doc_hash(qdrant, collection=deps.collection),
+        new_doc_hash=dhash,
+        force=force,
+    )
+    ctx = _LoadContext(log, source, dhash, qdrant, started, deps.collection)
+    return _run_decision(ctx, deps, decision)
 
-    qdrant = _make_client(client, qdrant_url=qdrant_url)
-    existing = get_existing_doc_hash(qdrant, collection=collection)
-    decision = load_decision(existing_doc_hash=existing, new_doc_hash=dhash, force=force)
 
+def _run_decision(ctx: _LoadContext, deps: _LoadDeps, decision: str) -> LoadResult:
     if decision == "skip":
-        size = collection_count(qdrant, collection=collection)
-        log.event(
-            "skipped",
-            doc_hash=dhash,
-            source_file=str(source),
-            reason="doc_hash unchanged",
-            verses=size,
-        )
-        elapsed = time.perf_counter() - started
-        print(f"skipped (pominięto): doc_hash unchanged ({size} verses)")
-        print_summary(size, elapsed, size)
-        return LoadResult("skipped", 0, dhash, log.path, elapsed, collection_size=size)
+        return _skip_result(ctx)
+    points = _build_all_points(ctx.source, ctx.doc_hash, deps, ctx.log, ctx.started)
+    _apply_points(ctx.qdrant, points, deps.collection, decision)
+    return _loaded_result(ctx, points)
 
+
+def _build_all_points(
+    source: Path, dhash: str, deps: _LoadDeps, log: Any, started: float
+) -> list[Any]:
     verses = parse_bible_xml(source)
+    lem = deps.lemmatizer or Lemmatizer()
+    emb = deps.embedder or Embedder()
+    return _build_points(verses, _BuildContext(dhash, lem, emb, log, started))
 
-    lem = lemmatizer or Lemmatizer()
-    emb = embedder or Embedder()
 
-    total = len(verses)
-    batch_size = 128
-    points: list[Any] = []
-    for start in range(0, total, batch_size):
-        batch = verses[start : start + batch_size]
-        texts = [v.text for v in batch]
-        lemmas = [lem.lemmatize(t) for t in texts]
-        vectors_list = emb.embed_many(texts, lemmas)
-
-        chunk_points: list[Any] = []
-        for v, text_lemma, vectors in zip(batch, lemmas, vectors_list, strict=True):
-            _, _, abbr = get_book(v.book_number)
-            reference = make_reference(abbr, v.chapter, v.verse)
-            vhash = verse_hash(reference, v.text)
-            payload = build_payload(
-                testament=v.testament,
-                book_number=v.book_number,
-                chapter=v.chapter,
-                verse=v.verse,
-                text=v.text,
-                text_lemma=text_lemma,
-                doc_hash=dhash,
-                verse_hash_value=vhash,
-            )
-            chunk_points.append(build_point(verse_hash=vhash, payload=payload, vectors=vectors))
-        points.extend(chunk_points)
-
-        done = len(points)
-        elapsed = time.perf_counter() - started
-        log.event("progress", doc_hash=dhash, verses_done=done, verses_total=total)
-        print(
-            f"loaded {done}/{total} verses ({done / total:.0%}), "
-            f"eta_s: {elapsed / done * (total - done):.0f}"
-        )
-
+def _apply_points(qdrant: Any, points: list[Any], collection: str, decision: str) -> None:
     if decision == "rebuild":
         recreate_collection(qdrant, collection=collection)
     else:
         ensure_collection(qdrant, collection=collection)
     upsert_points(qdrant, points, collection=collection)
 
-    elapsed = time.perf_counter() - started
-    size = collection_count(qdrant, collection=collection)
-    log.event(
+
+def _loaded_result(ctx: _LoadContext, points: list[Any]) -> LoadResult:
+    elapsed = time.perf_counter() - ctx.started
+    size = collection_count(ctx.qdrant, collection=ctx.collection)
+    ctx.log.event(
         "loaded",
-        doc_hash=dhash,
-        source_file=str(source),
+        doc_hash=ctx.doc_hash,
+        source_file=str(ctx.source),
         verses=len(points),
         seconds=round(elapsed, 3),
         collection_size=size,
     )
     print_summary(len(points), elapsed, size)
-    return LoadResult("loaded", len(points), dhash, log.path, elapsed, collection_size=size)
+    return LoadResult("loaded", len(points), ctx.doc_hash, ctx.log.path, elapsed, size)
 
 
 def print_summary(verses: int, seconds: float, collection_size: int | None) -> None:
