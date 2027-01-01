@@ -169,6 +169,8 @@ def _register_routes(
     app.get("/api/bibles")(_bibles_handler(service))
     app.get("/api/compare")(_compare_handler(service))
     app.get("/")(_static_handler(root, "index.html"))
+    # BUG-13: /index.html works too (symmetry with /compare.html)
+    app.get("/index.html")(_static_handler(root, "index.html"))
     app.get("/compare.html")(_static_handler(root, "compare.html"))
     app.get("/static/<filename>")(_static_handler(root))
     app.error(500)(_server_error)

@@ -146,7 +146,7 @@ test("cr32_search_link_restores_search_query_string", async () => {
   gui.window.restoreSearchLink();
 
   const href = gui.document.getElementById("nav-search").getAttribute("href");
-  assert.equal(href, "/index.html?q=deszcz&match=forms");
+  assert.equal(href, "/?q=deszcz&match=forms"); // BUG-13: "/" not "/index.html"
 });
 
 // 6. A failed comparison keeps the table and shows the message (W-S-12).

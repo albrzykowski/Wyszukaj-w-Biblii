@@ -227,6 +227,16 @@ def test_q3_static_gui_served_from_same_app(tmp_path: Path) -> None:
     assert headers.get("Cache-Control") == "no-cache"
 
 
+def test_bug13_index_html_path_is_served_too(tmp_path: Path) -> None:
+    # BUG-13: /index.html must work like / (symmetry with /compare.html).
+    app, _ = _app(tmp_path)
+
+    status, headers, body = _get(app, "/index.html")
+    assert status == "200 OK"
+    assert b"<html>GUI</html>" in body
+    assert headers.get("Cache-Control") == "no-cache"
+
+
 def test_books_endpoint_serves_book_table(tmp_path: Path) -> None:
     app, _service = _app(tmp_path)
 

@@ -214,13 +214,14 @@ function pushCurrentCompareUrl() {
 function restoreSearchLink() {
   // index.html saved its query string when leaving (CR-31 state); opening
   // it again re-runs the search from the URL (re-fetch accepted).
+  // BUG-13: the search page is served at "/" — /index.html has no route.
   var saved = null;
   try {
     saved = sessionStorage.getItem("wyszukaj:search-query");
   } catch (error) {
     saved = null; // storage unavailable: plain link
   }
-  $("nav-search").setAttribute("href", "/index.html" + (saved || ""));
+  $("nav-search").setAttribute("href", "/" + (saved || ""));
 }
 
 // ---- Events ----------------------------------------------------------------

@@ -25,6 +25,7 @@ Statusy i zasada zmiany statusu: patrz `AGENTS.md` („Register statuses").
 | BUG-10 | Fragmenty rozdziałów rozbite przy przeplatanym rankingu (W-S-7) | NAPRAWIONY (`9d50c9b`) |
 | BUG-11 | Pusty wektor zapytania anuluje działający recall (krótkie słowa) | NAPRAWIONY |
 | BUG-12 | Porównanie: pusta lista rozdziałów do czasu zmiany księgi; „Pokaż” czysto nic nie robi | NAPRAWIONY (2027-01-01) |
+| BUG-13 | Porównanie: link „Szukaj” prowadzi do /index.html → 404 | NAPRAWIONY (2027-01-01) |
 
 ## BUG-1 | 2026-12-27 | Klik w wynik z innej księgi nie przeładowuje rozdziału
 
@@ -279,3 +280,23 @@ Statusy i zasada zmiany statusu: patrz `AGENTS.md` („Register statuses").
   (`bug9_chapter_list_ready_on_load_and_submit_works`,
   `bug9_incomplete_selection_shows_message_no_request`); punkt w checklist
   (sekcja 9).
+
+## BUG-13 | 2027-01-01 | Porównanie: link „Szukaj” prowadzi do /index.html → 404
+
+- **Status:** NAPRAWIONY (2027-01-01). Zgłoszone przez użytkownika podczas testów
+  CR-32 („http://localhost:8080/index.html?q=...&match=forms - 404”). Błąd w
+  implementacji (`app/search/static/compare.js` + brak trasy w `api.py`).
+- **Objaw:** klik „Szukaj” na `compare.html` prowadzi do
+  `/index.html?<query string>` i kończy się 404; to samo przy ręcznym
+  wpisaniu `/index.html`.
+- **Przyczyna:** `restoreSearchLink()` ustawia href `/index.html` + zapisany
+  query string (sessionStorage; mechanizm CR-31/32 przekazuje stan
+  poprawnie), ale serwer obsługuje stronę wyszukiwania wyłącznie pod `/`
+  (brak trasy `/index.html`).
+- **Oczekiwanie:** link „Szukaj” wraca na działający adres strony
+  wyszukiwania z zachowanym query string (auto-search odtwarza wyniki);
+  adres `/index.html` też działa (symetria z `/compare.html`).
+- **Naprawa (plan: `bug12-compare-chapter-list.md` poza repo):** href na `/`
+  w `compare.js`; dodatkowa trasa `GET /index.html` w `api.py` (obronna);
+  testy: jsdom (href) + unit API (200 + no-cache). Po naprawie: status
+  NAPRAWIONY, sekcja do `BUGS-DONE.md`.
