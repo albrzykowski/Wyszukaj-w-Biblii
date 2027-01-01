@@ -78,8 +78,11 @@ function searchUrl(params) {
   query.set("q", params.query);
   query.set("bible", params.bible); // CR-26: required by the API, no default
   query.set("match", params.match); // CR-23: required, no API default
-  if (params.ignoreCase) query.set("ignore_case", "true");
-  if (params.ignoreDiacritics) query.set("ignore_diacritics", "true");
+  // CR-23/CR-27: both options are exclusive to the exact mode — the user's
+  // choice is kept for "dokładnie" but never sent with "formy" (the API
+  // would reject the request with 400).
+  if (params.match === "exact" && params.ignoreCase) query.set("ignore_case", "true");
+  if (params.match === "exact" && params.ignoreDiacritics) query.set("ignore_diacritics", "true");
   if (params.testament) query.set("testament", params.testament);
   if (params.book) query.set("book", params.book);
   query.set("page", String(params.page || 1));
@@ -491,11 +494,24 @@ function onResultClick(result) {
 
 // ---- Events --------------------------------------------------------------
 
-function syncCaseOptionVisibility() {
-  // CR-23: both option checkboxes exist only for the exact mode.
+function syncCaseOptions() {
+  // CR-27: both option checkboxes stay VISIBLE in both modes (the initial
+  // `hidden` from the CR-23 markup is lifted here). In "formy" they are
+  // disabled and show the mode's fixed semantics — case-insensitive
+  // (checked) and diacritics-significant (unchecked). In "dokładnie" both
+  // are active and keep the user's choice (formy -> dokładnie loses
+  // nothing). Changing the mode never triggers a search (CR-24).
   var exact = state.match === "exact";
-  $("case-option").hidden = !exact;
-  $("diacritics-option").hidden = !exact;
+  var caseInput = $("ignore-case");
+  var diacriticsInput = $("ignore-diacritics");
+  $("case-option").hidden = false;
+  $("diacritics-option").hidden = false;
+  caseInput.disabled = !exact;
+  diacriticsInput.disabled = !exact;
+  caseInput.checked = exact ? state.ignoreCase : true;
+  diacriticsInput.checked = exact ? state.ignoreDiacritics : false;
+  $("case-option").classList.toggle("case-option--disabled", !exact);
+  $("diacritics-option").classList.toggle("case-option--disabled", !exact);
 }
 
 function bindEvents() {
@@ -514,7 +530,7 @@ function bindEvents() {
       });
       button.classList.add("mode--active");
       state.match = button.dataset.match;
-      syncCaseOptionVisibility();
+      syncCaseOptions();
     });
   });
 
@@ -623,7 +639,7 @@ function loadBooks() {
 
 function init() {
   bindEvents();
-  syncCaseOptionVisibility();
+  syncCaseOptions();
   loadBibles();
   loadBooks();
 }

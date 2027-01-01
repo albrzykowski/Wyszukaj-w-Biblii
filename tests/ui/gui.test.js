@@ -421,19 +421,29 @@ test("cr23_match_switch_updates_state_query_and_option_visibility", async () => 
   assert.equal(buttons.length, 2);
   assert.equal(buttons[0].dataset.match, "exact");
   assert.equal(buttons[0].classList.contains("mode--active"), true);
-  // both options visible on exact by default
+  // both options active on exact by default (CR-27: visible in both modes)
   assert.equal(gui.document.getElementById("case-option").hidden, false);
   assert.equal(gui.document.getElementById("diacritics-option").hidden, false);
+  assert.equal(gui.document.getElementById("ignore-case").disabled, false);
+  assert.equal(gui.document.getElementById("ignore-diacritics").disabled, false);
 
-  // switch to forms: state.match updates, checkboxes hide, NO request
-  // (CR-24: the search is confirmed explicitly with the button)
+  // switch to forms: state.match updates; options stay VISIBLE but disabled
+  // (CR-27) with the mode's fixed semantics; NO request (CR-24)
   buttons[1].dispatchEvent(new gui.window.MouseEvent("click", { bubbles: true }));
   await new Promise((resolve) => setTimeout(resolve, 0));
 
   assert.equal(gui.window.state.match, "forms");
   assert.equal(buttons[1].classList.contains("mode--active"), true);
-  assert.equal(gui.document.getElementById("case-option").hidden, true);
-  assert.equal(gui.document.getElementById("diacritics-option").hidden, true);
+  assert.equal(gui.document.getElementById("case-option").hidden, false);
+  assert.equal(gui.document.getElementById("diacritics-option").hidden, false);
+  assert.equal(gui.document.getElementById("ignore-case").disabled, true);
+  assert.equal(gui.document.getElementById("ignore-diacritics").disabled, true);
+  assert.equal(gui.document.getElementById("ignore-case").checked, true);
+  assert.equal(gui.document.getElementById("ignore-diacritics").checked, false);
+  assert.equal(
+    gui.document.getElementById("case-option").classList.contains("case-option--disabled"),
+    true
+  );
   assert.equal(gui.calls.filter((c) => c.includes("/api/search")).length, 0);
 
   // confirm: one request with the forms mode, no options
@@ -447,11 +457,13 @@ test("cr23_match_switch_updates_state_query_and_option_visibility", async () => 
   assert.equal(searchCalls[0].includes("ignore_case"), false);
   assert.equal(searchCalls[0].includes("ignore_diacritics"), false);
 
-  // back to exact: checkboxes become visible; values are sent on confirm
+  // back to exact: checkboxes become active again; values are sent on confirm
   buttons[0].dispatchEvent(new gui.window.MouseEvent("click", { bubbles: true }));
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(gui.document.getElementById("case-option").hidden, false);
   assert.equal(gui.document.getElementById("diacritics-option").hidden, false);
+  assert.equal(gui.document.getElementById("ignore-case").disabled, false);
+  assert.equal(gui.document.getElementById("ignore-diacritics").disabled, false);
   gui.document.getElementById("ignore-case").checked = true;
   gui.document
     .getElementById("ignore-case")
@@ -495,11 +507,14 @@ test("cr24_parameter_changes_do_not_trigger_search", async () => {
   assert.equal(gui.window.state.ignoreCase, true);
   assert.equal(gui.window.state.testament, "Nowy Testament");
   assert.equal(gui.calls.filter((c) => c.includes("/api/search")).length, 0);
-  // option visibility synced per mode
-  assert.equal(gui.document.getElementById("case-option").hidden, true);
-  assert.equal(gui.document.getElementById("diacritics-option").hidden, true);
+  // option visibility synced per mode (CR-27: visible but disabled in formy)
+  assert.equal(gui.document.getElementById("case-option").hidden, false);
+  assert.equal(gui.document.getElementById("diacritics-option").hidden, false);
+  assert.equal(gui.document.getElementById("ignore-case").disabled, true);
+  assert.equal(gui.document.getElementById("ignore-diacritics").disabled, true);
 
-  // confirm: one request with ALL parameters, page 1
+  // confirm: one request with ALL parameters, page 1; the exact-only
+  // options are NOT sent with forms (CR-27 guard, the API would 400)
   gui.document.getElementById("search-button").dispatchEvent(
     new gui.window.MouseEvent("click", { bubbles: true })
   );
@@ -507,7 +522,7 @@ test("cr24_parameter_changes_do_not_trigger_search", async () => {
   const calls = gui.calls.filter((c) => c.includes("/api/search"));
   assert.equal(calls.length, 1);
   assert.equal(calls[0].includes("match=forms"), true);
-  assert.equal(calls[0].includes("ignore_case=true"), true);
+  assert.equal(calls[0].includes("ignore_case"), false);
   assert.equal(calls[0].includes("testament=Nowy+Testament"), true);
   assert.equal(calls[0].includes("page=1"), true);
 });
@@ -568,4 +583,65 @@ test("cr26_search_and_chapter_requests_carry_bible", async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
   const second = gui.calls.filter((c) => c.includes("/api/search")).pop();
   assert.equal(second.includes("bible=bg1875"), true);
+});
+
+// CR-27: the user's option choices survive dokładnie -> formy -> dokładnie.
+test("cr27_user_choice_survives_roundtrip_through_forms_mode", async () => {
+  const gui = await loadGui([]);
+  gui.document.getElementById("ignore-case").checked = true;
+  gui.document
+    .getElementById("ignore-case")
+    .dispatchEvent(new gui.window.Event("change", { bubbles: true }));
+  gui.document.getElementById("ignore-diacritics").checked = true;
+  gui.document
+    .getElementById("ignore-diacritics")
+    .dispatchEvent(new gui.window.Event("change", { bubbles: true }));
+  const buttons = gui.document.querySelectorAll(".mode");
+
+  // to formy: checkboxes show the mode's fixed semantics, state untouched
+  buttons[1].dispatchEvent(new gui.window.MouseEvent("click", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(gui.window.state.ignoreCase, true);
+  assert.equal(gui.window.state.ignoreDiacritics, true);
+  assert.equal(gui.document.getElementById("ignore-case").checked, true); // fixed display
+  assert.equal(gui.document.getElementById("ignore-diacritics").checked, false);
+
+  // back to dokładnie: both active again, user's choice restored
+  buttons[0].dispatchEvent(new gui.window.MouseEvent("click", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(gui.document.getElementById("ignore-case").disabled, false);
+  assert.equal(gui.document.getElementById("ignore-diacritics").disabled, false);
+  assert.equal(gui.document.getElementById("ignore-case").checked, true);
+  assert.equal(gui.document.getElementById("ignore-diacritics").checked, true);
+  assert.equal(
+    gui.document.getElementById("case-option").classList.contains("case-option--disabled"),
+    false
+  );
+});
+
+// CR-27: a search in "formy" never sends the exact-only options, even when
+// the user set them in "dokładnie" (the API would reject with HTTP 400).
+test("cr27_forms_search_omits_exact_only_options", async () => {
+  const gui = await loadGui([{ status: 200, json: resultsPayload([]) }]);
+  gui.document.getElementById("ignore-case").checked = true;
+  gui.document
+    .getElementById("ignore-case")
+    .dispatchEvent(new gui.window.Event("change", { bubbles: true }));
+  gui.document.getElementById("ignore-diacritics").checked = true;
+  gui.document
+    .getElementById("ignore-diacritics")
+    .dispatchEvent(new gui.window.Event("change", { bubbles: true }));
+  gui.document.querySelectorAll(".mode")[1].dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  gui.document.getElementById("query-input").value = "światłość";
+  gui.document.getElementById("search-button").dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  const call = gui.calls.find((c) => c.includes("/api/search"));
+  assert.equal(call.includes("match=forms"), true);
+  assert.equal(call.includes("ignore_case"), false);
+  assert.equal(call.includes("ignore_diacritics"), false);
 });

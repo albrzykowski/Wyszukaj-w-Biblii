@@ -40,3 +40,10 @@ def test_hidden_rule_precedes_the_display_flex_rules(css_text: str) -> None:
 def test_cr12_dashed_underline_rule_exists(css_text: str) -> None:
     # jsdom does not apply CSS; guard the third underline style (CR-12).
     assert re.search(r"mark\.dashed\s*\{[^}]*text-decoration:\s*underline dashed", css_text)
+
+
+def test_cr27_disabled_option_rules_exist(css_text: str) -> None:
+    # jsdom does not apply CSS; guard the CR-27 disabled-option styling:
+    # grayed-out label + not-allowed cursor for the label and the checkbox.
+    assert re.search(r"\.case-option--disabled\s*\{[^}]*cursor:\s*not-allowed", css_text)
+    assert re.search(r"\.case-option input:disabled\s*\{[^}]*cursor:\s*not-allowed", css_text)

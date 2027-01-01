@@ -20,7 +20,13 @@ Na każdym kroku konsola przeglądarki (F12) ma być czysta — bez błędów.
 - [ ] Przełącz na „formy" i potwierdź — odmiany („światła", „światłem")
       też trafiają; podkreślenia kreskowane z etykietą po najechaniu
       kursorem; legenda z dwoma stylami widoczna (CR-12).
-- [ ] Oba pola wyboru są widoczne tylko przy trybie „dokładnie".
+- [ ] CR-27: w trybie „formy" oba pola wyboru zostają WIDOCNE, lecz
+      zablokowane (wyszarzone, kursor „zabroniony"): „bez rozróżniania
+      wielkości liter" zaznaczone, „bez ogonków" odznaczone.
+- [ ] CR-27: zaznacz opcje w trybie „dokładnie", przejdź „formy" i z powrotem
+      — oba pola są aktywne i zachowują wybór użytkownika; wyszukiwanie w
+      trybie „formy" nie wysyła parametrów opcji (w Network brak
+      `ignore_case`/`ignore_diacritics`).
 
 ## 2. Klikanie wyników (regresja BUG-1)
 
