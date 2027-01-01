@@ -16,7 +16,7 @@ function openComparePage({ api, url } = {}) {
     api,
     file: "compare.html",
     scripts: ["common.js", "compare.js"],
-    url: url || "http://localhost:8080/compare.html",
+    url: url || "http://localhost:8080/compare",
   });
 }
 
@@ -94,7 +94,7 @@ test("opening a shared link restores the comparison", async () => {
   // Given: a link with the full comparison state
   const { app } = await openComparePage({
     api,
-    url: "http://localhost:8080/compare.html?bible1=bg1875&bible2=snp&book=2&chapter=2",
+    url: "http://localhost:8080/compare?bible1=bg1875&bible2=snp&book=2&chapter=2",
   });
 
   // Then: the comparison auto-ran with those parameters; the selects match

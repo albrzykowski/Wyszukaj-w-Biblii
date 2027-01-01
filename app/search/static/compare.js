@@ -206,15 +206,15 @@ function pushCurrentCompareUrl() {
     book: String(state.lastQuery.book),
     chapter: String(state.lastQuery.chapter),
   });
-  window.history.pushState({ cr32: true }, "", "/compare.html?" + query.toString());
+  window.history.pushState({ cr32: true }, "", "/compare?" + query.toString());
 }
 
 // ---- Navigation (CR-32: the "Szukaj" link restores the search state) ------
 
 function restoreSearchLink() {
   // index.html saved its query string when leaving (CR-31 state); opening
-  // it again re-runs the search from the URL (re-fetch accepted).
-  // BUG-13: the search page is served at "/" — /index.html has no route.
+  // it again re-runs the search from the URL (re-fetch accepted). The
+  // search page lives at "/" (extensionless addresses since CR-36).
   var saved = null;
   try {
     saved = sessionStorage.getItem("wyszukaj:search-query");

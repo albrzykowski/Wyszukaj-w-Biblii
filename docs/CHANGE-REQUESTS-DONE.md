@@ -49,6 +49,7 @@ Statusy i zasada zmiany statusu: patrz `AGENTS.md` („Register statuses").
 | CR-33 | Zmiana konwencji testów UI na czytelną, wykonywalną specyfikację zachowania | wdrożony (2027-01-01) |
 | CR-34 | Ujednolicone podkreślenie trafień: pełne w każdym trybie; usunięcie objaśnień podkreśleń z interfejsu | wdrożony (2027-01-01) |
 | CR-35 | Neutralne słownictwo w testach i dokumentacji (poza README) | wdrożony (2027-01-01) |
+| CR-36 | Adresy stron bez rozszerzeń: /compare i / (bez tras *.html, bez przekierowań) | wdrożony (2027-01-01) |
 
 ### CR-1: Odporność na brak ogonków (pole `text_ascii`, indeks `bm25_ascii`)
 
@@ -1745,3 +1746,22 @@ from GUI"; poprzednia koncepcja stylu per słowo — ODRZUCONA)*
   — ODRZUCONA przez użytkownika (zbędna złożoność); pozostawienie legendy
   tylko dla trybu „formy" — odrzucone (bez drugiego stylu legenda nie ma
   treści); pozostawienie pola `style` w API „na zapas" — odrzucone (YAGNI).
+
+### CR-36 | 2027-01-01 | Adresy stron bez rozszerzeń: /compare i / (bez tras *.html, bez przekierowań)
+
+*(zgłoszone przez użytkownika 2027-01-01 jako „second issue" do uproszczeń
+CR-34: „I don't want to have *.html extensions in URL address";
+doprecyzowanie: „I don't want any 308 redirections — development phase,
+no SEO or backward compatibility"; obejmuje /index.html z naprawy BUG-13)*
+
+- **Status:** wdrożony (2027-01-01).
+- **Problem:** adresy stron zawierają rozszerzenia: `/compare.html` (CR-32) i `/index.html` (obronna trasa z BUG-13). Kanoniczne adresy: `/` (wyszukiwanie) i `/compare` (porównanie) — bez rozszerzeń.
+- **Zachowanie docelowe:**
+  - `GET /compare` — serwuje stronę porównania (pełny kontrakt jak dotychczas: statyki `no-cache`);
+  - trasy `/compare.html` i `/index.html` **USUNIĘTE** — odwołania dają 404 (faza rozwoju: bez przekierowań, bez kompatybilności wstecz, decyzja użytkownika);
+  - frontend: wszystkie odnośniki i wpisy historii na `/compare` (nawigacja w `index.html` i `compare.html`, `pushState`/`replaceState` w `compare.js`; link „Szukaj" bez zmian: `/`);
+  - adres porównania (CR-32/31): `/compare?bible1=...&bible2=...`.
+- **Mechanizm:** `api.py` — trasa `/compare`; usunięcie tras `/compare.html` i `/index.html`; pliki pozostają na dysku (`index.html`, `compare.html` — konwencja statyków bez zmian); testy: unit API (`/compare` → 200 + no-cache; `/compare.html` → 404; `/index.html` → 404 — test BUG-13 przepisany na negację), e2e compare (adresy `/compare`), README (adresy), checklist manualny (sekcja 9).
+- **Nie zmieniamy:** zachowania stron, kontraktu API JSON, pozostałych adresów (`/`, `/static/*`).
+- **Wersja:** 0.17.1 (po CR-34: 0.17.0); commit `feat(cr-36): ...`.
+- **Uzasadnienie (antytezy):** przekierowania 308 z tras z rozszerzeniem — odrzucone przez użytkownika (faza rozwoju: bez SEO i kompatybilności wstecz); serwowanie obu wariantów równolegle — odrzucone (duplikaty adresów); zachowanie trasy `/index.html` „na obronę" — odrzucone (sprzeczne z zasadą bez rozszerzeń; BUG-13 naprawiony u źródła: linki na `/`).

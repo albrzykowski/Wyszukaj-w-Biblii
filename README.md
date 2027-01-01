@@ -143,7 +143,7 @@ w pliku `config/search.toml`. Wyszukiwanie uwzględniające sens słów
 ## Użycie: porównanie przekładów
 
 Otwórz odnośnik „Porównaj" (obok „Szukaj") albo adres
-`http://127.0.0.1:8000/compare.html`. Wybierz dwa przekłady, księgę
+`http://127.0.0.1:8000/compare`. Wybierz dwa przekłady, księgę
 i rozdział, następnie naciśnij „Pokaż". Tabela pokazuje wersety wers
 w wers: `Wers | przekład 1 | przekład 2`. Werset obecny tylko w jednym
 przekładzie ma po drugiej stronie dopisek „— brak —".

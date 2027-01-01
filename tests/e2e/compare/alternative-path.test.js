@@ -17,7 +17,7 @@ function openComparePage({ api, url } = {}) {
     api,
     file: "compare.html",
     scripts: ["common.js", "compare.js"],
-    url: url || "http://localhost:8080/compare.html",
+    url: url || "http://localhost:8080/compare",
   });
 }
 

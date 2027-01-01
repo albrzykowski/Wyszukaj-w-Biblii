@@ -227,14 +227,22 @@ def test_q3_static_gui_served_from_same_app(tmp_path: Path) -> None:
     assert headers.get("Cache-Control") == "no-cache"
 
 
-def test_bug13_index_html_path_is_served_too(tmp_path: Path) -> None:
-    # BUG-13: /index.html must work like / (symmetry with /compare.html).
+def test_cr36_extensionless_pages_and_dead_html_routes(tmp_path: Path) -> None:
+    # CR-36: /compare serves the comparison page; the *.html routes are gone
+    # (development phase: no redirects, no backward compatibility).
+    (tmp_path / "compare.html").write_text("<html>Porównaj</html>", encoding="utf-8")
     app, _ = _app(tmp_path)
 
-    status, headers, body = _get(app, "/index.html")
+    status, headers, body = _get(app, "/compare")
     assert status == "200 OK"
-    assert b"<html>GUI</html>" in body
+    assert "Porównaj".encode() in body
     assert headers.get("Cache-Control") == "no-cache"
+
+    status, _, _ = _get(app, "/compare.html")
+    assert status == "404 Not Found"
+
+    status, _, _ = _get(app, "/index.html")
+    assert status == "404 Not Found"
 
 
 def test_books_endpoint_serves_book_table(tmp_path: Path) -> None:
