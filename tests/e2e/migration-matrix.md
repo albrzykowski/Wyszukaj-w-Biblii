@@ -3,8 +3,9 @@
 Mapa: 44 stare testy (`tests/ui/`) → testy nowego zestawu (`tests/e2e/`).
 Statusy: `pokryte (wycinek)` · `pokryte` · `w trakcie` · `pokryte` ·
 `potwierdzone` (po celowym zepsuciu zachowania) · `świadomie wyłączone`
-(tylko z uzasadnieniem). Stare testy zostają uruchamiane do czasu
-wspólnego przeglądu i akceptacji; usunięcie = osobny krok.
+(tylko z uzasadnieniem). **Stan końcowy (2027-01-01): stary zestaw
+`tests/ui/` USUNIĘTY za zgodą użytkownika po zakończeniu migracji;
+ten plik pozostaje mapą pokrycia reguł zestawu e2e.**
 
 Reguły: 1 test = 1 reguła; nazwa = obserwowalne zachowanie (bez prefiksów
 ID); identyfikatory w komentarzu nad testem; pliki wg funkcjonalności +

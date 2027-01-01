@@ -247,9 +247,9 @@ Zamiast uruchamiać serwer na hoście można wszystko trzymać w Dockerze.
 
 ## Testy
 
-Testy GUI (jsdom) wymagają jednorazowego `npm install` (zależność
-`jsdom`, licencja MIT) oraz node — w nix-shell jest dodany; bez nich
-testy GUI się pomijają (wrapper pytest czeka na node + `node_modules`).
+Testy UI (jsdom) wymagają jednorazowego `npm install` (zależność
+`jsdom`, licencja MIT) oraz node; bez nich się pomijają (wrapper pytest
+czeka na node + `node_modules`).
 
 ```bash
 pip install -e ".[dev]"
@@ -264,13 +264,12 @@ Nowy zestaw testów UI (CR-33) — czarna skrzynka w `tests/e2e/`
 node --test tests/e2e/search/*.test.js tests/e2e/compare/*.test.js
 ```
 
-Wchodzi też do standardowej bramki pytest (wrapper `test_e2e_suite.py`)
-i biegnie **równolegle ze starym zestawem** `tests/ui/` do czasu
-potwierdzenia równoważności (macierz: `tests/e2e/migration-matrix.md`);
-usuwanie starych testów = osobny krok po wspólnym przeglądzie.
-Docelowo zestaw ma działać na Playwright (prawdziwa przeglądarka);
-na tej maszynie czeka to na włączenie `nix-ld` (NixOS blokuje binarki
-Playwrighta), więc obecnie działa wariant zapasowy: `node:test` + `jsdom`.
+Wchodzi też do standardowej bramki pytest (wrapper `test_e2e_suite.py`).
+Zastąpił stary zestaw `tests/ui/` (CR-33; mapa pokrycia:
+`tests/e2e/migration-matrix.md`). Docelowo zestaw ma działać na
+Playwright (prawdziwa przeglądarka); na tej maszynie czeka to na
+włączenie `nix-ld` (NixOS blokuje binarki Playwrighta), więc obecnie
+działa wariant zapasowy: `node:test` + `jsdom`.
 
 Testy akceptacyjne wymagają działającej bazy Qdrant (patrz `docker compose up -d`).
 Uruchamiają się na własnej kolekcji testowej (`bible_snp_test`) i nie zmieniają

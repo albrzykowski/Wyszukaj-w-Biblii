@@ -93,7 +93,7 @@ Lessons from BUG-1 (chapter-reload crash); apply to every change in
 - No silent failures: every fetch path ends in a handler that shows an
   error state (`fetchJson` never rejects); network data is guarded
   (`Number(...)`, missing fields) before use.
-- Before finishing GUI work: run the DOM test suite (see Testing) and
+- Before finishing GUI work: run the e2e behavior suite (see Testing) and
   the manual checklist; register found bugs in `docs/BUGS-TODO.md`.
 
 ## Testing
@@ -104,7 +104,7 @@ Lessons from BUG-1 (chapter-reload crash); apply to every change in
 - Unit: Qdrant and all ML models mocked (SPEC-SEARCH D-7).
 - Acceptance (required gate): real entrypoints (`python -m app.load` CLI / search HTTP API served by a real `wsgiref` server, exercised with stdlib `urllib`) over a small deterministic fixture corpus (not the full uncommitted XML); real Qdrant (docker-compose), mocked/deterministic ML models (shared fakes in `tests/acceptance/fakes.py`). Assert spec outcomes (exit codes, payload/provenance, skip/rebuild/logs, status/scores/sources, determinism, pagination consistency, per-stage timings).
 - Optional `@pytest.mark.real_e2e` (skip unless available): real Qdrant + real models, may use full `data/Polish2018Bible.xml`.
-- GUI changes additionally require the DOM test suite and the manual checklist (`tests/manual/gui-checklist.md`) — see GUI rules above. The DOM suite needs a one-time `npm install` (dev-only `jsdom`, MIT) and node (in the nix-shell); the pytest wrapper runs it when both are present and skips otherwise.
+- GUI changes additionally require the e2e behavior suite (`tests/e2e/`, black-box, CR-33 conventions: one test = one rule, happy-path/alternative-path files, no access to app internals) and the manual checklist (`tests/manual/gui-checklist.md`) — see GUI rules above. The suite needs a one-time `npm install` (dev-only `jsdom`, MIT) and node; the pytest wrapper (`tests/unit/test_e2e_suite.py`) runs it when both are present and skips otherwise. The legacy `tests/ui/` suite was removed after the CR-33 migration (its coverage lives in `tests/e2e/migration-matrix.md`).
 - All static analysis checks and tests must pass before work is considered done (run after implementation and after refactor).
 
 ## Environment gotchas
