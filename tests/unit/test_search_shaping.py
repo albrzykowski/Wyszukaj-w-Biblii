@@ -12,6 +12,7 @@ from app.search.match_mode import transform_query
 from app.search.repository import SearchHit
 from app.search.shaping import (
     FRAGMENT_COUNT_DEPTH,
+    PageMeta,
     format_hit_count,
     fragment_count,
     group_fragments,
@@ -186,10 +187,7 @@ def test_ds1_shape_page_has_items_counts_and_paging() -> None:
     hits = [_hit("p1", verse=1, text="Bóg stworzył"), _hit("p2", verse=2, text="i światłość")]
     page = shape_page(
         hits,
-        page=2,
-        results_per_page=25,
-        total_verses=51,
-        total_fragments=7,
+        meta=PageMeta(2, 25, 51, 7),
         underline_spans={"p1": [(0, 3)]},
         spec=_spec("exact"),
         continued_chapters=frozenset({(1, 1)}),
@@ -210,10 +208,7 @@ def test_ds1_shape_page_has_items_counts_and_paging() -> None:
 def test_cr17_counts_capped_flag_only_at_depth_boundary() -> None:
     page = shape_page(
         [_hit("p1")],
-        page=1,
-        results_per_page=25,
-        total_verses=FRAGMENT_COUNT_DEPTH,
-        total_fragments=300,
+        meta=PageMeta(1, 25, FRAGMENT_COUNT_DEPTH, 300),
         underline_spans={},
         spec=_spec(),
     )
@@ -223,10 +218,7 @@ def test_cr17_counts_capped_flag_only_at_depth_boundary() -> None:
 
     uncapped = shape_page(
         [_hit("p1")],
-        page=1,
-        results_per_page=25,
-        total_verses=FRAGMENT_COUNT_DEPTH - 1,
-        total_fragments=300,
+        meta=PageMeta(1, 25, FRAGMENT_COUNT_DEPTH - 1, 300),
         underline_spans={},
         spec=_spec(),
     )

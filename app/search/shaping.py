@@ -143,13 +143,18 @@ def total_pages(total_verses: int, results_per_page: int) -> int:
     return max(1, ceil(total_verses / results_per_page))
 
 
+@dataclass(frozen=True, slots=True)
+class PageMeta:
+    page: int
+    results_per_page: int
+    total_verses: int
+    total_fragments: int
+
+
 def shape_page(
     hits: list[SearchHit],
     *,
-    page: int,
-    results_per_page: int,
-    total_verses: int,
-    total_fragments: int,
+    meta: PageMeta,
     underline_spans: dict[Any, list[tuple[int, int]]],
     spec: MatchSpec,
     continued_chapters: frozenset[tuple[int, int]] | set[tuple[int, int]] = frozenset(),
@@ -175,10 +180,13 @@ def shape_page(
     ]
     payload: dict[str, Any] = {
         "items": items,
-        "counts": {"verses": total_verses, "fragments": total_fragments},
-        "paging": {"page": page, "total_pages": total_pages(total_verses, results_per_page)},
+        "counts": {"verses": meta.total_verses, "fragments": meta.total_fragments},
+        "paging": {
+            "page": meta.page,
+            "total_pages": total_pages(meta.total_verses, meta.results_per_page),
+        },
     }
-    if total_verses >= FRAGMENT_COUNT_DEPTH:
+    if meta.total_verses >= FRAGMENT_COUNT_DEPTH:
         # CR-17: the ranking reached its depth, so both counters are lower bounds.
         payload["counts_capped"] = True
     return payload

@@ -18,7 +18,7 @@ from app.search.match_mode import MODES, transform_query
 from app.search.normalize import has_word_char, normalize_query
 from app.search.reference import Reference, parse_reference
 from app.search.repository import SearchFilters, SearchHit, SearchRepository
-from app.search.shaping import FRAGMENT_COUNT_DEPTH, fragment_count, shape_page
+from app.search.shaping import FRAGMENT_COUNT_DEPTH, PageMeta, fragment_count, shape_page
 from app.search.verify import verify
 
 NO_MATCH_SUGGESTIONS = ["usuń filtry", "sprawdź pisownię"]
@@ -262,11 +262,13 @@ class SearchService:
 
         result = shape_page(
             hits,
-            page=p,
-            results_per_page=per_page,
-            total_verses=total_verses,
-            total_fragments=fragment_count(
-                (hit.payload["book_number"], hit.payload["chapter"]) for hit in verified
+            meta=PageMeta(
+                page=p,
+                results_per_page=per_page,
+                total_verses=total_verses,
+                total_fragments=fragment_count(
+                    (hit.payload["book_number"], hit.payload["chapter"]) for hit in verified
+                ),
             ),
             underline_spans=underline_spans,
             spec=spec,

@@ -138,6 +138,45 @@ class SearchRepository:
         rows.sort(key=lambda row: int(row.get("verse", 0)))
         return rows
 
+    def _non_empty_vectors(self, query: QueryVectors) -> list[tuple[str, Any]]:
+        vectors = [(name, self._vector_for(query, name)) for name in (BM25_RAW, BM25_LEMMA)]
+        return [(name, vec) for name, vec in vectors if not _is_empty_vector(vec)]
+
+    def _text_rank(self, qfilter: Any, spec: MatchSpec, depth: int) -> Any:
+        return self._client.query_points(
+            collection_name=self._collection,
+            query=models.TextQuery(text=" ".join(spec.tokens)),
+            using=spec.field,
+            query_filter=qfilter,
+            limit=depth,
+            with_payload=HIT_PAYLOAD_FIELDS,
+            with_vectors=False,
+        )
+
+    def _rrf_rank(self, qfilter: Any, vectors: list[tuple[str, Any]], depth: int) -> Any:
+        prefetches = [
+            models.Prefetch(query=vec, using=name, limit=depth, filter=qfilter)
+            for name, vec in vectors
+        ]
+        return self._client.query_points(
+            collection_name=self._collection,
+            prefetch=prefetches,
+            query=models.FusionQuery(fusion=models.Fusion.RRF),
+            query_filter=qfilter,
+            limit=depth,
+            with_payload=HIT_PAYLOAD_FIELDS,
+            with_vectors=False,
+        )
+
+    def _run_ranking(
+        self, query: QueryVectors, spec: MatchSpec, qfilter: Any, depth: int
+    ) -> Any:
+        folded_mode = spec.mode == "exact" and spec.field == "text_ascii"
+        non_empty = [] if folded_mode else self._non_empty_vectors(query)
+        if folded_mode or not non_empty:
+            return self._text_rank(qfilter, spec, depth)
+        return self._rrf_rank(qfilter, non_empty, depth)
+
     def ranking(
         self,
         *,
@@ -152,39 +191,12 @@ class SearchRepository:
         if depth == 0 or not spec.tokens:
             return []
         qfilter = _combined_filter(filters, spec)
-
         # CR-23 Option B: with ignore_diacritics the folded query vector has
         # zero overlap with bm25_* spaces; BUG-11: both sparse query vectors
         # can be empty for ultra-common short words like "on" (zero IDF).
         # In both cases rank by BM25 on the mode's payload text index instead
         # of letting a vector query void the working recall filter.
-        folded_mode = spec.mode == "exact" and spec.field == "text_ascii"
-        vectors = [(name, self._vector_for(query, name)) for name in (BM25_RAW, BM25_LEMMA)]
-        non_empty = [(name, vec) for name, vec in vectors if not _is_empty_vector(vec)]
-        if folded_mode or not non_empty:
-            response = self._client.query_points(
-                collection_name=self._collection,
-                query=models.TextQuery(text=" ".join(spec.tokens)),
-                using=spec.field,
-                query_filter=qfilter,
-                limit=depth,
-                with_payload=HIT_PAYLOAD_FIELDS,
-                with_vectors=False,
-            )
-        else:
-            prefetches = [
-                models.Prefetch(query=vec, using=name, limit=depth, filter=qfilter)
-                for name, vec in non_empty
-            ]
-            response = self._client.query_points(
-                collection_name=self._collection,
-                prefetch=prefetches,
-                query=models.FusionQuery(fusion=models.Fusion.RRF),
-                query_filter=qfilter,
-                limit=depth,
-                with_payload=HIT_PAYLOAD_FIELDS,
-                with_vectors=False,
-            )
+        response = self._run_ranking(query, spec, qfilter, depth)
         return [_hit(p) for p in response.points]
 
     @staticmethod
