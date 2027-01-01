@@ -14,11 +14,14 @@ from app.search.service import SearchService
 
 
 def test_cr32_merge_keeps_union_sorted_by_verse() -> None:
+    # Given
     rows1 = [{"verse": 2, "text": "a2"}, {"verse": 1, "text": "a1"}]
     rows2 = [{"verse": 1, "text": "b1"}, {"verse": 3, "text": "b3"}]
 
+    # When
     merged = merge_chapters(rows1, rows2)
 
+    # Then
     assert [row["verse"] for row in merged] == [1, 2, 3]
     assert merged[0] == {"verse": 1, "text1": "a1", "text2": "b1", "in1": True, "in2": True}
     assert merged[1] == {"verse": 2, "text1": "a2", "text2": None, "in1": True, "in2": False}
@@ -26,6 +29,7 @@ def test_cr32_merge_keeps_union_sorted_by_verse() -> None:
 
 
 def test_cr32_merge_empty_sides_and_empty_both() -> None:
+    # When / Then
     assert merge_chapters([], [{"verse": 5, "text": "b"}]) == [
         {"verse": 5, "text1": None, "text2": "b", "in1": False, "in2": True}
     ]
@@ -70,14 +74,17 @@ def _service() -> tuple[SearchService, _FakeRepo]:
 
 
 def test_cr32_compare_reads_both_collections_and_merges() -> None:
+    # Given
     svc, repo = _service()
     repo.chapter_results = [
         [{"verse": 1, "text": "a1"}],
         [{"verse": 1, "text": "b1"}],
     ]
 
+    # When
     result = svc.compare(bible1="snp", bible2="bg1875", book=1, chapter=2)
 
+    # Then
     assert result["status"] == "ok"
     assert result["compare"]["book_abbr"] == "Rdz"
     assert result["compare"]["chapter"] == 2
@@ -92,7 +99,9 @@ def test_cr32_compare_reads_both_collections_and_merges() -> None:
 
 
 def test_cr32_compare_validates_bibles_book_and_chapter() -> None:
+    # Given
     svc, _ = _service()
+    # When / Then
     with pytest.raises(ValueError, match="bible"):
         svc.compare(bible1=None, bible2="snp", book=1, chapter=1)
     with pytest.raises(ValueError, match="unknown bible"):
@@ -104,10 +113,13 @@ def test_cr32_compare_validates_bibles_book_and_chapter() -> None:
 
 
 def test_cr32_compare_db_failure_returns_error_status() -> None:
+    # Given
     svc, repo = _service()
     repo.chapter_fails = True
 
+    # When
     result = svc.compare(bible1="snp", bible2="bg1875", book=1, chapter=1)
 
+    # Then
     assert result["status"] == "error"
     assert result["message"]

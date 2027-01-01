@@ -125,8 +125,10 @@ def _get_json(app: Any, path: str, **params: str | int | None) -> dict[str, Any]
 
 
 def test_cr32_compare_merges_missing_and_shared_verses(api_app) -> None:
+    # When
     result = _get_json(api_app, "/api/compare", bible1="snp", bible2="bg1875", book=1, chapter=1)
 
+    # Then
     assert result["status"] == "ok"
     compare = result["compare"]
     assert compare["book_abbr"] == "Rdz"
@@ -146,14 +148,18 @@ def test_cr32_compare_merges_missing_and_shared_verses(api_app) -> None:
 
 
 def test_cr32_compare_is_deterministic_and_matches_chapter(api_app) -> None:
+    # When
     first = _get_json(api_app, "/api/compare", bible1="snp", bible2="bg1875", book=1, chapter=1)
     second = _get_json(api_app, "/api/compare", bible1="snp", bible2="bg1875", book=1, chapter=1)
+    # Then
     assert first == second  # determinism (Z-S-4)
 
     # consistency with /api/chapter: text1/text2 come from the same collections
+    # When
     chapter_snp = _get_json(api_app, "/api/chapter", book=1, chapter=1, bible="snp")
     chapter_bg = _get_json(api_app, "/api/chapter", book=1, chapter=1, bible="bg1875")
     by_verse = {v["verse"]: v for v in first["compare"]["verses"]}
+    # Then
     for verse in chapter_snp["chapter"]["verses"]:
         assert by_verse[verse["verse"]]["text1"] == verse["text"]
     for verse in chapter_bg["chapter"]["verses"]:
@@ -161,8 +167,10 @@ def test_cr32_compare_is_deterministic_and_matches_chapter(api_app) -> None:
 
 
 def test_cr32_bibles_endpoint_lists_all_nine(api_app) -> None:
+    # When
     result = _get_json(api_app, "/api/bibles")
 
+    # Then
     assert result["status"] == "ok"
     assert [bible["id"] for bible in result["bibles"]] == [
         "snp", "bg1875", "wujek1599", "poznanska", "tysiaclecia",
@@ -172,14 +180,17 @@ def test_cr32_bibles_endpoint_lists_all_nine(api_app) -> None:
 
 def test_cr32_books_endpoint_carries_chapter_counts(api_app) -> None:
     # CR-32: the comparison page builds its chapter select from this.
+    # When
     result = _get_json(api_app, "/api/books")
 
+    # Then
     by_number = {book["number"]: book for book in result["books"]}
     assert by_number[1]["chapters"] == 50
     assert by_number[19]["chapters"] == 150
 
 
 def test_cr32_compare_invalid_params_http_400(api_app) -> None:
+    # Given / When / Then
     for params in (
         {"bible2": "bg1875", "book": 1, "chapter": 1},  # bible1 missing
         {"bible1": "snp", "bible2": "zla", "book": 1, "chapter": 1},

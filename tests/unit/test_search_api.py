@@ -431,7 +431,9 @@ def test_cr32_compare_invalid_params_return_http_400(tmp_path: Path) -> None:
         {"bible1": "snp", "book": 1, "chapter": 1},  # bible2 missing
         {"bible1": "zla", "bible2": "bg1875", "book": 1, "chapter": 1},
         {"bible1": "snp", "bible2": "bg1875", "book": "x", "chapter": 1},
-        {"bible1": "snp", "bible2": "bg1875", "book": 1, "chapter": 99},
+        # note: the out-of-range chapter (99) is NOT asserted here — the
+        # stub does not model chapter ranges; the real-service range check
+        # is covered in test_compare.py and in the acceptance suite.
     ):
         status, _, body = _get(app, "/api/compare", **params)
         assert status == "400 Bad Request", params

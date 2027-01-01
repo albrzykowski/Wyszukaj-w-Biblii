@@ -47,7 +47,9 @@ from app.search.reference import Reference, parse_reference
     ],
 )
 def test_ws2_reference_recognized(query: str, expected: Reference) -> None:
+    # Given / When
     parsed = parse_reference(query)
+    # Then
     if expected is None:
         assert parsed.kind == "text"
     else:
@@ -67,14 +69,18 @@ def test_ws2_reference_recognized(query: str, expected: Reference) -> None:
 def test_ws2_chapter_out_of_range_is_invalid_ref(
     query: str, book_number: int, chapter: int
 ) -> None:
+    # Given / When
     parsed = parse_reference(query)
+    # Then
     assert parsed.kind == "invalid_ref"
     assert parsed.reference == Reference(book_number, chapter, None)
 
 
 def test_ws2_verse_zero_stays_a_reference() -> None:
     # Verse out of range is decided after fetching the chapter (W-S-2 step 5).
+    # Given / When
     parsed = parse_reference("Rdz 1,0")
+    # Then
     assert parsed.kind == "reference"
     assert parsed.reference == Reference(1, 1, 0)
 
@@ -93,6 +99,7 @@ def test_ws2_verse_zero_stays_a_reference() -> None:
     ],
 )
 def test_ws2_non_reference_falls_through_to_search(query: str) -> None:
+    # Given / When / Then
     assert parse_reference(query).kind == "text"
 
 
@@ -105,9 +112,12 @@ def test_ws2_non_reference_falls_through_to_search(query: str) -> None:
     ],
 )
 def test_ws2_malformed_places_fall_through_to_search(query: str) -> None:
+    # Given / When / Then
     assert parse_reference(query).kind == "text"
 
 
 def test_ws2_parsing_is_deterministic() -> None:
+    # Given / When
     results = [parse_reference("Rdz 1,3") for _ in range(5)]
+    # Then
     assert results == [parse_reference("Rdz 1,3")] * 5

@@ -27,18 +27,22 @@ from app.load.ascii_fold import fold
     ],
 )
 def test_fold_polish_diacritics(raw: str, expected: str) -> None:
+    # Given / When / Then
     assert fold(raw) == expected
 
 
 def test_fold_mixed_case_word() -> None:
+    # When / Then
     assert fold("Kraków") == "Krakow"
     assert fold("ŁÓDŹ") == "LODZ"
 
 
 def test_fold_ascii_passthrough() -> None:
+    # When / Then
     assert fold("Krakow") == "Krakow"
     assert fold("ABC xyz 123") == "ABC xyz 123"
 
 
 def test_fold_empty_string() -> None:
+    # Given / When / Then
     assert fold("") == ""

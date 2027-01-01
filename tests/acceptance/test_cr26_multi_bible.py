@@ -139,8 +139,10 @@ def _get_json(app: Any, path: str, **params: str | int | None) -> dict[str, Any]
 
 
 def test_cr26_bibles_endpoint_lists_the_registry(api_app) -> None:
+    # When
     result = _get_json(api_app, "/api/bibles")
 
+    # Then
     assert result["status"] == "ok"
     # CR-32: the registry lists all nine bibles (snp first)
     assert [bible["id"] for bible in result["bibles"]] == [
@@ -151,7 +153,9 @@ def test_cr26_bibles_endpoint_lists_the_registry(api_app) -> None:
 
 
 def test_cr26_load_puts_bible_id_in_every_payload(api_app) -> None:
+    # Given
     client = QdrantClient(url=QDRANT_URL)
+    # When / Then
     for collection, bible_id in ((SNP_COLLECTION, "snp"), (BG_COLLECTION, "bg1875")):
         points, _ = client.scroll(collection_name=collection, limit=100)
         assert len(points) == 2
@@ -159,7 +163,9 @@ def test_cr26_load_puts_bible_id_in_every_payload(api_app) -> None:
 
 
 def test_cr26_search_is_isolated_per_bible(api_app) -> None:
+    # When
     snp = _get_json(api_app, "/api/search", q="snp", match="exact")
+    # Then
     assert snp["status"] == "ok"
     assert snp["counts"] == {"verses": 2, "fragments": 2}
     # RRF may tie; only the SET of hits is deterministic here
@@ -169,32 +175,41 @@ def test_cr26_search_is_isolated_per_bible(api_app) -> None:
     ]
 
     # the same query in the other translation finds nothing (own collection)
+    # When
     bg = _get_json(api_app, "/api/search", q="snp", match="exact", bible="bg1875")
+    # Then
     assert bg["status"] == "no_matches"
 
+    # When
     bg_hit = _get_json(api_app, "/api/search", q="bg1875", match="exact", bible="bg1875")
+    # Then
     assert bg_hit["status"] == "ok"
     assert bg_hit["counts"]["verses"] == 2
 
 
 def test_cr26_chapter_reads_the_selected_collection(api_app) -> None:
+    # When
     snp = _get_json(api_app, "/api/chapter", book=1, chapter=1)
     bg = _get_json(api_app, "/api/chapter", book=1, chapter=1, bible="bg1875")
 
+    # Then
     assert snp["chapter"]["verses"][0]["text"] == "Ziemia snp była pusta."
     assert bg["chapter"]["verses"][0]["text"] == "Ziemia bg1875 była pusta."
 
 
 def test_cr26_reference_view_uses_the_selected_bible(api_app) -> None:
+    # When
     snp = _get_json(api_app, "/api/search", q="Rdz 1,1", match="exact")
     bg = _get_json(api_app, "/api/search", q="Rdz 1,1", match="exact", bible="bg1875")
 
+    # Then
     assert snp["type"] == "chapter_view"
     assert snp["chapter"]["verses"][0]["text"] == "Ziemia snp była pusta."
     assert bg["chapter"]["verses"][0]["text"] == "Ziemia bg1875 była pusta."
 
 
 def test_cr26_bible_required_and_unknown_give_http_400(api_app) -> None:
+    # Given / When / Then
     for path, params in (
         ("/api/search", {"q": "słowo", "match": "exact", "bible": None}),
         ("/api/chapter", {"book": 1, "chapter": 1, "bible": None}),
@@ -207,18 +222,22 @@ def test_cr26_bible_required_and_unknown_give_http_400(api_app) -> None:
 
 
 def test_cr26_determinism_per_bible(api_app) -> None:
+    # When
     first = _get_json(api_app, "/api/search", q="Ziemia", match="exact", bible="bg1875")
     second = _get_json(api_app, "/api/search", q="Ziemia", match="exact", bible="bg1875")
+    # Then
     assert first == second
     assert first["status"] == "ok"
 
 
 def test_cr26_skip_and_rebuild_are_per_bible(api_app, tmp_path: Path, capsys) -> None:
+    # Given
     client = QdrantClient(url=QDRANT_URL)
     snp_xml = _write(tmp_path, "snp.xml", SNP_XML)
     logs = tmp_path / "logs2"
 
     # same source + same bible -> skip (doc_hash unchanged)
+    # When / Then
     assert (
         main(
             ["--source-file", str(snp_xml), "--bible", "snp"],
@@ -233,7 +252,9 @@ def test_cr26_skip_and_rebuild_are_per_bible(api_app, tmp_path: Path, capsys) ->
     assert "pominięto" in capsys.readouterr().out
 
     # --force rebuilds ONLY the snp collection; bg1875 stays untouched
+    # Given
     before = client.count(BG_COLLECTION, exact=True).count
+    # When / Then
     assert (
         main(
             ["--source-file", str(snp_xml), "--bible", "snp", "--force"],

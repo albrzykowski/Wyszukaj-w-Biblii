@@ -56,9 +56,12 @@ def _run(tmp_path: Path, source: Path, *, force: bool = False) -> int:
 
 
 def test_uc1_load_golden_case(tmp_path: Path, fixtures_dir: Path, qdrant, capsys) -> None:
+    # Given
     source = fixtures_dir / "bible_small.xml"
+    # When
     assert _run(tmp_path, source) == 0
     out = capsys.readouterr().out
+    # Then
     assert "verses: 4" in out
 
     points, _ = qdrant.scroll(collection_name=COLLECTION, limit=100, with_vectors=True)
@@ -85,27 +88,36 @@ def test_uc1_load_golden_case(tmp_path: Path, fixtures_dir: Path, qdrant, capsys
 
 
 def test_uc1_repeat_without_force_skips(tmp_path: Path, fixtures_dir: Path, qdrant, capsys) -> None:
+    # Given
     source = fixtures_dir / "bible_small.xml"
+    # When
     assert _run(tmp_path, source) == 0
     capsys.readouterr()
     assert _run(tmp_path, source) == 0
     out = capsys.readouterr().out
+    # Then
     assert "pominięto" in out
     info = qdrant.get_collection(COLLECTION)
     assert info.points_count == 4
 
 
 def test_uc1_force_rebuilds(tmp_path: Path, fixtures_dir: Path, qdrant) -> None:
+    # Given
     source = fixtures_dir / "bible_small.xml"
+    # When
     assert _run(tmp_path, source) == 0
     assert _run(tmp_path, source, force=True) == 0
+    # Then
     info = qdrant.get_collection(COLLECTION)
     assert info.points_count == 4
 
 
 def test_w8_log_jsonl_utc(tmp_path: Path, fixtures_dir: Path, qdrant) -> None:
+    # Given
     source = fixtures_dir / "bible_small.xml"
+    # When
     assert _run(tmp_path, source) == 0
+    # Then
     logs = list((tmp_path / "logs").glob("load-*.jsonl"))
     assert len(logs) == 1
     events = [json.loads(line) for line in logs[0].read_text(encoding="utf-8").splitlines()]
@@ -114,19 +126,25 @@ def test_w8_log_jsonl_utc(tmp_path: Path, fixtures_dir: Path, qdrant) -> None:
 
 
 def test_w9_bad_file_exit1_db_unchanged(tmp_path: Path, qdrant, capsys) -> None:
+    # Given
     bad = tmp_path / "bad.xml"
     bad.write_text("not xml", encoding="utf-8")
+    # When
     assert _run(tmp_path, bad) == 1
     capsys.readouterr()
+    # Then
     assert not qdrant.collection_exists(COLLECTION)
 
 
 def test_cr2_progress_events_and_determinism(
     tmp_path: Path, fixtures_dir: Path, qdrant, capsys
 ) -> None:
+    # Given
     source = fixtures_dir / "bible_small.xml"
+    # When
     assert _run(tmp_path, source) == 0
     out = capsys.readouterr().out
+    # Then
     assert "loaded 4/4 verses (100%)" in out
     assert "eta_s:" in out
 
@@ -140,7 +158,10 @@ def test_cr2_progress_events_and_determinism(
     assert kinds[-1] == "loaded"
 
     # determinism: same input twice -> identical payloads (Z-4)
+    # Given
     points1, _ = qdrant.scroll(collection_name=COLLECTION, limit=100)
+    # When
     assert _run(tmp_path, source, force=True) == 0
     points2, _ = qdrant.scroll(collection_name=COLLECTION, limit=100)
+    # Then
     assert [(p.id, p.payload) for p in points1] == [(p.id, p.payload) for p in points2]

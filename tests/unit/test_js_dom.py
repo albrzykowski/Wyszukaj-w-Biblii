@@ -17,6 +17,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_js_dom_suite() -> None:
+    # Given
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is not installed")
@@ -29,6 +30,7 @@ def test_js_dom_suite() -> None:
     )
     if not test_files:
         pytest.skip("no JS DOM tests found")
+    # When
     result = subprocess.run(
         [node, "--test", *test_files],
         cwd=REPO_ROOT,
@@ -36,4 +38,5 @@ def test_js_dom_suite() -> None:
         text=True,
         timeout=300,
     )
+    # Then
     assert result.returncode == 0, f"jsdom suite failed:\n{result.stdout}\n{result.stderr}"

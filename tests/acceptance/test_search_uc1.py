@@ -140,8 +140,10 @@ FORMS_ZIEMIA = [
 
 
 def test_cr21_golden1_exact_hits_whole_words_only(server) -> None:
+    # When
     result = _get(server["base"], "/api/search", q="ziemia", match="exact")
 
+    # Then
     assert result["status"] == "ok"
     assert set(_references(result)) == set(EXACT_ZIEMIA)
     # inflected "ziemi"/"ziemię" do NOT hit exact mode
@@ -159,6 +161,7 @@ def test_cr21_golden1_exact_hits_whole_words_only(server) -> None:
 
 def test_cr23_exact_with_ignore_diacritics_is_symmetric_case_significant(server) -> None:
     # CR-23: the exact_ascii mode became the ignore_diacritics OPTION.
+    # When
     ascii_query = _get(
         server["base"], "/api/search", q="ziemie", match="exact", ignore_diacritics="true"
     )
@@ -167,23 +170,30 @@ def test_cr23_exact_with_ignore_diacritics_is_symmetric_case_significant(server)
     )
 
     # fold makes ogonki irrelevant in BOTH directions (symmetry)
+    # Then
     assert ascii_query["status"] == "ok"
     assert set(_references(ascii_query)) == set(EXACT_ZIEMIE)
     assert set(_references(diacritic)) == set(EXACT_ZIEMIE)
     # case stays significant: "Ziemie" with capital Z does NOT match — the
     # fixture has no capitalized "Ziemię" occurrence
+    # When
     cap = _get(
         server["base"], "/api/search", q="Ziemie", match="exact", ignore_diacritics="true"
     )
+    # Then
     assert cap["status"] == "no_matches"
 
 
 def test_cr21_golden7_forms_hits_all_inflections_case_insensitive(server) -> None:
+    # When
     result = _get(server["base"], "/api/search", q="ziemia", match="forms")
+    # Then
     assert result["status"] == "ok"
     # 22 hits span several pages at PER_PAGE=7: walk all pages
+    # When / Then
     assert _all_references(server, "ziemia", "forms") == set(FORMS_ZIEMIA)
     assert _all_references(server, "ZIEMIA", "forms") == set(FORMS_ZIEMIA)
+    # Then
     styles = {
         u["style"]
         for item in result["items"]
@@ -198,17 +208,22 @@ def test_cr23_golden8_forms_ascii_mode_is_gone(server) -> None:
     # un-diacritic-ed inflected forms); stale links get HTTP 400.
     import urllib.error
 
+    # Given
     url = server["base"] + "/api/search?" + urllib.parse.urlencode(
         {"q": "ziemia", "match": "forms_ascii", "bible": "snp"}
     )
+    # When
     with pytest.raises(urllib.error.HTTPError) as excinfo, urllib.request.urlopen(url, timeout=10):
         pass
+    # Then
     assert excinfo.value.code == 400
 
 
 def test_uc1_step2_reference_opens_chapter_with_highlight(server) -> None:
+    # When
     result = _get(server["base"], "/api/search", q="Rdz 1,3", match="exact")
 
+    # Then
     assert result["status"] == "ok"
     assert result["type"] == "chapter_view"
     assert result["highlight"] == 3
@@ -223,34 +238,46 @@ def test_uc1_step2_reference_opens_chapter_with_highlight(server) -> None:
 
 
 def test_uc1_step3_chapter_fetch_stable_and_same_format_as_chapter_view(server) -> None:
+    # When
     first = _get(server["base"], "/api/chapter", book=1, chapter=1)
     second = _get(server["base"], "/api/chapter", book=1, chapter=1)
+    # Then
     assert first == second  # deterministic (Z-S-4/Z-S-1)
 
+    # When
     view = _get(server["base"], "/api/search", q="Rdz 1,3", match="exact")
+    # Then
     assert view["chapter"] == first["chapter"]  # same embedded format (D-S-1)
 
 
 def test_uc1_step4_testament_filter_narrows_results(server) -> None:
+    # When
     unfiltered = _get(server["base"], "/api/search", q="córka", match="exact")
+    # Then
     assert unfiltered["status"] == "ok"
     assert unfiltered["counts"]["verses"] > 0
     assert all(item["book_number"] == 2 for item in unfiltered["items"])  # Wj only
 
+    # When
     new_testament = _get(
         server["base"], "/api/search", q="córka", match="exact", testament="Nowy Testament"
     )
+    # Then
     assert new_testament["status"] == "no_matches"  # fixture has no NT verse with "córka"
 
+    # When
     old_testament = _get(
         server["base"], "/api/search", q="córka", match="exact", testament="Stary Testament"
     )
+    # Then
     assert old_testament["counts"] == unfiltered["counts"]
 
 
 def test_uc1_step6_first_page_within_time_budget(server) -> None:
+    # When
     _get(server["base"], "/api/search", q="ziemi", match="exact")
 
+    # Then
     timings = server["service"].last_timings
     # D-S-7: per-stage timings are recorded; the 2 s budget is absolute.
     assert set(timings) == {"normalize", "embed", "query", "shape", "total"}
@@ -259,12 +286,15 @@ def test_uc1_step6_first_page_within_time_budget(server) -> None:
 
 def test_uc1_step7_pagination_no_gaps_or_duplicates(server) -> None:
     # "ziemi" matches 14 verses in the fixture: two pages at PER_PAGE=7.
+    # When
     first = _get(server["base"], "/api/search", q="ziemi", match="exact", page=1)
+    # Then
     assert first["status"] == "ok"
     total_pages = first["paging"]["total_pages"]
     total_verses = first["counts"]["verses"]
     assert total_pages >= 2  # fixture-sized page: the corpus spans pages
 
+    # When
     collected = _references(first)
     seen_pages = [first["paging"]["page"]]
     for page in range(2, total_pages + 1):
@@ -275,41 +305,53 @@ def test_uc1_step7_pagination_no_gaps_or_duplicates(server) -> None:
         collected.extend(_references(result))
         seen_pages.append(result["paging"]["page"])
 
+    # Then
     assert len(collected) == len(set(collected))  # no duplicates
     assert len(collected) == total_verses  # no gaps: full coverage
     assert seen_pages == list(range(1, total_pages + 1))
 
     # A page past the end is "no matches", not an error (W-S-11).
+    # When
     beyond = _get(server["base"], "/api/search", q="ziemi", match="exact", page=total_pages + 1)
+    # Then
     assert beyond["status"] == "no_matches"
 
 
 def test_uc1_step8_reference_edge_cases(server) -> None:
+    # When
     invalid = _get(server["base"], "/api/search", q="Rdz 200,1", match="exact")
+    # Then
     assert invalid["status"] == "invalid_ref"
     assert invalid["message"]
     assert invalid["suggestions"]
 
+    # When
     out_of_range = _get(server["base"], "/api/search", q="Rdz 1,999", match="exact")
+    # Then
     assert out_of_range["status"] == "ok"
     assert out_of_range["type"] == "chapter_view"
     assert out_of_range["highlight"] is None
     assert out_of_range["notice"] == "w tym rozdziale nie ma takiego wersetu"
 
+    # When
     fallthrough = _get(server["base"], "/api/search", q="Abc 4,12", match="exact")
+    # Then
     assert fallthrough["status"] in {"ok", "no_matches"}
     assert fallthrough.get("type") != "chapter_view"
 
 
 def test_uc1_zs1_only_read_operations_against_qdrant(server) -> None:
+    # Given
     guard = server["guard"]
     guard.calls.clear()
 
+    # When
     _get(server["base"], "/api/search", q="ziemia", match="exact")
     _get(server["base"], "/api/search", q="Rdz 1,3", match="exact")
     _get(server["base"], "/api/chapter", book=1, chapter=1)
 
     # Z-S-1: only Qdrant read operations.
+    # Then
     assert set(guard.calls) <= {"query_points", "count", "scroll"}
     assert "query_points" in guard.calls
 
@@ -317,11 +359,14 @@ def test_uc1_zs1_only_read_operations_against_qdrant(server) -> None:
 def test_cr19_mode_parameter_rejected_with_http_400(server) -> None:
     import urllib.error
 
+    # Given
     url = server["base"] + "/api/search?" + urllib.parse.urlencode(
         {"q": "ziemia", "match": "exact", "mode": "oba", "bible": "snp"}
     )
+    # When
     with pytest.raises(urllib.error.HTTPError) as excinfo, urllib.request.urlopen(url, timeout=10):
         pass
+    # Then
     assert excinfo.value.code == 400
     body = json.loads(excinfo.value.read().decode("utf-8"))
     assert body["status"] == "bad_request"
@@ -344,9 +389,11 @@ def _collect_relevances(result: dict[str, Any], seen: dict[str, int]) -> int:
 
 
 def test_cr28_relevance_consistent_across_pages_and_max_is_100(server) -> None:
+    # Given
     seen: dict[str, int] = {}
     max_seen = 0
     page = 1
+    # When
     while True:
         result = _get(server["base"], "/api/search", q="ziemi", match="exact", page=page)
         if result["status"] != "ok":
@@ -356,5 +403,6 @@ def test_cr28_relevance_consistent_across_pages_and_max_is_100(server) -> None:
             break
         page += 1
 
+    # Then
     assert len(seen) >= 2  # the query spans pages (PER_PAGE=7)
     assert max_seen == 100  # the best hit of the query = 100 %

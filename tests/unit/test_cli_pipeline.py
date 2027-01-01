@@ -101,7 +101,9 @@ def _run(
 
 
 def test_cli_missing_file_returns_1(tmp_path: Path, capsys) -> None:
+    # Given / When
     code = _run(tmp_path, tmp_path / "missing.xml")
+    # Then
     assert code == 1
     err = capsys.readouterr().err
     assert "error:" in err.lower()
@@ -122,6 +124,7 @@ class _FakeClientCR26(FakeClient):
 def test_cr26_bible_goes_to_its_registry_collection_and_payload(
     tmp_path: Path, monkeypatch
 ) -> None:
+    # Given
     source = tmp_path / "one_verse.xml"
     source.write_text(
         '<?xml version="1.0" encoding="UTF-8"?><bible><testament name="Old">'
@@ -133,10 +136,12 @@ def test_cr26_bible_goes_to_its_registry_collection_and_payload(
 
     # --bible bg1875 -> the registry collection bible_bg1875 (no override)
     client = _FakeClientCR26()
+    # When
     code = _run(
         tmp_path, source, bible="bg1875", client=client,
         lem=FakeLemmatizer(), emb=FakeEmbedder(), monkeypatch=monkeypatch,
     )
+    # Then
     assert code == 0
     assert client.upserts[0]["collection_name"] == "bible_bg1875"
     assert client.upserts[0]["points"][0].payload["bible"] == "bg1875"
@@ -145,15 +150,18 @@ def test_cr26_bible_goes_to_its_registry_collection_and_payload(
 def test_cr26_unknown_bible_exits_1_without_db_writes(
     tmp_path: Path, fixtures_dir: Path, capsys
 ) -> None:
+    # Given / When
     code = _run(
         tmp_path, fixtures_dir / "bible_small.xml", bible="nieznana",
         client=FakeClient(), lem=FakeLemmatizer(), emb=FakeEmbedder(),
     )
+    # Then
     assert code == 1
     assert "unknown bible: nieznana" in capsys.readouterr().err
 
 
 def test_cr26_missing_bible_argument_is_an_argparse_error() -> None:
+    # Given / When / Then
     with pytest.raises(SystemExit):
         main(["--source-file", "x.xml"])
 
@@ -161,18 +169,22 @@ def test_cr26_missing_bible_argument_is_an_argparse_error() -> None:
 def test_cli_loads_and_skips_without_model_calls_on_repeat(
     tmp_path: Path, fixtures_dir: Path, capsys, monkeypatch
 ) -> None:
+    # Given
     source = fixtures_dir / "bible_small.xml"
     client = FakeClient()
     lem = FakeLemmatizer()
     emb = FakeEmbedder()
 
+    # When
     code = _run(tmp_path, source, client=client, lem=lem, emb=emb, monkeypatch=monkeypatch)
+    # Then
     out = capsys.readouterr().out
     assert code == 0
     assert "verses: 4" in out
     assert len(client.upserts) == 1
     assert len(lem.calls) == 4
 
+    # When
     code2 = _run(
         tmp_path,
         source,
@@ -181,6 +193,7 @@ def test_cli_loads_and_skips_without_model_calls_on_repeat(
         emb=FakeEmbedder(),
         monkeypatch=monkeypatch,
     )
+    # Then
     out2 = capsys.readouterr().out
     assert code2 == 0
     assert "pominięto" in out2
@@ -188,7 +201,9 @@ def test_cli_loads_and_skips_without_model_calls_on_repeat(
 
 
 def test_progress_lines_and_events(tmp_path: Path, fixtures_dir: Path, capsys, monkeypatch) -> None:
+    # Given
     source = fixtures_dir / "bible_small.xml"
+    # When
     code = _run(
         tmp_path,
         source,
@@ -197,6 +212,7 @@ def test_progress_lines_and_events(tmp_path: Path, fixtures_dir: Path, capsys, m
         emb=FakeEmbedder(),
         monkeypatch=monkeypatch,
     )
+    # Then
     out = capsys.readouterr().out
     assert code == 0
 
@@ -215,8 +231,10 @@ def test_progress_lines_and_events(tmp_path: Path, fixtures_dir: Path, capsys, m
 
 
 def test_cli_force_rebuilds(tmp_path: Path, fixtures_dir: Path, monkeypatch) -> None:
+    # Given
     source = fixtures_dir / "bible_small.xml"
     client = FakeClient()
+    # When
     assert (
         _run(
             tmp_path,
@@ -240,6 +258,7 @@ def test_cli_force_rebuilds(tmp_path: Path, fixtures_dir: Path, monkeypatch) -> 
         )
         == 0
     )
+    # Then
     assert client.deleted is True
     assert len(client.upserts) == 2
 
@@ -247,6 +266,7 @@ def test_cli_force_rebuilds(tmp_path: Path, fixtures_dir: Path, monkeypatch) -> 
 def test_model_error_no_db_mutation(
     tmp_path: Path, fixtures_dir: Path, capsys, monkeypatch
 ) -> None:
+    # Given
     source = fixtures_dir / "bible_small.xml"
     client = FakeClient()
 
@@ -254,6 +274,7 @@ def test_model_error_no_db_mutation(
         def embed_many(self, texts, lemmas, *, batch_size=128):
             raise RuntimeError("model down")
 
+    # When
     code = _run(
         tmp_path,
         source,
@@ -262,6 +283,7 @@ def test_model_error_no_db_mutation(
         emb=BoomEmbedder(),
         monkeypatch=monkeypatch,
     )
+    # Then
     err = capsys.readouterr().err
     assert code == 1
     assert "model down" in err
@@ -272,6 +294,7 @@ def test_model_error_no_db_mutation(
 def test_cr1_ascii_fields_are_folded_and_cr21_lemma_ascii_added(
     tmp_path: Path, fixtures_dir: Path, monkeypatch
 ) -> None:
+    # Given
     source = tmp_path / "diacritics.xml"
     source.write_text(
         '<?xml version="1.0" encoding="UTF-8"?><bible><testament name="Old">'
@@ -283,6 +306,7 @@ def test_cr1_ascii_fields_are_folded_and_cr21_lemma_ascii_added(
     client = FakeClient()
     emb = FakeEmbedder()
 
+    # When
     assert (
         _run(
             tmp_path,
@@ -294,6 +318,7 @@ def test_cr1_ascii_fields_are_folded_and_cr21_lemma_ascii_added(
         )
         == 0
     )
+    # Then
     assert emb.calls == ["Łąka i żubr"]  # no separate ascii embedding call
     payload = client.upserts[0]["points"][0].payload
     assert payload["text_ascii"] == "Laka i zubr"
@@ -301,6 +326,7 @@ def test_cr1_ascii_fields_are_folded_and_cr21_lemma_ascii_added(
 
 def test_qdrant_url_env_is_honored_for_docker(monkeypatch) -> None:
     # ADR-15: inside Docker the CLI must reach Qdrant via QDRANT_URL.
+    # Given
     import sys
     import types
 
@@ -317,12 +343,18 @@ def test_qdrant_url_env_is_honored_for_docker(monkeypatch) -> None:
     )
 
     monkeypatch.setenv("QDRANT_URL", "http://qdrant:6333")
+    # When
     pipeline._make_client()
+    # Then
     assert calls["url"] == "http://qdrant:6333"
 
+    # When
     monkeypatch.delenv("QDRANT_URL")
     pipeline._make_client()
+    # Then
     assert calls["url"] is None  # host default (qdrant-client localhost)
 
+    # When
     pipeline._make_client(qdrant_url="http://explicit:6333")
+    # Then
     assert calls["url"] == "http://explicit:6333"  # explicit argument wins

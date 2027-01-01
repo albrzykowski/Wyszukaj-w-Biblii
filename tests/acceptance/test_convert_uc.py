@@ -31,6 +31,7 @@ def _cli(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 def test_cr18_acceptance_mysword_cli_byte_exact(tmp_path: Path) -> None:
+    # Given
     src = make_mysword_module(
         tmp_path / "BG-sample.bbl.mybible",
         [
@@ -53,13 +54,16 @@ def test_cr18_acceptance_mysword_cli_byte_exact(tmp_path: Path) -> None:
         description="BG Sample 1875",
     )
     dst = tmp_path / "out.xml"
+    # When
     run = _cli(f"--input={src}", f"--output={dst}")
+    # Then
     assert run.returncode == 0, run.stderr
     assert "Converted 3 books, 3 chapters, 3 verses." in run.stdout
     assert "Removed markup blocks: 3" in run.stdout
     assert "Stripped markers: 2" in run.stdout
     assert "Deduplicated verses: 1" in run.stdout
 
+    # Given
     digest = hashlib.sha256(src.read_bytes()).hexdigest()
     expected = (
         "\ufeff"
@@ -98,12 +102,16 @@ def test_cr18_acceptance_mysword_cli_byte_exact(tmp_path: Path) -> None:
         (64, 1, 1, "Spokój"),
     ]
 
+    # Given
     second = tmp_path / "out2.xml"
+    # When
     assert _cli(f"--input={src}", f"--output={second}").returncode == 0
+    # Then
     assert second.read_bytes() == dst.read_bytes()
 
 
 def test_cr18_acceptance_mybible_cli_and_error_exit(tmp_path: Path) -> None:
+    # Given
     src = make_mybible_module(
         tmp_path / "mb.mybible",
         [(310, 1, 1, "<b>Obadjasz</b> &lt; <u>1</u>")],
@@ -111,25 +119,33 @@ def test_cr18_acceptance_mybible_cli_and_error_exit(tmp_path: Path) -> None:
         description="MyBible Sample",
     )
     dst = tmp_path / "out.xml"
+    # When
     run = _cli(f"--input={src}", f"--output={dst}")
+    # Then
     assert run.returncode == 0, run.stderr
     assert "Rejected books: 680 (3 Mach / Trzecia Księga Machabejska)" in run.stdout
     assert '<verse number="1">Obadjasz &lt; 1</verse>' in dst.read_text(encoding="utf-8-sig")
 
+    # Given
     bad = tmp_path / "bad.mybible"
     bad.write_bytes(b"not sqlite")
+    # When
     failed = _cli(f"--input={bad}", f"--output={tmp_path / 'bad.xml'}")
+    # Then
     assert failed.returncode == 1
     assert "error:" in failed.stderr
 
 
 @pytest.mark.real_e2e
 def test_cr18_real_bg1875_module(tmp_path: Path) -> None:
+    # Given
     src = REPO_ROOT / "data" / "BG1875.bbl.mybible"
     if not src.is_file():
         pytest.skip("data/BG1875.bbl.mybible not available")
     dst = tmp_path / "bg1875.xml"
+    # When
     run = _cli(f"--input={src}", f"--output={dst}")
+    # Then
     assert run.returncode == 0, run.stderr
     assert "Converted 66 books, 1189 chapters, 31171 verses." in run.stdout
     assert "Removed markup blocks: 8546" in run.stdout
@@ -143,11 +159,14 @@ def test_cr18_real_bg1875_module(tmp_path: Path) -> None:
 
 @pytest.mark.real_e2e
 def test_cr18_real_wujek1599_module(tmp_path: Path) -> None:
+    # Given
     src = REPO_ROOT / "data" / "Biblia Jakuba Wujka_1599_-_v.bbl.mybible"
     if not src.is_file():
         pytest.skip("data/Biblia Jakuba Wujka_1599_-_v.bbl.mybible not available")
     dst = tmp_path / "wujek1599.xml"
+    # When
     run = _cli(f"--input={src}", f"--output={dst}")
+    # Then
     assert run.returncode == 0, run.stderr
     assert "Converted 66 books, 1189 chapters, 31102 verses." in run.stdout
     assert "Removed markup blocks: 0" in run.stdout
@@ -160,11 +179,14 @@ def test_cr18_real_wujek1599_module(tmp_path: Path) -> None:
 
 @pytest.mark.real_e2e
 def test_cr18_real_bt5_module(tmp_path: Path) -> None:
+    # Given
     src = REPO_ROOT / "data" / "Biblia Tysiaclecia Wyd V V1_1.bbl.mybible"
     if not src.is_file():
         pytest.skip("data/Biblia Tysiaclecia Wyd V V1_1.bbl.mybible not available")
     dst = tmp_path / "bt5.xml"
+    # When
     run = _cli(f"--input={src}", f"--output={dst}")
+    # Then
     assert run.returncode == 0, run.stderr
     assert "Converted 66 books, 1189 chapters, 31102 verses." in run.stdout
     assert "Warnings: 0" in run.stdout
@@ -179,6 +201,7 @@ def test_cr18_real_bt5_module(tmp_path: Path) -> None:
 
 @pytest.mark.real_e2e
 def test_cr18_real_poznanska_and_pubg_modules(tmp_path: Path) -> None:
+    # Given / When / Then
     for name, expected_language, expected_blocks in (
         ("Biblia_Poznanska.bbl.mybible", "Biblia poznanska - z apokryfami v.1.5", 0),
         ("pubg.bbl.mybible", "Uwspółcześniona Biblia Gdańska", 116),
@@ -198,11 +221,14 @@ def test_cr18_real_poznanska_and_pubg_modules(tmp_path: Path) -> None:
 
 @pytest.mark.real_e2e
 def test_cr18_real_warszawska_module(tmp_path: Path) -> None:
+    # Given
     src = REPO_ROOT / "data" / "Biblia Warszawska.bbl.mybible"
     if not src.is_file():
         pytest.skip("data/Biblia Warszawska.bbl.mybible not available")
     dst = tmp_path / "bw.xml"
+    # When
     run = _cli(f"--input={src}", f"--output={dst}")
+    # Then
     assert run.returncode == 0, run.stderr
     assert "Converted 66 books, 1189 chapters, 31014 verses." in run.stdout
     assert "Stripped markers: 805" in run.stdout
@@ -226,11 +252,14 @@ def test_cr18_real_warszawska_module(tmp_path: Path) -> None:
 
 @pytest.mark.real_e2e
 def test_cr18_real_warszawsko_praska_module(tmp_path: Path) -> None:
+    # Given
     src = REPO_ROOT / "data" / "Biblia Warszawsko-Praska.bbl.mybible"
     if not src.is_file():
         pytest.skip("data/Biblia Warszawsko-Praska.bbl.mybible not available")
     dst = tmp_path / "bwp.xml"
+    # When
     run = _cli(f"--input={src}", f"--output={dst}")
+    # Then
     assert run.returncode == 0, run.stderr
     assert "Converted 66 books, 1189 chapters, 31102 verses." in run.stdout
     assert "Warnings: 0" in run.stdout
@@ -244,11 +273,14 @@ def test_cr18_real_warszawsko_praska_module(tmp_path: Path) -> None:
 
 @pytest.mark.real_e2e
 def test_cr18_real_nbg_module(tmp_path: Path) -> None:
+    # Given
     src = REPO_ROOT / "data" / "nbgpolishbible.bbl.mybible"
     if not src.is_file():
         pytest.skip("data/nbgpolishbible.bbl.mybible not available")
     dst = tmp_path / "nbg.xml"
+    # When
     run = _cli(f"--input={src}", f"--output={dst}")
+    # Then
     assert run.returncode == 0, run.stderr
     assert "Converted 66 books, 1189 chapters, 31162 verses." in run.stdout
     assert "Warnings: 2" in run.stdout

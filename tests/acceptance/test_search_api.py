@@ -93,8 +93,10 @@ def _get_json(app: Any, path: str, **params: str | int) -> dict[str, Any]:
 
 
 def test_acceptance_search_lexical_real_qdrant(api_app) -> None:
+    # When
     result = _get_json(api_app, "/api/search", q="Łąka", match="exact")
 
+    # Then
     assert result["status"] == "ok"
     assert result["type"] == "results"
     # D-S-9: the counter describes the same set as the list (1 matching verse).
@@ -107,22 +109,30 @@ def test_acceptance_search_lexical_real_qdrant(api_app) -> None:
     assert "badge" not in verse  # CR-21: badges removed
     assert [u["style"] for u in verse["underlines"]] == ["full"]
     # diacritics are significant in exact mode: plain L does not match "Łąka"
+    # When
     lower = _get_json(api_app, "/api/search", q="Laka", match="exact")
+    # Then
     assert lower["status"] == "no_matches"
     # ...unless ignore_case=true? No: ignore_case relaxes CASE, not ogonki.
     # A query with ogonki but different case works:
+    # When
     ic = _get_json(api_app, "/api/search", q="ŁĄKA", match="exact", ignore_case="true")
+    # Then
     assert ic["status"] == "ok"
     assert [v["reference"] for i in ic["items"] for v in i["verses"]] == ["Ap 22,21"]
     # the same query WITHOUT ignore_case does not match (case significant)
+    # When
     strict = _get_json(api_app, "/api/search", q="ŁĄKA", match="exact")
+    # Then
     assert strict["status"] == "no_matches"
 
 
 def test_acceptance_ascii_match_via_exact_ascii_mode(api_app) -> None:
     # CR-21: the CR-1 asymmetry is gone; folding is a hard, symmetric mode.
+    # When
     result = _get_json(api_app, "/api/search", q="Laka", match="exact", ignore_diacritics="true")
 
+    # Then
     assert result["status"] == "ok"
     verse = result["items"][0]["verses"][0]
     assert verse["reference"] == "Ap 22,21"
@@ -132,15 +142,19 @@ def test_acceptance_ascii_match_via_exact_ascii_mode(api_app) -> None:
         for u in verse["underlines"]
     ] == [("full", "Łąka")]
     # case stays significant in exact_ascii: lowercase l does not match
+    # When
     cap = _get_json(api_app, "/api/search", q="laska", match="exact", ignore_diacritics="true")
+    # Then
     assert cap["status"] == "no_matches"
 
 
 def test_acceptance_reference_view_ignores_filters(api_app) -> None:
+    # When
     result = _get_json(
         api_app, "/api/search", q="Rdz 1,2", match="exact", testament="Nowy Testament", book=66
     )
 
+    # Then
     assert result["status"] == "ok"
     assert result["type"] == "chapter_view"
     assert result["highlight"] == 2
@@ -150,31 +164,41 @@ def test_acceptance_reference_view_ignores_filters(api_app) -> None:
 
 
 def test_acceptance_invalid_and_out_of_range_references(api_app) -> None:
+    # When
     result = _get_json(api_app, "/api/search", q="Rdz 200,1", match="exact")
+    # Then
     assert result["status"] == "invalid_ref"
 
+    # When
     result = _get_json(api_app, "/api/search", q="Rdz 1,999", match="exact")
+    # Then
     assert result["type"] == "chapter_view"
     assert result["highlight"] is None
     assert result["notice"] == "w tym rozdziale nie ma takiego wersetu"
 
 
 def test_acceptance_filter_parity_and_chapter_endpoint(api_app) -> None:
+    # When
     old = _get_json(
         api_app, "/api/search", q="czysta", match="exact", testament="Stary Testament"
     )
+    # Then
     assert old["counts"] == {"verses": 1, "fragments": 1}
     assert old["items"][0]["verses"][0]["reference"] == "Rdz 1,2"
 
+    # When
     chapter = _get_json(api_app, "/api/chapter", book=66, chapter=22)
+    # Then
     assert chapter["status"] == "ok"
     assert [v["verse"] for v in chapter["chapter"]["verses"]] == [20, 21]
     assert _get_json(api_app, "/api/chapter", book=66, chapter=99)["status"] == "invalid_ref"
 
 
 def test_cr26_bibles_endpoint_lists_the_registry(api_app) -> None:
+    # When
     result = _get_json(api_app, "/api/bibles")
 
+    # Then
     assert result["status"] == "ok"
     # CR-32: the registry lists all nine bibles (snp first)
     assert [bible["id"] for bible in result["bibles"]] == [
@@ -186,6 +210,7 @@ def test_cr26_bibles_endpoint_lists_the_registry(api_app) -> None:
 
 def test_cr26_bible_required_on_search_and_chapter(api_app) -> None:
     # CR-26: missing or unknown `bible` -> HTTP 400 (like `match`, CR-23).
+    # Given / When / Then
     for path, params in (
         ("/api/search", {"q": "słowo", "match": "exact", "bible": None}),
         ("/api/chapter", {"book": 1, "chapter": 1, "bible": None}),
@@ -198,17 +223,22 @@ def test_cr26_bible_required_on_search_and_chapter(api_app) -> None:
 
 
 def test_acceptance_determinism_and_no_matches(api_app) -> None:
+    # When
     first = _get_json(api_app, "/api/search", q="życia", match="exact")
     second = _get_json(api_app, "/api/search", q="życia", match="exact")
+    # Then
     assert first == second
     assert first["items"][0]["verses"][0]["reference"] == "Rdz 1,1"
 
+    # When
     empty = _get_json(api_app, "/api/search", q="nieobecnesłowo", match="exact")
+    # Then
     assert empty["status"] == "no_matches"
     assert empty["suggestions"]
 
 
 def test_acceptance_cr13_wordless_query_returns_no_matches(api_app) -> None:
+    # Given / When / Then
     for query in ("  ,,  ", "---", "???"):
         result = _get_json(api_app, "/api/search", q=query, match="exact")
         assert result["status"] == "no_matches"
@@ -216,13 +246,17 @@ def test_acceptance_cr13_wordless_query_returns_no_matches(api_app) -> None:
 
     # Punctuation alongside a real word still searches normally — the query
     # "życia." matches the literal "życia." in the fixture (exact is literal).
+    # When
     result = _get_json(api_app, "/api/search", q="życia.", match="exact")
+    # Then
     assert result["status"] == "ok"
 
 
 def test_cr19_mode_parameter_rejected_with_http_400(api_app) -> None:
+    # When
     status, headers, body = _get(api_app, "/api/search", q="słowo", mode="oba")
 
+    # Then
     assert status == "400 Bad Request"
     assert "application/json" in headers["Content-Type"]
     data = json.loads(body.decode("utf-8"))
@@ -232,20 +266,25 @@ def test_cr19_mode_parameter_rejected_with_http_400(api_app) -> None:
 
 def test_cr21_match_parameter_matrix(api_app) -> None:
     # Wzorcowy 9: missing/empty/unknown match and bad ignore_case -> 400.
+    # When
     status, _, body = _get(api_app, "/api/search", q="słowo")
+    # Then
     assert status == "400 Bad Request"
     assert json.loads(body.decode("utf-8"))["status"] == "bad_request"
 
+    # When / Then
     for bad in ("", "words", "abc"):
         status, _, _ = _get(api_app, "/api/search", q="słowo", match=bad)
         assert status == "400 Bad Request"
 
+    # When / Then
     status, _, _ = _get(api_app, "/api/search", q="słowo", match="forms", ignore_case="true")
     assert status == "400 Bad Request"
     status, _, _ = _get(api_app, "/api/search", q="słowo", match="exact", ignore_case="moze")
     assert status == "400 Bad Request"
 
     # valid: both modes return 200; options included
+    # When / Then
     for mode in ("exact", "forms"):
         status, _, _ = _get(api_app, "/api/search", q="słowo", match=mode)
         assert status == "200 OK"

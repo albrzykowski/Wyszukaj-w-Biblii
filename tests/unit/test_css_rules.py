@@ -23,13 +23,17 @@ def css_text() -> str:
 
 
 def test_bug7_hidden_attribute_rule_exists(css_text: str) -> None:
+    # Given
     # The rule must set display: none with !important (restoring the UA
     # default the author display rules broke).
+    # When
     rule = re.search(r"\[hidden\]\s*\{[^}]*display:\s*none\s*!important[^}]*\}", css_text)
+    # Then
     assert rule is not None, "styles.css must contain [hidden] { display: none !important }"
 
 
 def test_hidden_rule_precedes_the_display_flex_rules(css_text: str) -> None:
+    # Given / When / Then
     # The guard rule must be at the TOP of the stylesheet (before the
     # .status/.pager/.find-bar display rules) — CSS order documents intent;
     # !important makes the position irrelevant technically, the top keeps it
@@ -38,25 +42,31 @@ def test_hidden_rule_precedes_the_display_flex_rules(css_text: str) -> None:
 
 
 def test_cr12_dashed_underline_rule_exists(css_text: str) -> None:
+    # Given / When / Then
     # jsdom does not apply CSS; guard the third underline style (CR-12).
     assert re.search(r"mark\.dashed\s*\{[^}]*text-decoration:\s*underline dashed", css_text)
 
 
 def test_cr27_disabled_option_rules_exist(css_text: str) -> None:
+    # Given / When
     # jsdom does not apply CSS; guard the CR-27 disabled-option styling:
     # grayed-out label + not-allowed cursor for the label and the checkbox.
+    # Then
     assert re.search(r"\.case-option--disabled\s*\{[^}]*cursor:\s*not-allowed", css_text)
     assert re.search(r"\.case-option input:disabled\s*\{[^}]*cursor:\s*not-allowed", css_text)
 
 
 def test_cr28_relevance_rule_exists(css_text: str) -> None:
+    # Given / When / Then
     # jsdom does not apply CSS; guard the CR-28 relevance label styling.
     assert re.search(r"\.relevance\s*\{[^}]*margin-left:\s*auto", css_text)
 
 
 def test_cr29_selected_verse_label_is_gone(css_text: str) -> None:
+    # Given / When
     # CR-29: the "wynik wybrany" pseudo-element label covered the verse text
     # below; the frame alone marks the selection. Guard against its return
     # (e.g. by re-copying the D-S-6 template).
+    # Then
     assert "wynik wybrany" not in css_text
     assert not re.search(r"\.verse--selected::after", css_text)

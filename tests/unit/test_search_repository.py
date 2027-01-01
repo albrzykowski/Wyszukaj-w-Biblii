@@ -89,11 +89,14 @@ def _filters() -> SearchFilters:
 
 
 def test_cr21_ranking_fuses_two_sparse_vectors_with_match_filter() -> None:
+    # Given
     client = FakeQdrantClient(points=[_Point(id="p1", score=0.7, payload={"reference": "Rdz 1,1"})])
     repo = SearchRepository(client)
 
+    # When
     hits = repo.ranking(query=_qv(), spec=_spec(), filters=_filters())
 
+    # Then
     assert [h.point_id for h in hits] == ["p1"]
     call = client.calls[0]
     assert call["collection_name"] == COLLECTION
@@ -106,11 +109,14 @@ def test_cr21_ranking_fuses_two_sparse_vectors_with_match_filter() -> None:
 
 
 def test_cr21_match_text_filter_is_anded_per_word_and_attached_everywhere() -> None:
+    # Given
     client = FakeQdrantClient()
     repo = SearchRepository(client)
 
+    # When
     repo.ranking(query=_qv(), spec=_spec(), filters=_filters())
 
+    # Then
     qfilter = client.calls[0]["query_filter"]
     # one MatchText per recall word, ANDed with the user filters
     match_conditions = [(c.key, c.match.text) for c in qfilter.must if hasattr(c.match, "text")]
@@ -121,6 +127,7 @@ def test_cr21_match_text_filter_is_anded_per_word_and_attached_everywhere() -> N
 
 
 def test_cr21_recall_words_lowered() -> None:
+    # Given
     client = FakeQdrantClient()
     repo = SearchRepository(client)
     spec = MatchSpec(
@@ -128,8 +135,10 @@ def test_cr21_recall_words_lowered() -> None:
         tokens=["Żywa", "Ziemia"],
     )
 
+    # When
     repo.ranking(query=_qv(), spec=spec)
 
+    # Then
     qfilter = client.calls[0]["query_filter"]
     assert [(c.key, c.match.text) for c in qfilter.must] == [
         ("text", "żywa"),
@@ -138,12 +147,15 @@ def test_cr21_recall_words_lowered() -> None:
 
 
 def test_cr26_for_collection_binds_same_client_to_another_collection() -> None:
+    # Given
     client = FakeQdrantClient()
     repo = SearchRepository(client)
 
+    # When
     other = repo.for_collection("bible_bg1875")
     other.ranking(query=_qv(), spec=_spec())
 
+    # Then
     assert client.calls[0]["collection_name"] == "bible_bg1875"
     # the original repository keeps its own collection
     repo.ranking(query=_qv(), spec=_spec())
@@ -151,11 +163,14 @@ def test_cr26_for_collection_binds_same_client_to_another_collection() -> None:
 
 
 def test_ranking_depth_caps_the_fetched_list() -> None:
+    # Given
     client = FakeQdrantClient()
     repo = SearchRepository(client)
 
+    # When
     repo.ranking(query=_qv(), spec=_spec(), depth=3)
 
+    # Then
     assert client.calls[0]["limit"] == 3
     assert client.calls[0]["prefetch"][0].limit == 3
 
@@ -163,6 +178,7 @@ def test_ranking_depth_caps_the_fetched_list() -> None:
 def test_cr23_exact_with_diacritics_option_ranks_via_text_query() -> None:
     # Option B: with ignore_diacritics the folded query vector has zero
     # overlap with bm25_* spaces; ranking rides on the payload text index.
+    # Given
     client = FakeQdrantClient(points=[_Point(id="p1", score=1.2, payload={"reference": "Rdz 1,3"})])
     repo = SearchRepository(client)
     spec = MatchSpec(
@@ -172,8 +188,10 @@ def test_cr23_exact_with_diacritics_option_ranks_via_text_query() -> None:
         tokens=["swiatlo"],
     )
 
+    # When
     hits = repo.ranking(query=_qv(), spec=spec)
 
+    # Then
     call = client.calls[0]
     assert call["query"] == models.TextQuery(text="swiatlo")
     assert call["using"] == "text_ascii"
@@ -192,6 +210,7 @@ def test_bug11_empty_sparse_vectors_fall_back_to_text_query() -> None:
     # vectors (all weights zero) — vector search then returns nothing and
     # voids the working recall filter. Fall back to TextQuery on the mode's
     # payload text index (ranking stays consistent with Option B).
+    # Given
     client = FakeQdrantClient(
         points=[_Point(id="p1", score=0.3, payload={"reference": "Rdz 1,16"})]
     )
@@ -204,8 +223,10 @@ def test_bug11_empty_sparse_vectors_fall_back_to_text_query() -> None:
     )
     spec = MatchSpec(mode="exact", field="text", needle="On", tokens=["On"])
 
+    # When
     hits = repo.ranking(query=empty, spec=spec)
 
+    # Then
     call = client.calls[0]
     assert call["query"] == models.TextQuery(text="On")
     assert call["using"] == "text"
@@ -220,6 +241,7 @@ def test_bug11_empty_sparse_vectors_fall_back_to_text_query() -> None:
 def test_bug11_one_empty_sparse_vector_uses_single_prefetch_rrf() -> None:
     # Only one sparse vector is non-empty: fuse the single non-empty prefetch
     # (RRF with one source = that source's order) — no TextQuery fallback.
+    # Given
     client = FakeQdrantClient()
     repo = SearchRepository(client)
     qv = QueryVectors(
@@ -228,8 +250,11 @@ def test_bug11_one_empty_sparse_vector_uses_single_prefetch_rrf() -> None:
         bm25_lemma={"indices": [], "values": []},
         lemma_query="on",
     )
+
+    # When
     repo.ranking(query=qv, spec=_spec(mode="exact"))
 
+    # Then
     call = client.calls[0]
     assert [p.using for p in call["prefetch"]] == [BM25_RAW]
     assert call["query"] == models.FusionQuery(fusion=models.Fusion.RRF)
@@ -237,17 +262,22 @@ def test_bug11_one_empty_sparse_vector_uses_single_prefetch_rrf() -> None:
 
 def test_read_only_repository_has_no_write_methods() -> None:
     # Z-S-1: search code must not expose write operations.
+    # Given
     repo = SearchRepository(FakeQdrantClient())
+    # When / Then
     for name in ("upsert", "delete", "create_collection", "delete_collection", "set_payload"):
         assert not hasattr(repo, name)
 
 
 def test_chapter_fetch_uses_scroll_and_sorts_by_verse() -> None:
+    # Given
     client = FakeQdrantClient()
     repo = SearchRepository(client)
 
+    # When
     rows = repo.chapter(book_number=1, chapter=1)
 
+    # Then
     assert [r["verse"] for r in rows] == [1, 2]
     call = client.scroll_calls[0]
     assert call["collection_name"] == COLLECTION
@@ -270,11 +300,14 @@ def _word_conditions(filt: Any, key: str) -> list[tuple[str, str]]:
 
 
 def test_cr30_and_maps_to_must_and_not_to_must_not() -> None:
+    # Given
     client = FakeQdrantClient()
     repo = SearchRepository(client)
 
+    # When
     repo.ranking(query=_qv(), spec=_spec_tree("a AND NOT b"))
 
+    # Then
     top = client.calls[0]["query_filter"]
     assert len(top.must) == 2  # And: both branches required
     positive, negated = top.must
@@ -283,11 +316,14 @@ def test_cr30_and_maps_to_must_and_not_to_must_not() -> None:
 
 
 def test_cr30_or_maps_to_should() -> None:
+    # Given
     client = FakeQdrantClient()
     repo = SearchRepository(client)
 
+    # When
     repo.ranking(query=_qv(), spec=_spec_tree("a OR NOT b"))
 
+    # Then
     top = client.calls[0]["query_filter"]
     assert len(top.should) == 2  # inclusive OR: either branch
     positive, negated = top.should
@@ -296,11 +332,14 @@ def test_cr30_or_maps_to_should() -> None:
 
 
 def test_cr30_precedence_nests_and_inside_or() -> None:
+    # Given
     client = FakeQdrantClient()
     repo = SearchRepository(client)
 
+    # When
     repo.ranking(query=_qv(), spec=_spec_tree("a AND b OR c"))
 
+    # Then
     top = client.calls[0]["query_filter"]
     assert len(top.should) == 2
     left, right = top.should
@@ -309,11 +348,14 @@ def test_cr30_precedence_nests_and_inside_or() -> None:
 
 
 def test_cr30_user_filters_combine_with_the_tree() -> None:
+    # Given
     client = FakeQdrantClient()
     repo = SearchRepository(client)
 
+    # When
     repo.ranking(query=_qv(), spec=_spec_tree("a AND b"), filters=_filters())
 
+    # Then
     top = client.calls[0]["query_filter"]
     assert len(top.must) == 2  # [user filter, tree filter]
     assert any(
