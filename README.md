@@ -256,6 +256,22 @@ pip install -e ".[dev]"
 pytest
 ```
 
+Nowy zestaw testów UI (CR-33) — czarna skrzynka w `tests/e2e/`
+(funkcjonalności: `search/` i `compare/`, podzielone na
+`happy-path` / `alternative-path`) — uruchamia się osobno:
+
+```bash
+node --test tests/e2e/search/*.test.js tests/e2e/compare/*.test.js
+```
+
+Wchodzi też do standardowej bramki pytest (wrapper `test_e2e_suite.py`)
+i biegnie **równolegle ze starym zestawem** `tests/ui/` do czasu
+potwierdzenia równoważności (macierz: `tests/e2e/migration-matrix.md`);
+usuwanie starych testów = osobny krok po wspólnym przeglądzie.
+Docelowo zestaw ma działać na Playwright (prawdziwa przeglądarka);
+na tej maszynie czeka to na włączenie `nix-ld` (NixOS blokuje binarki
+Playwrighta), więc obecnie działa wariant zapasowy: `node:test` + `jsdom`.
+
 Testy akceptacyjne wymagają działającej bazy Qdrant (patrz `docker compose up -d`).
 Uruchamiają się na własnej kolekcji testowej (`bible_snp_test`) i nie zmieniają
 kolekcji `bible_snp` z danymi do wyszukiwania.

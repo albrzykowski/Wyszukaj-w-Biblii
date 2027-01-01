@@ -100,6 +100,10 @@ class App {
 
   // ---- Search page: observable state -------------------------------------
 
+  get queryValue() {
+    return this.document.getElementById("query-input").value;
+  }
+
   get results() {
     return [...this.document.querySelectorAll(".result")];
   }
@@ -108,8 +112,37 @@ class App {
     return this.results[n - 1];
   }
 
+  get resultGroups() {
+    return [...this.document.querySelectorAll(".result-group")];
+  }
+
   get resultMarks() {
     return [...this.document.querySelectorAll(".result mark")];
+  }
+
+  get relevanceLabels() {
+    return [...this.document.querySelectorAll(".result .relevance")];
+  }
+
+  get activeMode() {
+    const active = this.document.querySelector(".mode--active");
+    return active ? active.textContent : null;
+  }
+
+  get ignoreCaseCheckbox() {
+    return this.document.getElementById("ignore-case");
+  }
+
+  get ignoreDiacriticsCheckbox() {
+    return this.document.getElementById("ignore-diacritics");
+  }
+
+  get bibleSelect() {
+    return this.document.getElementById("bible-filter");
+  }
+
+  get bibleOptions() {
+    return [...this.document.querySelectorAll("#bible-filter option")];
   }
 
   get resultsTitle() {
@@ -183,4 +216,111 @@ class App {
   }
 }
 
-module.exports = { App };
+// CompareApp (CR-33): user actions and observable state for the
+// comparison page (CR-32).
+class CompareApp {
+  constructor(window) {
+    this.window = window;
+    this.document = window.document;
+  }
+
+  async open() {
+    await flush(this.window);
+  }
+
+  async chooseBibles(id1, id2) {
+    for (const [id, value] of [["bible1", id1], ["bible2", id2]]) {
+      const select = this.document.getElementById(id);
+      select.value = value;
+      select.dispatchEvent(new this.window.Event("change", { bubbles: true }));
+    }
+    await flush(this.window);
+  }
+
+  async chooseBook(number) {
+    const select = this.document.getElementById("book-select");
+    select.value = String(number);
+    select.dispatchEvent(new this.window.Event("change", { bubbles: true }));
+    await flush(this.window);
+  }
+
+  async chooseChapter(number) {
+    const select = this.document.getElementById("chapter-select");
+    select.value = String(number);
+    select.dispatchEvent(new this.window.Event("change", { bubbles: true }));
+    await flush(this.window);
+  }
+
+  async submit() {
+    this.document.getElementById("compare-button").click();
+    await flush(this.window);
+  }
+
+  async goBack() {
+    this.window.history.back();
+    await new Promise((resolve) => setTimeout(resolve, 20)); // popstate is async
+    await flush(this.window);
+  }
+
+  get bible1Value() {
+    return this.document.getElementById("bible1").value;
+  }
+
+  get bible2Value() {
+    return this.document.getElementById("bible2").value;
+  }
+
+  get bookValue() {
+    return this.document.getElementById("book-select").value;
+  }
+
+  get chapterOptions() {
+    return [...this.document.querySelectorAll("#chapter-select option")];
+  }
+
+  get chapterValue() {
+    return this.document.getElementById("chapter-select").value;
+  }
+
+  get title() {
+    return this.document.getElementById("compare-title");
+  }
+
+  get head1() {
+    return this.document.getElementById("head1");
+  }
+
+  get head2() {
+    return this.document.getElementById("head2");
+  }
+
+  get rows() {
+    return [...this.document.querySelectorAll("#compare-body tr")];
+  }
+
+  row(n) {
+    return this.rows[n - 1];
+  }
+
+  get statusMessage() {
+    return this.document.getElementById("compare-status-message");
+  }
+
+  get status() {
+    return this.document.getElementById("compare-status");
+  }
+
+  get searchLinkHref() {
+    return this.document.getElementById("nav-search").getAttribute("href");
+  }
+
+  get url() {
+    return this.window.location.href;
+  }
+
+  searchParams() {
+    return new URL(this.window.location.href).searchParams;
+  }
+}
+
+module.exports = { App, CompareApp };

@@ -66,12 +66,17 @@ class ApiStub {
   }
 
   // Installs the stub into the jsdom window BEFORE the page scripts run.
-  // Defaults for the init-time calls (/api/bibles, /api/books); a test
-  // overrides them by registering its own handler.
+  // Defaults for the init-time calls (/api/bibles, /api/books) apply ONLY
+  // when the test has not registered its own handler already (the test
+  // registers before openPage -> install must not overwrite it).
   install(window) {
     const { defaultBibles, defaultBooks } = require("./data");
-    this.onBibles(() => ApiStub.ok(defaultBibles()));
-    this.onBooks(() => ApiStub.ok(defaultBooks()));
+    if (!this.handlers.has("/api/bibles")) {
+      this.onBibles(() => ApiStub.ok(defaultBibles()));
+    }
+    if (!this.handlers.has("/api/books")) {
+      this.onBooks(() => ApiStub.ok(defaultBooks()));
+    }
 
     window.fetch = (url) => {
       url = String(url);

@@ -34,8 +34,16 @@ function chapter({
   };
 }
 
-function shapedVerse({ id = "p1", bookNumber = 1, chapter = 1, verse: verseNumber = 1, text, underlines = [] } = {}) {
-  return {
+function shapedVerse({
+  id = "p1",
+  bookNumber = 1,
+  chapter = 1,
+  verse: verseNumber = 1,
+  text,
+  underlines = [],
+  relevance = 100,
+} = {}) {
+  const shaped = {
     point_id: id,
     book_number: bookNumber,
     chapter,
@@ -44,6 +52,17 @@ function shapedVerse({ id = "p1", bookNumber = 1, chapter = 1, verse: verseNumbe
     text,
     underlines: underlines.map((u) => ({ ...u })),
   };
+  if (relevance !== null) shaped.relevance = relevance; // null = field absent
+  return shaped;
+}
+
+function polishHits(count) {
+  // The Polish plural of "trafienie", mirroring the backend's label rule.
+  if (count % 10 === 1 && count % 100 !== 11) return `${count} trafienie`;
+  if (2 <= count % 10 && count % 10 <= 4 && !(12 <= count % 100 && count % 100 <= 14)) {
+    return `${count} trafienia`;
+  }
+  return `${count} trafień`;
 }
 
 function fragment({ bookNumber = 1, chapter: chapterNumber = 1, verses = [] } = {}) {
@@ -55,7 +74,7 @@ function fragment({ bookNumber = 1, chapter: chapterNumber = 1, verses = [] } = 
     chapter: chapterNumber,
     continued: false,
     hit_count: verses.length,
-    label: `${book.abbr} ${chapterNumber} · ${verses.length} trafienia`,
+    label: `${book.abbr} ${chapterNumber} · ${polishHits(verses.length)}`,
     verses: verses.map((v) => ({ ...v })),
   };
 }
@@ -92,6 +111,26 @@ function chapterView({ chapter: chapterData, highlight = null, notice = null } =
     highlight,
     notice,
   };
+}
+
+// The /api/compare response envelope (CR-32).
+function compareResponse({ bible1 = "snp", bible2 = "bg1875", bookNumber = 1, chapter: chapterNumber = 1, verses = [] } = {}) {
+  return {
+    status: "ok",
+    compare: {
+      book_number: bookNumber,
+      book_name: BOOKS[bookNumber].name,
+      book_abbr: BOOKS[bookNumber].abbr,
+      chapter: chapterNumber,
+      bible1,
+      bible2,
+      verses: verses.map((v) => ({ ...v })),
+    },
+  };
+}
+
+function compareVerse(number, { text1 = null, text2 = null } = {}) {
+  return { verse: number, text1, text2, in1: text1 !== null, in2: text2 !== null };
 }
 
 // The /api/chapter response envelope: {"status": "ok", "chapter": {...}}.
@@ -133,6 +172,8 @@ module.exports = {
   noMatches,
   invalidRef,
   chapterView,
+  compareResponse,
+  compareVerse,
   defaultBibles,
   defaultBooks,
 };
