@@ -676,3 +676,239 @@ test("cr27_forms_search_omits_exact_only_options", async () => {
   assert.equal(call.includes("ignore_case"), false);
   assert.equal(call.includes("ignore_diacritics"), false);
 });
+
+// ---- CR-31: shareable URLs -------------------------------------------------
+
+const RESULTS_ONE = () =>
+  resultsPayload([resultItem(1, 1, [shapedVerse("p1", 1, 1, 3, "deszcz")])]);
+const RESULTS_TWO = () =>
+  resultsPayload([
+    resultItem(1, 1, [shapedVerse("p1", 1, 1, 3, "a")]),
+    resultItem(2, 1, [shapedVerse("p2", 2, 1, 20, "b")]),
+  ]);
+
+// Szukaj pushes a new history entry with the confirmed state; defaults omitted.
+test("cr31_search_pushes_url_with_defaults_omitted", async () => {
+  const gui = await loadGui([{ status: 200, json: RESULTS_ONE() }]);
+  gui.document.getElementById("query-input").value = "deszcz";
+  gui.document.getElementById("search-button").dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(gui.window.location.search, "?q=deszcz");
+  assert.equal(gui.calls.filter((c) => c.includes("/api/search")).length, 1);
+  // copy button enabled after the first confirmed search
+  assert.equal(gui.document.getElementById("copy-link").disabled, false);
+});
+
+// Pagination pushes page=2; mode/params land in the URL when non-default.
+test("cr31_pagination_pushes_page_and_options", async () => {
+  const gui = await loadGui([
+    { status: 200, json: resultsPayload([resultItem(1, 1, [shapedVerse("p1", 1, 1, 3, "a")])],
+      { verses: 9, fragments: 2 }, { page: 1, total_pages: 2 }) },
+    { status: 200, json: { status: "ok", chapter: RDZ_1 } }, // first hit's chapter
+    { status: 200, json: resultsPayload([resultItem(1, 2, [shapedVerse("p2", 1, 2, 4, "b")])],
+      { verses: 9, fragments: 2 }, { page: 2, total_pages: 2 }) },
+  ]);
+  gui.document.getElementById("query-input").value = "deszcz";
+  gui.document.getElementById("ignore-case").checked = true;
+  gui.document
+    .getElementById("ignore-case")
+    .dispatchEvent(new gui.window.Event("change", { bubbles: true }));
+  gui.document.getElementById("search-button").dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(gui.window.location.search.includes("ignore_case=true"), true);
+  assert.equal(gui.window.location.search.includes("page=1"), false); // default omitted
+
+  gui.window.state.totalPages = 2;
+  gui.document.getElementById("next-page").dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(gui.window.location.search.includes("page=2"), true);
+  assert.equal(gui.calls.filter((c) => c.includes("page=2")).length >= 1, true);
+});
+
+// Result click: replaceState adds sel WITHOUT growing the history.
+test("cr31_result_click_replaces_sel_without_history_growth", async () => {
+  const gui = await loadGui([
+    { status: 200, json: RESULTS_TWO() }, // search results
+    { status: 200, json: { status: "ok", chapter: RDZ_1 } }, // first hit's chapter
+    { status: 200, json: { status: "ok", chapter: WJ_1 } }, // clicked result's chapter
+  ]);
+  gui.document.getElementById("query-input").value = "deszcz";
+  const before = gui.window.history.length;
+  gui.document.getElementById("search-button").dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const afterSearch = gui.window.history.length;
+
+  gui.document.querySelectorAll(".result")[1].dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(gui.window.location.search.includes("sel=2%2C1%2C20"), true);
+  assert.equal(gui.window.history.length, afterSearch); // replace, not push
+  assert.equal(afterSearch, before + 1); // only the search pushed
+});
+
+// Opening a shared link: form filled, auto-search, sel selects the verse.
+test("cr31_opening_link_restores_state_and_runs_search", async () => {
+  const url = "http://localhost:8080/?q=deszcz&match=forms&bible=bg1875&page=2&sel=2,1,20";
+  const gui = await loadGui([
+    { status: 200, json: resultsPayload([resultItem(2, 1, [shapedVerse("p2", 2, 1, 20, "b")])],
+      { verses: 9, fragments: 1 }, { page: 2, total_pages: 2 }) },
+    { status: 200, json: { status: "ok", chapter: WJ_1 } },
+  ], { url });
+
+  const search = gui.calls.find((c) => c.includes("/api/search"));
+  assert.equal(search.includes("q=deszcz"), true);
+  assert.equal(search.includes("match=forms"), true);
+  assert.equal(search.includes("bible=bg1875"), true);
+  assert.equal(search.includes("page=2"), true);
+  assert.equal(gui.window.state.match, "forms");
+  assert.equal(gui.window.state.bible, "bg1875");
+  assert.equal(gui.window.state.selected && gui.window.state.selected.verse, 20);
+
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const chapterCall = gui.calls.find((c) => c.includes("/api/chapter"));
+  assert.equal(chapterCall.includes("bible=bg1875"), true);
+  assert.equal(chapterCall.includes("book=2"), true);
+});
+
+// Malformed numeric params are ignored (NaN defense), the search still runs.
+test("cr31_bad_params_are_ignored", async () => {
+  const url = "http://localhost:8080/?q=deszcz&page=abc&sel=x,y&book=zz&bible=nieznany";
+  const gui = await loadGui([{ status: 200, json: RESULTS_ONE() }], { url });
+
+  const search = gui.calls.find((c) => c.includes("/api/search"));
+  assert.equal(search.includes("page=1"), true); // fallback to page 1
+  assert.equal(search.includes("bible=nieznany"), false); // unknown -> default
+  // malformed sel dropped -> the first hit is auto-selected (UC-S-1)
+  assert.equal(gui.window.state.selected.book, 1);
+  assert.equal(gui.window.state.selected.chapter, 1);
+  assert.equal(gui.window.state.selected.verse, 3);
+  assert.equal(gui.window.state.book, ""); // non-numeric book ignored
+});
+
+// Back/Forward: popstate restores the previous search (re-fetch).
+test("cr31_popstate_restores_previous_search", async () => {
+  const gui = await loadGui([
+    { status: 200, json: RESULTS_ONE() }, // search A
+    { status: 200, json: { status: "ok", chapter: RDZ_1 } },
+    { status: 200, json: resultsPayload([resultItem(2, 1, [shapedVerse("p2", 2, 1, 20, "b")])]) }, // search B
+    { status: 200, json: { status: "ok", chapter: WJ_1 } },
+    { status: 200, json: RESULTS_ONE() }, // back -> search A again
+    { status: 200, json: { status: "ok", chapter: RDZ_1 } },
+  ]);
+  gui.document.getElementById("query-input").value = "deszcz";
+  gui.document.getElementById("search-button").dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  gui.document.getElementById("query-input").value = "mgła";
+  gui.document.getElementById("search-button").dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(gui.window.location.search.includes("q=mg%C5%82a"), true);
+
+  gui.window.history.back();
+  await new Promise((resolve) => setTimeout(resolve, 20)); // popstate is async
+
+  assert.equal(gui.window.location.search.includes("q=deszcz"), true);
+  assert.equal(gui.document.getElementById("query-input").value, "deszcz");
+  const searches = gui.calls.filter((c) => c.includes("/api/search"));
+  assert.equal(searches.length, 3); // A, B, and A restored
+  assert.equal(searches[2].includes("q=deszcz"), true);
+});
+
+// "Kopiuj link": clipboard success -> confirmation; failure -> fallback.
+test("cr31_copy_link_clipboard_success_and_fallback", async () => {
+  const written = [];
+  const gui = await loadGui(
+    [{ status: 200, json: RESULTS_ONE() }],
+    { clipboard: { writeText: (text) => { written.push(text); return Promise.resolve(); } } }
+  );
+  gui.document.getElementById("query-input").value = "deszcz";
+  gui.document.getElementById("search-button").dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  gui.document.getElementById("copy-link").dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(written.length, 1);
+  assert.equal(written[0].includes("q=deszcz"), true);
+  assert.equal(written[0].startsWith("http://localhost:8080/"), true);
+  assert.equal(gui.document.getElementById("copy-status").textContent.includes("Skopiowano"), true);
+  assert.equal(gui.document.getElementById("copy-fallback").hidden, true);
+});
+
+test("cr31_copy_link_fallback_on_rejection_and_missing_api", async () => {
+  const gui = await loadGui(
+    [{ status: 200, json: RESULTS_ONE() }],
+    { clipboard: { writeText: () => Promise.reject(new TypeError("denied")) } }
+  );
+  gui.document.getElementById("query-input").value = "deszcz";
+  gui.document.getElementById("search-button").dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  gui.document.getElementById("copy-link").dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  // no silent failure: the fallback field shows the URL, nothing throws
+  assert.equal(gui.document.getElementById("copy-fallback").hidden, false);
+  assert.equal(gui.document.getElementById("copy-url").value.includes("q=deszcz"), true);
+
+  // and with NO Clipboard API at all (insecure context): same fallback
+  const gui2 = await loadGui([{ status: 200, json: RESULTS_ONE() }]);
+  gui2.document.getElementById("query-input").value = "deszcz";
+  gui2.document.getElementById("search-button").dispatchEvent(
+    new gui2.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  gui2.document.getElementById("copy-link").dispatchEvent(
+    new gui2.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(gui2.document.getElementById("copy-fallback").hidden, false);
+  assert.equal(gui2.document.getElementById("copy-url").value.includes("q=deszcz"), true);
+});
+
+// CR-24 + CR-31: unconfirmed changes never touch the URL.
+test("cr31_unconfirmed_changes_do_not_touch_url", async () => {
+  const gui = await loadGui([{ status: 200, json: RESULTS_ONE() }]);
+  gui.document.getElementById("query-input").value = "deszcz";
+  gui.document.getElementById("search-button").dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const urlBefore = gui.window.location.search;
+
+  // unconfirmed: mode switch, filters, checkbox — no URL change (CR-24)
+  gui.document.querySelectorAll(".mode")[1].dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  gui.document.getElementById("testament-filter").value = "Nowy Testament";
+  gui.document
+    .getElementById("testament-filter")
+    .dispatchEvent(new gui.window.Event("change", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(gui.window.location.search, urlBefore);
+  assert.equal(gui.calls.filter((c) => c.includes("/api/search")).length, 1);
+});

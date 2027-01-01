@@ -75,11 +75,16 @@ class Deferred {
 //   { status: 500 }                       -> HTTP 500 (error state)
 //   { status: 200, deferred: Deferred }   -> json() resolves when the
 //                                            test resolves the deferred
-async function loadGui(responses) {
+// options:
+//   url:       initial document URL (default "http://localhost:8080/";
+//              CR-31: a URL with params exercises the restore path)
+//   clipboard: object set as navigator.clipboard before app.js runs
+async function loadGui(responses, options) {
+  options = options || {};
   const html = fs.readFileSync(path.join(STATIC_DIR, "index.html"), "utf8");
   const appJs = fs.readFileSync(path.join(STATIC_DIR, "app.js"), "utf8");
   const dom = new JSDOM(html, {
-    url: "http://localhost:8080/",
+    url: options.url || "http://localhost:8080/",
     pretendToBeVisual: true,
     runScripts: "dangerously",
   });
@@ -88,6 +93,15 @@ async function loadGui(responses) {
 
   // jsdom has no layout: scrolling is a no-op.
   window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {};
+
+  // CR-31: the Clipboard API is not implemented in jsdom; tests install
+  // their own fake (or leave it missing to exercise the fallback).
+  if (options.clipboard !== undefined) {
+    Object.defineProperty(window.navigator, "clipboard", {
+      value: options.clipboard,
+      configurable: true,
+    });
+  }
 
   const queue = (responses || []).map((entry) => ({ ...entry }));
   const calls = [];

@@ -146,6 +146,14 @@ Podkreślenia dopasowanych słów mają dwa style: pełne (tryb dosłowny)
 i kreskowane (odmieniona forma, dopasowanie po lemacie — CR-12).
 Każdy werset listy wyników ma etykietę względnej trafności w procentach
 (najlepszy wynik danego zapytania = 100 %, CR-28).
+
+Stan wyszukiwania i wybrany werset są zapisywane w adresie URL (CR-31):
+wyszukanie i zmiana strony dodają wpis historii (Wstecz/Dalej działają),
+klik w wynik aktualizuje `sel=` w bieżącym adresie, a otwarcie linka
+z parametrami odtwarza wyniki i podświetlony werset. Przycisk
+„Kopiuj link" kopiuje adres do schowka; gdy Clipboard API jest
+niedostępne (HTTP poza localhost), pojawia się pole do ręcznego
+skopiowania.
 Gdy wyniki zawierają kreskowane podkreślenia, nad listą pojawia się
 legenda, a najechanie kursorem na podkreślony fragment wyjaśnia powód
 trafienia. Liczniki opisują zweryfikowany zbiór trafień (komplet),

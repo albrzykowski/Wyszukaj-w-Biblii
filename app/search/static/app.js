@@ -379,6 +379,184 @@ function clearSelection() {
 
 // ---- Find in chapter (W-S-9, client-side, ASCII-normalized) --------------
 
+// ---- URL sync (CR-31: shareable URLs, vanilla History API) ---------------
+
+// Serializes the CONFIRMED state (last executed search) + selected verse.
+// Returns null before the first search (nothing to share yet).
+function stateToParams() {
+  var q = state.lastQuery;
+  if (!q) return null;
+  return {
+    q: q.query,
+    bible: q.bible,
+    match: q.match,
+    ignoreCase: q.ignoreCase,
+    ignoreDiacritics: q.ignoreDiacritics,
+    testament: q.testament,
+    book: q.book,
+    page: q.page,
+    sel: state.selected
+      ? state.selected.book + "," + state.selected.chapter + "," + state.selected.verse
+      : null,
+  };
+}
+
+function buildSearchUrl(params) {
+  // Defaults are omitted: match=exact, page=1, no filters, no sel; the
+  // first bible from /api/bibles counts as the default (CR-26/CR-31).
+  var query = new URLSearchParams();
+  query.set("q", params.q);
+  if (params.bible && params.bible !== state.defaultBible) query.set("bible", params.bible);
+  if (params.match && params.match !== "exact") query.set("match", params.match);
+  if (params.ignoreCase) query.set("ignore_case", "true");
+  if (params.ignoreDiacritics) query.set("ignore_diacritics", "true");
+  if (params.testament) query.set("testament", params.testament);
+  if (params.book) query.set("book", String(params.book));
+  if (params.page && params.page !== 1) query.set("page", String(params.page));
+  if (params.sel) query.set("sel", params.sel);
+  return "/?" + query.toString();
+}
+
+function parseIntParam(value, fallback) {
+  // NaN/invalid defense (CR-31): anything but a positive integer -> fallback.
+  if (value === null || !/^\d+$/.test(value) || parseInt(value, 10) < 1) return fallback;
+  return parseInt(value, 10);
+}
+
+function parseSel(value) {
+  // "book,chapter,verse" with all three positive integers, else null.
+  if (!value) return null;
+  var parts = value.split(",");
+  if (parts.length !== 3 || parts.some(function (p) { return !/^\d+$/.test(p); })) {
+    return null;
+  }
+  var numbers = parts.map(function (p) { return parseInt(p, 10); });
+  if (numbers.some(function (n) { return n < 1; })) return null;
+  return { book: numbers[0], chapter: numbers[1], verse: numbers[2] };
+}
+
+function syncModeButtons() {
+  document.querySelectorAll(".mode").forEach(function (el) {
+    el.classList.toggle("mode--active", el.dataset.match === state.match);
+  });
+}
+
+// Applies the state from URL params; runs the search when `q` is present
+// (opening a shared link auto-searches; an empty URL = start page).
+// Used on load AND on popstate (Back/Forward re-fetches: the simplest
+// full restore of form, results, page, chapter and verse).
+function applyUrlState(params) {
+  var q = params.get("q");
+  if (!q || !q.trim()) {
+    if (state.lastQuery) resetToStartState();
+    return;
+  }
+  state.query = q;
+  $("query-input").value = q;
+
+  var match = params.get("match");
+  if (match === "exact" || match === "forms") {
+    state.match = match;
+    syncModeButtons();
+    syncCaseOptions();
+  }
+  var bible = params.get("bible");
+  if (bible && $("bible-filter").querySelector('option[value="' + bible + '"]')) {
+    state.bible = bible;
+    $("bible-filter").value = bible;
+  }
+  if (params.get("ignore_case") === "true") {
+    state.ignoreCase = true;
+    $("ignore-case").checked = true;
+  }
+  if (params.get("ignore_diacritics") === "true") {
+    state.ignoreDiacritics = true;
+    $("ignore-diacritics").checked = true;
+  }
+  var testament = params.get("testament");
+  if (testament === "Stary Testament" || testament === "Nowy Testament") {
+    state.testament = testament;
+    $("testament-filter").value = testament;
+  }
+  var book = params.get("book");
+  if (book && /^\d+$/.test(book)) {
+    state.book = book;
+    $("book-filter").value = book;
+  }
+  var page = parseIntParam(params.get("page"), 1);
+  state.selected = parseSel(params.get("sel")); // NaN/invalid -> null
+  state.page = page;
+  state.scrollMemory = {};
+  loadPage(page);
+}
+
+function resetToStartState() {
+  // Back/Forward to the entry without parameters: the start page.
+  state.query = "";
+  state.selected = null;
+  state.lastQuery = null;
+  state.page = 1;
+  state.scrollMemory = {};
+  $("query-input").value = "";
+  clearResultsList();
+  $("results-title").textContent = "WYNIKI";
+  $("result-count").textContent = "";
+  $("pager").hidden = true;
+  $("copy-link").disabled = true;
+  hideStatus();
+}
+
+function pushCurrentUrl() {
+  // Szukaj/Enter and pagination: a NEW history entry (Back/Forward walks
+  // between searches and pages).
+  var params = stateToParams();
+  if (params) window.history.pushState({ cr31: true }, "", buildSearchUrl(params));
+}
+
+function replaceCurrentUrl() {
+  // Result click: sel updates the CURRENT entry (no history pollution);
+  // a copied link always leads to the selected verse.
+  var params = stateToParams();
+  if (params) window.history.replaceState({ cr31: true }, "", buildSearchUrl(params));
+}
+
+// ---- Copy link (CR-31) ----------------------------------------------------
+
+function showCopyStatus(text) {
+  $("copy-status").textContent = text;
+}
+
+function showCopyFallback(url) {
+  // No silent failure: no Clipboard API (insecure context, e.g. HTTP on
+  // LAN) or a rejected write -> a field with the URL for manual copying.
+  var box = $("copy-fallback");
+  var input = $("copy-url");
+  box.hidden = false;
+  input.value = url;
+  input.focus();
+  input.select();
+  try {
+    if (document.execCommand("copy")) showCopyStatus("Skopiowano link do schowka.");
+  } catch (error) {
+    // selection stays: manual Ctrl+C is the last resort
+  }
+}
+
+function copyLink() {
+  var params = stateToParams();
+  if (!params) return; // disabled before the first search
+  var url = new URL(buildSearchUrl(params), window.location.origin).href;
+  var clipboard = window.navigator.clipboard;
+  if (clipboard && clipboard.writeText) {
+    clipboard
+      .writeText(url)
+      .then(function () { showCopyStatus("Skopiowano link do schowka."); })
+      .catch(function () { showCopyFallback(url); });
+  } else {
+    showCopyFallback(url);
+  }
+}
+
 // ---- Main flow -----------------------------------------------------------
 
 function loadPage(page) {
@@ -393,6 +571,7 @@ function loadPage(page) {
     page: page,
   };
   state.lastQuery = params;
+  $("copy-link").disabled = false; // CR-31: there is a state to share now
   return fetchJson(searchUrl(params)).then(handleSearchResponse);
 }
 
@@ -500,6 +679,7 @@ function onResultClick(result) {
   clearSelection();
   result.classList.add("result--selected");
   state.selected = { book: book, chapter: chapter, verse: verse };
+  replaceCurrentUrl(); // CR-31: sel in the current entry, no history pollution
   ensureChapter(book, chapter, verse);
 }
 
@@ -561,6 +741,24 @@ function bindEvents() {
     state.bible = this.value; // applied on confirmation (CR-24, CR-26)
   });
 
+  // CR-31: copy the shareable URL of the confirmed state.
+  $("copy-link").addEventListener("click", copyLink);
+  $("copy-copy").addEventListener("click", function () {
+    // Fallback button: the URL field is already selected.
+    $("copy-url").focus();
+    $("copy-url").select();
+    try {
+      if (document.execCommand("copy")) showCopyStatus("Skopiowano link do schowka.");
+    } catch (error) {
+      // selection stays: manual Ctrl+C is the last resort
+    }
+  });
+
+  // CR-31: Back/Forward restore the full state from the URL (re-fetch).
+  window.addEventListener("popstate", function () {
+    applyUrlState(new URLSearchParams(window.location.search));
+  });
+
   $("book-filter").addEventListener("change", function () {
     state.book = this.value; // applied on confirmation (CR-24)
   });
@@ -586,6 +784,7 @@ function bindEvents() {
 function goToPage(page) {
   state.scrollMemory[state.page] = window.scrollY;
   loadPage(page);
+  pushCurrentUrl(); // CR-31: pagination is a new history entry
 }
 
 function submitSearch() {
@@ -597,13 +796,16 @@ function submitSearch() {
   state.selected = null;
   state.scrollMemory = {};
   loadPage(1);
+  pushCurrentUrl(); // CR-31: the confirmed search is a new history entry
 }
 
 function loadBibles() {
   // CR-26: the Bible select is fed by the backend (single source: the
   // registry). The first option is preselected — the API has no default,
   // so the GUI always sends a valid `bible` once the list has loaded.
-  fetchJson("/api/bibles").then(function (data) {
+  // Returns the promise: CR-31 applies the URL state only after the
+  // options exist (bible validation + auto-search need them).
+  return fetchJson("/api/bibles").then(function (data) {
     if (data.status !== "ok") return;
     var select = $("bible-filter");
     var fragment = document.createDocumentFragment();
@@ -616,6 +818,7 @@ function loadBibles() {
     select.appendChild(fragment);
     if (!state.bible && select.options.length > 0) {
       state.bible = select.options[0].value;
+      state.defaultBible = state.bible; // CR-31: omitted in URLs as the default
       select.value = state.bible;
     }
   });
@@ -651,7 +854,11 @@ function loadBooks() {
 function init() {
   bindEvents();
   syncCaseOptions();
-  loadBibles();
+  // CR-31: the URL state is applied after the bible options exist (the
+  // API requires `bible`; an unknown value must be ignorable).
+  loadBibles().then(function () {
+    applyUrlState(new URLSearchParams(window.location.search));
+  });
   loadBooks();
 }
 

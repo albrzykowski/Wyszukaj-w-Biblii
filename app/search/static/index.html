@@ -22,7 +22,17 @@
         </svg>
         <input type="search" id="query-input" autocomplete="off" aria-label="Zapytanie" />
         <button type="submit" id="search-button" class="search-button">Szukaj</button>
+        <!-- CR-31: copies the URL of the confirmed search state; disabled
+             until the first search (no state to share yet). -->
+        <button type="button" id="copy-link" class="copy-button" disabled>Kopiuj link</button>
+        <span id="copy-status" class="copy-status" role="status"></span>
       </form>
+      <!-- CR-31: fallback for manual copying when the Clipboard API is
+           unavailable (insecure context, e.g. HTTP on LAN) or fails. -->
+      <div class="copy-fallback" id="copy-fallback" hidden>
+        <input type="text" id="copy-url" readonly aria-label="Link do skopiowania" />
+        <button type="button" id="copy-copy" class="small-button">Kopiuj</button>
+      </div>
       <!-- CR-23: two-position match switch; API has no default (Z-S-6),
            the GUI always sends `match`. -->
       <div class="modes" role="group" aria-label="Tryb dopasowania">

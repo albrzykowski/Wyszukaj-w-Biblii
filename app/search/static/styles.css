@@ -46,6 +46,21 @@ body {
   border-radius: 10px; padding: 8px 16px; font: inherit; font-weight: bold; cursor: pointer;
 }
 .search-button:hover { filter: brightness(1.1); }
+/* CR-31: shareable-URL controls. */
+.copy-button {
+  border: 1px solid #d8d5cc; background: var(--color-card); color: #5a574e;
+  border-radius: 10px; padding: 8px 12px; font: inherit; font-size: 13px;
+  cursor: pointer; white-space: nowrap;
+}
+.copy-button:hover { border-color: var(--color-accent); }
+.copy-button:disabled { color: var(--color-text-muted); cursor: not-allowed; }
+.copy-status { color: var(--color-text-muted); font-size: 12px; white-space: nowrap; }
+.copy-fallback {
+  display: flex; gap: 8px; align-items: center; flex-basis: 100%;
+  background: var(--color-card); border: 1px solid var(--color-border);
+  border-radius: 10px; padding: 6px 10px;
+}
+.copy-fallback input { flex: 1; font: inherit; font-size: 12px; color: var(--color-text-muted); }
 .modes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .mode {
   border: 1px solid #d8d5cc; background: var(--color-card); color: #5a574e;

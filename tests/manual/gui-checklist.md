@@ -94,3 +94,21 @@ Na każdym kroku konsola przeglądarki (F12) ma być czysta — bez błędów.
       sąsiednia (tu: brak wyników).
 - [ ] Błędy składni (`NOT ziemia`, `ziemia NOT drzewa`, `"On`,
       `ziemia AND`) → komunikat błędu (HTTP 400) w obszarze statusu.
+
+## 8. Udostępnialne URL-e (CR-31)
+
+- [ ] Po wyszukaniu adres w pasku zawiera `q=` (i pozostałe parametry
+      stanu); domyślne wartości (`match=exact`, `page=1`, brak filtrów)
+      nie trafiają do adresu.
+- [ ] Zmiana strony dopisuje `page=` jako NOWY wpis historii: Wstecz
+      wraca do poprzedniej strony/wyszukiwania i odtwarza wyniki.
+- [ ] Klik w wynik dopisuje `sel=` do bieżącego adresu bez nowego wpisu
+      historii; skopiowany link prowadzi do zaznaczonego wersetu.
+- [ ] Otwórz skopiowany link w nowej karcie — formularz wypełniony,
+      wyszukiwanie wykonane automatycznie, rozdział i werset otwarte.
+- [ ] Link z błędnymi parametrami (`page=abc`, `sel=x,y`) nie psuje
+      strony — wyszukiwanie startuje od strony 1.
+- [ ] „Kopiuj link" kopiuje adres (komunikat potwierdzenia); po HTTPS
+      poza localhost (brak Clipboard API) pojawia się pole z adresem
+      do ręcznego skopiowania — brak cichej porażki.
+- [ ] Przed pierwszym wyszukiwaniem „Kopiuj link" jest nieaktywne.

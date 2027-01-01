@@ -44,6 +44,7 @@ Statusy i zasada zmiany statusu: patrz `AGENTS.md` („Register statuses").
 | CR-28 | Etykieta trafności (względny %) przy każdym wersecie listy wyników | wdrożony (2027-01-01) |
 | CR-29 | Usunięcie etykiety „wynik wybrany" z ramki zaznaczonego wersetu | wdrożony (2027-01-01) |
 | CR-30 | Operatory boolowskie `AND` / `OR` / `NOT` i cudzysłowy jako literal | wdrożony (2027-01-01) |
+| CR-31 | Udostępnialne URL-e: stan wyszukiwania i wybrany werset | wdrożony (2027-01-01) |
 | CR-35 | Neutralne słownictwo w testach i dokumentacji (poza README) | wdrożony (2027-01-01) |
 
 ### CR-1: Odporność na brak ogonków (pole `text_ascii`, indeks `bm25_ascii`)
@@ -1357,3 +1358,62 @@ CR-35)*
   zmiana dotyczy danych testowych i dokumentacji — żadnych nowych
   zachowań; złote przypadki W-x zachowują sens po wymianie słów.
 - **Wersja:** 0.14.1 (bez zmian w API); commit `feat(cr-35): ...`.
+
+### CR-31 | 2026-12-30 | Udostępnialne URL-e: stan wyszukiwania i wybrany werset
+
+*(zgłoszone przez użytkownika 2026-12-30: „When I hit search butto, the
+URL in browser doesnt change. That means that I cant share search
+results with somebody (send somebody the link). How to fix this?";
+doprecyzowane: historia pushState + popstate oraz link do dokładnie
+wskazanego fragmentu/wersetu)*
+
+- **Status:** wdrożony (2027-01-01, wersja 0.15.0).
+- **Zakres (wyłącznie GUI, bez zmian w API i backendzie):** stan
+  potwierdzonego wyszukiwania i wybrany werset synchronizowane z URL
+  przez vanilla History API (D-S-6):
+  `/?q=…&match=…&ignore_case=…&ignore_diacritics=…&testament=…&book=…&page=…&sel=<book>,<chapter>,<verse>`
+  - Pomijamy parametry domyślne (`match=exact`, wyłączone opcje,
+    `page=1`, brak filtrów, brak `sel`); `URLSearchParams` koduje
+    polskie znaki. `sel` to stabilny identyfikator
+    `(book_number, chapter, verse)` determinujący otwarty rozdział
+    i podświetlony werset.
+  - **„Szukaj"/Enter i paginacja → `history.pushState`** (Wstecz/Dalej
+    przechodzi między wyszukiwaniami i stronami; `popstate` odtwarza
+    pełny stan: formularz, wyniki, stronę, rozdział, werset).
+  - **Klik w wynik (wybór wersetu) → `history.replaceState`** —
+    aktualizuje `sel` w bieżącym wpisie historii bez jej zaśmiecania;
+    skopiowany link zawsze prowadzi do aktualnie wybranego wersetu.
+  - **Zmiana trybu/filtrów/checkboxów bez „Szukaj" nie zmienia URL**
+    (spójnie z CR-24; URL = stan potwierdzony).
+  - **Otwarcie linka z parametrami** → wypełnienie formularza,
+    automatyczne wykonanie wyszukiwania i (jeśli `sel`) otwarcie
+    rozdziału + przewinięcie/podświetlenie wersetu. URL bez
+    parametrów → strona startowa bez auto-search.
+  - Walidacja liczbowych parametrów (`page`, `sel`, `book`) z obroną
+    przed `NaN`; nieznane parametry ignorowane. Reguły GUI
+    (BUG-1/5/6/7/10) bez zmian.
+  - **Przycisk „Kopiuj link" obok „Szukaj"** (rozszerzenie zatwierdzone
+    2026-12-30): kopiuje do schowka **aktualny stan** tą samą funkcją
+    serializacji co URL-sync (z `sel`, gdy werset wybrany; przed
+    pierwszym wyszukiwaniem nieaktywny lub kopiuje URL bazowy —
+    decyzja implementacyjna). `navigator.clipboard.writeText(...)` +
+    krótki komunikat potwierdzający; przy błędzie lub braku Clipboard
+    API (HTTP poza `localhost` = nieSecure context) **fallback bez
+    cichej porażki**: pole z URL-em do ręcznego skopiowania (próba
+    `document.execCommand('copy')`, w ostateczności zaznaczenie
+    tekstu). Bez zmian w API; vanilla JS (D-S-6).
+- **Uwaga integracyjna:** po wdrożeniu CR-26 serializacja/deserializacja
+  obejmuje też parametr `bible` (wymagany w API od CR-26).
+- **Testy:** jsdom (serializacja, push/replace, odtwarzanie z URL-a
+  wraz z `sel`, `popstate`, CR-24, błędne parametry, „Kopiuj link"
+  z fake `navigator.clipboard`: sukces → komunikat, odrzucenie/brak
+  API → fallback bez wyjątku), checklist manualny (skopiuj link →
+  nowa karta → ten sam wynik/strona/werset; Wstecz/Dalej; przypadek
+  HTTP-LAN z fallbackiem), ruff + unit + acceptance, rebuild i smoke live.
+- **Wersja:** po CR-26 (0.12.0), CR-27 (0.12.1), CR-28 (0.13.0),
+  CR-29 (0.13.1), CR-30 (0.14.0) → **0.15.0**; commit `feat(cr-31): ...`.
+- **Antytezy:** samo `replaceState` (odrzucone — użytkownik chce
+  historii Wstecz/Dalej); `pushState` przy każdym kliku w werset
+  (zalewa historię); osobne parametry rozdziału i wersetu (zbędne,
+  `sel` wyznacza oba); zmiana URL przy niepotwierdzonych zmianach
+  filtrów (sprzeczna z CR-24).
