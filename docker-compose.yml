@@ -9,8 +9,8 @@ services:
 
   # Search server: GUI at http://localhost:8080/ + JSON API under /api.
   # (Host port 8080 -> container 8000; port 8000 is often taken on hosts.)
-  # Models (BGE-M3, reranker) download on first request into the cache
-  # volumes and persist across restarts.
+  # Models download on first use into the cache volumes and persist across
+  # restarts.
   search:
     build: .
     ports:
@@ -24,13 +24,13 @@ services:
     depends_on:
       - qdrant
 
-  # One-shot index builder:
+  # One-shot index builder (--bible is mandatory since CR-26):
   #   docker compose run --rm load
   # Override the source file, e.g. the small sample:
-  #   docker compose run --rm load app.load --source-file=data/Polish2018Bible-book1-2-ch1-2.xml
+  #   docker compose run --rm load app.load --source-file=data/Polish2018Bible-book1-2-ch1-2.xml --bible=snp
   load:
     build: .
-    command: ["app.load", "--source-file=data/Polish2018Bible.xml"]
+    command: ["app.load", "--source-file=data/Polish2018Bible.xml", "--bible=snp"]
     environment:
       QDRANT_URL: http://qdrant:6333
     volumes:
