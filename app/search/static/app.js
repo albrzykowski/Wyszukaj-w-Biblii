@@ -10,10 +10,6 @@
 
 // Results per page comes from the server response (paging.total_pages),
 // so no constant is needed here.
-var UNDERLINE_STYLE = {
-  full: { className: "full", title: "dopasowanie dokładne" },
-  dashed: { className: "dashed", title: "dopasowanie po formie podstawowej (odmienione słowo)" },
-};
 
 // ---- State (Z-S-5: always visible, preserved across actions) -------------
 
@@ -80,11 +76,7 @@ function renderUnderlined(text, underlines) {
       if (start < cursor || start > text.length) return;
       if (start > cursor) fragment.appendChild(document.createTextNode(text.slice(cursor, start)));
       var mark = document.createElement("mark");
-      // W-S-8 (BUG-3), CR-12: the class and tooltip explain the match style.
-      var style = UNDERLINE_STYLE[u.style] || UNDERLINE_STYLE.full;
-      mark.className = style.className;
-      mark.textContent = text.slice(start, end);
-      mark.title = style.title;
+      mark.textContent = text.slice(start, end); // CR-34: one solid style
       fragment.appendChild(mark);
       cursor = end;
     });
@@ -92,17 +84,8 @@ function renderUnderlined(text, underlines) {
   return fragment;
 }
 
-function hasReducedCertainty(resultsData) {
-  return (resultsData.items || []).some(function (item) {
-    return (item.verses || []).some(function (verse) {
-      return (verse.underlines || []).some(function (u) {
-        return u.style === "dashed";
-      });
-    });
-  });
-}
 
-// ---- Status area (W-S-8 legend, W-S-11, W-S-12) --------------------------
+// ---- Status area (messages only since CR-34; W-S-11, W-S-12) --------------
 
 function showStatus(options) {
   state.statusOptions = options;
@@ -111,7 +94,6 @@ function showStatus(options) {
   var suggestions = $("status-suggestions");
   var retry = $("retry-button");
   status.hidden = false;
-  $("legend").hidden = !options.legend;
   message.textContent = options.message || "";
   message.className = "status-message" + (options.error ? " status-message--error" : "");
   suggestions.hidden = !options.suggestions || options.suggestions.length === 0;
@@ -127,12 +109,6 @@ function showStatus(options) {
 function hideStatus() {
   state.statusOptions = null;
   $("status").hidden = true;
-}
-
-// True when the status area currently shows nothing but the legend.
-function showingLegendOnly() {
-  var options = state.statusOptions;
-  return Boolean(options && options.legend && !options.message && !options.retry);
 }
 
 // ---- Results rendering (W-S-7) -------------------------------------------
@@ -202,7 +178,7 @@ function renderResults(data) {
         header.appendChild(relevance);
       }
 
-      // CR-21: no badges — the underline style explains the match reason.
+      // CR-21: no badges; CR-34: one solid underline marks every hit.
       var text = document.createElement("p");
       text.appendChild(renderUnderlined(verse.text, verse.underlines));
 
@@ -225,15 +201,6 @@ function renderResults(data) {
   $("prev-page").disabled = data.paging.page <= 1;
   $("next-page").disabled = data.paging.page >= data.paging.total_pages;
 
-  // Legend only when dashed underlines are present (W-S-8, CR-12; CR-21
-  // removed the dotted style together with the ASCII asymmetry).
-  if (hasReducedCertainty(data)) {
-    showStatus({ legend: true });
-  } else if (showingLegendOnly()) {
-    hideStatus();
-  } else {
-    $("legend").hidden = true;
-  }
 }
 
 // ---- Chapter rendering (W-S-9) -------------------------------------------
@@ -305,20 +272,13 @@ function ensureChapter(book, chapter, highlightVerse) {
   });
 }
 
-// Hide the status area when its content is obsolete. The legend (W-S-8,
-// BUG-5, CR-12) stays as long as displayed results contain dashed
-// underlines; an error/retry status is invalidated by a SUCCESSFUL chapter
-// load (ISSUE-8); suggestion statuses stay until the next search.
+// Hide the status area when its content is obsolete: an error/retry status
+// is invalidated by a successful chapter load (ISSUE-8); suggestion
+// statuses stay until the next search.
 function hideStatusIfTransient() {
   var options = state.statusOptions;
   if (!options) {
     hideStatus();
-    return;
-  }
-  if (options.legend) {
-    if (!document.querySelector(".result mark.dashed")) {
-      hideStatus();
-    }
     return;
   }
   if (options.error || options.retry) {

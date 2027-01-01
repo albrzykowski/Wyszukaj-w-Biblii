@@ -55,10 +55,10 @@ test("searching shows results and the first hit opens its chapter", async () => 
   });
 });
 
-// Spec: W-S-8 / CR-12 (underline styles come from the server, with tooltips)
-test("matched words carry the underline style the server reported", async () => {
+// Spec: CR-34 (one solid underline for every mode; no tooltips, no legend)
+test("matched words get plain marks without style classes or tooltips", async () => {
   const api = new ApiStub();
-  // Given: one result with a full underline on "Deszcz" and a dashed one on "padał"
+  // Given: one result with two underlines coming without a style field
   api.onSearch(() =>
     ApiStub.ok(
       searchResponse({
@@ -68,8 +68,8 @@ test("matched words carry the underline style the server reported", async () => 
               shapedVerse({
                 text: "Deszcz i padał deszcz",
                 underlines: [
-                  { start: 0, length: 6, style: "full" },
-                  { start: 9, length: 5, style: "dashed" },
+                  { start: 0, length: 6 },
+                  { start: 9, length: 5 },
                 ],
               }),
             ],
@@ -86,14 +86,15 @@ test("matched words carry the underline style the server reported", async () => 
   // When: the user searches
   await app.searchFor("deszcz");
 
-  // Then: two marks with their tooltip texts; the legend is shown
+  // Then: two plain marks, no tooltip, no style class, no legend
   const marks = app.resultMarks;
   assert.assertCount(marks, 2);
   assert.assertText(marks[0], "Deszcz");
-  assert.equal(marks[0].title, "dopasowanie dokładne");
+  assert.equal(marks[0].title, "");
   assert.assertText(marks[1], "padał");
-  assert.equal(marks[1].title, "dopasowanie po formie podstawowej (odmienione słowo)");
-  assert.assertVisible(app.legend);
+  assert.equal(marks[1].title, "");
+  assert.equal(marks[0].className, "");
+  assert.equal(app.legend, undefined);
 });
 
 // Spec: BUG-1 / W-S-9 / Z-S-5
@@ -647,84 +648,6 @@ test("unconfirmed changes never touch the URL", async () => {
   // Then: the URL is unchanged and no new search was sent
   assert.equal(app.url, urlBefore);
   assert.equal(api.requestsTo("/api/search").length, 1);
-});
-
-// Spec: BUG-5 / CR-12 (the legend survives a chapter load while dashed
-// results are shown; both regression ids pin the same rule)
-test("the legend survives opening a chapter while dashed results are shown", async () => {
-  const api = new ApiStub();
-  // Given: dashed results (the legend shows) across two chapters
-  api.onSearch(() =>
-    ApiStub.ok(
-      searchResponse({
-        fragments: [
-          fragment({
-            verses: [
-              shapedVerse({ text: "a", underlines: [{ start: 0, length: 1, style: "dashed" }] }),
-            ],
-          }),
-          fragment({
-            bookNumber: 2,
-            verses: [
-              shapedVerse({ id: "p2", bookNumber: 2, verse: 20, text: "b" }),
-            ],
-          }),
-        ],
-      })
-    )
-  );
-  api.onChapter((params) =>
-    ApiStub.ok(
-      chapterOk({ bookNumber: Number(params.get("book")), chapter: Number(params.get("chapter")) })
-    )
-  );
-
-  const { app } = await openPage({ api });
-  await app.open();
-  await app.searchFor("deszcz");
-  assert.assertVisible(app.legend);
-
-  // When: the user opens the second result
-  await app.openResult(2);
-
-  // Then: the legend is still visible (dashed results are still shown)
-  assert.assertVisible(app.legend);
-});
-
-// Spec: BUG-5 (no dashed results -> the legend hides)
-test("the legend hides when no dashed results remain", async () => {
-  const api = new ApiStub();
-  // Given: a search with dashed results (the legend shows)...
-  let dashed = true;
-  api.onSearch(() =>
-    ApiStub.ok(
-      searchResponse({
-        fragments: [
-          fragment({
-            verses: [
-              shapedVerse({
-                text: "a",
-                underlines: dashed ? [{ start: 0, length: 1, style: "dashed" }] : [],
-              }),
-            ],
-          }),
-        ],
-      })
-    )
-  );
-  api.onChapter(() => ApiStub.ok(chapterOk()));
-
-  const { app } = await openPage({ api });
-  await app.open();
-  await app.searchFor("deszcz");
-  assert.assertVisible(app.legend);
-
-  // When: a new search has no dashed results
-  dashed = false;
-  await app.searchFor("inny");
-
-  // Then: the legend is hidden
-  assert.assertHidden(app.legend);
 });
 
 // Spec: W-S-9 (a reference opens the chapter view with the verse highlighted)

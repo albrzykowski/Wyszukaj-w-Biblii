@@ -1,8 +1,8 @@
 """Result shaping: underlines, fragments, counts, paging (W-S-7/13).
 
-Pure and deterministic. The backend returns ready list items; the frontend
-only renders them (W-S-7). CR-21: badges are gone; underline spans come
-from the backend verification (verify.py).
+Pure and deterministic. The backend returns ready list items; the
+frontend only renders them (W-S-7). CR-21: badges are gone; underlines
+come from the backend verification (verify.py); CR-34: one solid style.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ from math import ceil
 from typing import Any
 
 from app.load.books import get_book
-from app.search.match_mode import MatchSpec
 from app.search.repository import SearchHit
 
 FRAGMENT_COUNT_DEPTH = 10_000
@@ -23,7 +22,6 @@ FRAGMENT_COUNT_DEPTH = 10_000
 class Underline:
     start: int
     length: int
-    style: str  # "full" (literal modes) | "dashed" (lemma modes, CR-12)
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,16 +66,13 @@ def format_hit_count(count: int) -> str:
     return f"{count} trafień"
 
 
-def underlines_for(
-    spans: list[tuple[int, int]], spec: MatchSpec
-) -> list[Underline]:
-    """Underline objects from verified char spans (CR-21).
+def underlines_for(spans: list[tuple[int, int]]) -> list[Underline]:
+    """Underline objects from verified char spans (CR-21, CR-34).
 
-    exact/exact_ascii -> "full", forms/forms_ascii -> "dashed" (machinery
-    CR-12: paired lemma/surface tokens; see verify.py).
+    CR-34: one solid style for every mode — the underline marks a hit,
+    with no per-mode or per-word distinction.
     """
-    style = "full" if spec.mode in ("exact", "exact_ascii") else "dashed"
-    return [Underline(start=s, length=e - s, style=style) for s, e in spans]
+    return [Underline(start=s, length=e - s) for s, e in spans]
 
 
 def relevance_percent(score: float, max_score: float) -> int:
@@ -172,14 +167,13 @@ def shape_page(
     *,
     meta: PageMeta,
     underline_spans: dict[Any, list[tuple[int, int]]],
-    spec: MatchSpec,
     continued_chapters: frozenset[tuple[int, int]] | set[tuple[int, int]] = frozenset(),
 ) -> dict[str, Any]:
     """Build the D-S-1 `results` payload for one page of hits."""
     verses = [
         shape_verse(
             hit,
-            underlines_for(underline_spans.get(hit.point_id, []), spec),
+            underlines_for(underline_spans.get(hit.point_id, [])),
             relevance_percent(hit.score, meta.max_score),
         )
         for hit in hits

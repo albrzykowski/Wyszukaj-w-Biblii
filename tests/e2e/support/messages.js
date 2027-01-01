@@ -11,8 +11,6 @@ module.exports = {
   noMatchesSuggestions: ["usuń filtry", "sprawdź pisownię"],
   retryLabel: "spróbuj ponownie",
   resultsTitle: "WYNIKI",
-  fullUnderlineTooltip: "dopasowanie dokładne",
-  dashedUnderlineTooltip: "dopasowanie po formie podstawowej (odmienione słowo)",
   copiedConfirmation: "Skopiowano link do schowka.",
   missingVersePlaceholder: "— brak —",
   chapterHint: "Wpisz zapytanie albo odniesienie (np. „J 3,16”).",

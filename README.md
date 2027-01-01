@@ -121,9 +121,7 @@ Zasady wyszukiwania:
   słowo nie jest traktowane jako łączące: `"AND"` szuka zwykłego słowa
   „AND".
 - Wyniki są pogrupowane według rozdziałów, a trafione fragmenty są
-  podkreślone: podkreślenie pełne oznacza trafienie dokładne,
-  kreskowane — trafienie po formie podstawowej wyrazu. Nad listą
-  pojawia się legenda z wyjaśnieniem.
+  podkreślone (jednolite podkreślenie w każdym trybie).
 - Każdy werset na liście ma etykietę z procentem trafności; najlepszy
   wynik danego zapytania ma 100%.
 - Gdy wyników jest bardzo dużo (ponad 10 000), liczniki pokazują znak

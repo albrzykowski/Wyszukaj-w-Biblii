@@ -431,7 +431,6 @@ class SearchService:
                 max_score=max((hit.score for hit in verified), default=0.0),
             ),
             underline_spans=underline_spans,
-            spec=ctx["spec"],
             continued_chapters=continued,
         )
 

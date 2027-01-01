@@ -2,9 +2,9 @@
 
 jsdom does not apply CSS, so no DOM test can verify hiding behavior; the
 guard asserts the stylesheet keeps the rule that lets the `hidden`
-attribute beat the author display rules (.status/.status-legend/.pager/
-.find-bar define display:flex, which would otherwise override the UA
-stylesheet's [hidden] { display: none }).
+attribute beat the author display rules (.status/.pager define
+display:flex, which would otherwise override the UA stylesheet's
+[hidden] rule).
 """
 
 from __future__ import annotations
@@ -41,10 +41,12 @@ def test_hidden_rule_precedes_the_display_flex_rules(css_text: str) -> None:
     assert css_text.index("[hidden]") < css_text.index(".status {")
 
 
-def test_cr12_dashed_underline_rule_exists(css_text: str) -> None:
+def test_cr34_underline_styles_are_gone(css_text: str) -> None:
     # Given / When / Then
-    # jsdom does not apply CSS; guard the third underline style (CR-12).
-    assert re.search(r"mark\.dashed\s*\{[^}]*text-decoration:\s*underline dashed", css_text)
+    # CR-34: one solid underline for every mode — the per-mode classes and
+    # the legend styles must not come back.
+    assert not re.search(r"mark\.(full|dashed)\b", css_text)
+    assert ".status-legend" not in css_text
 
 
 def test_cr27_disabled_option_rules_exist(css_text: str) -> None:

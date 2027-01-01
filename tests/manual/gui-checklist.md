@@ -18,8 +18,8 @@ Na każdym kroku konsola przeglądarki (F12) ma być czysta — bez błędów.
 - [ ] Zaznacz „bez ogonków" i potwierdź — `ziemie` trafia „ziemię"
       (symetrycznie); wielkość liter nadal znacząca.
 - [ ] Przełącz na „formy" i potwierdź — odmiany („ziemi", „ziemię")
-      też trafiają; podkreślenia kreskowane z etykietą po najechaniu
-      kursorem; legenda z dwoma stylami widoczna (CR-12).
+      też trafiają; podkreślenia jednolite (pełne) w obu trybach,
+      bez legendy i bez dymków (CR-34).
 - [ ] CR-27: w trybie „formy" oba pola wyboru zostają WIDOCNE, lecz
       zablokowane (wyszarzone, kursor „zabroniony"): „bez rozróżniania
       wielkości liter" zaznaczone, „bez ogonków" odznaczone.

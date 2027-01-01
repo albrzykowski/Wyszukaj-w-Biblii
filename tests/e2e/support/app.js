@@ -181,10 +181,6 @@ class App {
     return this.document.getElementById("retry-button");
   }
 
-  get legend() {
-    return this.document.getElementById("legend");
-  }
-
   get pager() {
     return this.document.getElementById("pager");
   }

@@ -3,7 +3,7 @@
    sans-serif UI, BEM-lite class names. */
 
 /* BUG-7: the hidden attribute must beat any author display rule —
-   .status/.status-legend/.pager define display:flex, and an
+   .status/.pager define display:flex, and an
    author rule overrides the UA stylesheet's [hidden] { display: none }. */
 [hidden] { display: none !important; }
 
@@ -109,13 +109,12 @@ body {
   color: var(--color-text-muted); font-style: italic; font-size: 12px;
 }
 
-/* ===== STATUS (legend / messages) ===== */
+/* ===== Status area: messages only (CR-34 removed the legend) ===== */
 .status {
   background: var(--color-card); border: 1px solid var(--color-border);
   border-radius: 12px; padding: 10px 16px; display: flex;
   flex-wrap: wrap; gap: 8px 18px; align-items: center;
 }
-.status-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--color-text-muted); }
 .status-message { color: var(--color-text); font-weight: bold; }
 .status-message--error { color: var(--color-error); }
 .status-suggestions { color: var(--color-text-muted); font-size: 12px; padding-left: 18px; }
@@ -148,9 +147,7 @@ body {
   white-space: nowrap;
 }
 .result p { font-family: var(--font-bible); font-size: 13px; line-height: 1.5; }
-mark { background: transparent; font-weight: 600; }
-mark.full { text-decoration: underline; }
-mark.dashed { text-decoration: underline dashed; }
+mark { background: transparent; font-weight: 600; text-decoration: underline; }
 
 /* --- Pager --- */
 .pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }

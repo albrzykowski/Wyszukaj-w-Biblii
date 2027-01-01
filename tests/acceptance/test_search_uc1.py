@@ -148,15 +148,15 @@ def test_cr21_golden1_exact_hits_whole_words_only(server) -> None:
     assert set(_references(result)) == set(EXACT_ZIEMIA)
     # inflected "ziemi"/"ziemię" do NOT hit exact mode
     assert "Rdz 1,1" not in _references(result)
-    # full underlines on the matched word
+    # underlines on the matched word (CR-34: no style field)
     marks = [
-        u["style"]
+        u
         for item in result["items"]
         for verse in item["verses"]
         for u in verse["underlines"]
     ]
     assert marks
-    assert set(marks) == {"full"}
+    assert all(set(u) == {"start", "length"} for u in marks)
 
 
 def test_cr23_exact_with_ignore_diacritics_is_symmetric_case_significant(server) -> None:
@@ -194,13 +194,14 @@ def test_cr21_golden7_forms_hits_all_inflections_case_insensitive(server) -> Non
     assert _all_references(server, "ziemia", "forms") == set(FORMS_ZIEMIA)
     assert _all_references(server, "ZIEMIA", "forms") == set(FORMS_ZIEMIA)
     # Then
-    styles = {
-        u["style"]
+    marks = [
+        u
         for item in result["items"]
         for verse in item["verses"]
         for u in verse["underlines"]
-    }
-    assert styles == {"dashed"}
+    ]
+    assert marks  # forms hits carry underlines too (no style since CR-34)
+    assert all(set(u) == {"start", "length"} for u in marks)
 
 
 def test_cr23_golden8_forms_ascii_mode_is_gone(server) -> None:

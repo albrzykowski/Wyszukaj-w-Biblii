@@ -16,9 +16,9 @@ klasy scenariusza (happy/alternative, CR-33 reguła 10 po amendamencie).
 | # | Reguła(y) | Stary test | Nowy test | Status |
 |---|-----------|------------|-----------|--------|
 | 1 | UC-S-1 / W-S-7 / W-S-9 / Z-S-5 | `result_click_loads_chapter_and_moves_selection` (część: auto-select) | `searching shows results and the first hit opens its chapter` | pokryte (wycinek) |
-| 2 | W-S-8 / CR-12 | `underlines_render_full_and_dashed_marks_from_offsets` | `matched words carry the underline style the server reported` | pokryte (wycinek) |
-| 3 | W-S-8 (BUG-3) | `bug3_underline_marks_have_title_tooltips` | jw. (tooltipy w tym samym teście — ta sama reguła prezentacji) | pokryte (wycinek) |
-| 4 | CR-12 | `cr12_dashed_underline_renders_with_tooltip` | jw. | pokryte (wycinek) |
+| 2 | W-S-8 (zrerenderowane przez CR-34) | `underlines_render_full_and_dashed_marks_from_offsets` | `matched words get plain marks without style classes or tooltips` | pokryte (CR-34: jeden styl) |
+| 3 | W-S-8 (BUG-3) | `bug3_underline_marks_have_title_tooltips` | jw. (brak tooltipów) | WYGASŁONE przez CR-34 (tooltipy usunięte) |
+| 4 | CR-12 | `cr12_dashed_underline_renders_with_tooltip` | jw. | WYGASŁONE przez CR-34 (styl kreskowany usunięty) |
 | 5 | BUG-1 / W-S-9 / Z-S-5 | `result_click_loads_chapter_and_moves_selection` (część: klik) | `opening a result moves the selection and keeps the list` | pokryte |
 | 6 | BUG-1 | `bug1_regression_render_chapter_twice_then_back` | `rendering chapters one after another never breaks the page` | pokryte |
 | 7 | BUG-10 | `bug10_render_keeps_backend_grouping` | `results render in the backend grouping without reordering` | pokryte |
@@ -40,8 +40,8 @@ klasy scenariusza (happy/alternative, CR-33 reguła 10 po amendamencie).
 | 23 | CR-31 | `cr31_popstate_restores_previous_search` | `going Back restores the previous search` | pokryte |
 | 24 | CR-31 | `cr31_copy_link_clipboard_success_and_fallback` (część: sukces) | `copy link writes the current state URL to the clipboard` | pokryte |
 | 25 | CR-24 / CR-31 | `cr31_unconfirmed_changes_do_not_touch_url` | `unconfirmed changes never touch the URL` | pokryte |
-| 26 | BUG-5 / CR-12 | `bug5_legend_survives_chapter_click_with_dashed_results` + `cr12_legend_shows_for_dashed_results_and_survives_chapter_click` (ta sama reguła — oba ID w komentarzu) | `the legend survives opening a chapter while dashed results are shown` | pokryte |
-| 27 | BUG-5 | `bug5_status_hides_after_chapter_click_without_dashed_results` | `the legend hides when no dashed results remain` | pokryte |
+| 26 | BUG-5 / CR-12 | `bug5_legend_survives_chapter_click_with_dashed_results` + `cr12_legend_shows_for_dashed_results_and_survives_chapter_click` | — | WYGASŁONE przez CR-34 (legenda usunięta) |
+| 27 | BUG-5 | `bug5_status_hides_after_chapter_click_without_dashed_results` | — | WYGASŁONE przez CR-34 (legenda usunięta) |
 | 28 | W-S-9 | `chapter_view_single_column_with_highlight` | `a reference opens the chapter view with the verse highlighted` (układ: osobny test wizualny lub pominięty — decyzja przy przepisywaniu) | pokryte |
 
 ## search/alternative-path.test.js

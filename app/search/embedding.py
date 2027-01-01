@@ -24,7 +24,7 @@ class QueryVectors:
     bm25_raw: dict[str, list]
     bm25_lemma: dict[str, list]
     # Lemmatized query text (same lemmatizer as the loader, W-4); input to
-    # the `forms`/`forms_ascii` match modes and dashed underlines (CR-12).
+    # the `forms` match mode (lemma search; CR-34: one underline style).
     lemma_query: str
 
 

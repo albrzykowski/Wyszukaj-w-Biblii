@@ -74,13 +74,9 @@
       <span class="result-count" id="result-count"></span>
     </div>
 
-    <!-- Status area: legend (W-S-8), no_matches (W-S-11), invalid_ref,
-         error + retry (W-S-12). Hidden when there is nothing to show. -->
+    <!-- Status area: no_matches (W-S-11), invalid_ref, error + retry
+     (W-S-12). Hidden when there is nothing to show. -->
     <div class="status" id="status" hidden>
-      <div class="status-legend" id="legend" hidden>
-        <span class="legend-sample"><mark class="full">pełne</mark> = dopasowanie dokładne</span>
-        <span class="legend-sample"><mark class="dashed">kreskowane</mark> = dopasowanie po formie podstawowej (odmienione słowo)</span>
-      </div>
       <p class="status-message" id="status-message"></p>
       <ul class="status-suggestions" id="status-suggestions"></ul>
       <button class="small-button" id="retry-button" type="button" hidden>spróbuj ponownie</button>

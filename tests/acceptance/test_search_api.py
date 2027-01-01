@@ -107,7 +107,8 @@ def test_acceptance_search_lexical_real_qdrant(api_app) -> None:
     verse = item["verses"][0]
     assert verse["reference"] == "Ap 22,21"
     assert "badge" not in verse  # CR-21: badges removed
-    assert [u["style"] for u in verse["underlines"]] == ["full"]
+    assert verse["underlines"]  # CR-34: no style field
+    assert all(set(u) == {"start", "length"} for u in verse["underlines"])
     # diacritics are significant in exact mode: plain L does not match "Łąka"
     # When
     lower = _get_json(api_app, "/api/search", q="Laka", match="exact")
@@ -138,9 +139,9 @@ def test_acceptance_ascii_match_via_exact_ascii_mode(api_app) -> None:
     assert verse["reference"] == "Ap 22,21"
     assert "badge" not in verse  # CR-21: badges removed
     assert [
-        (u["style"], verse["text"][u["start"] : u["start"] + u["length"]])
+        verse["text"][u["start"] : u["start"] + u["length"]]
         for u in verse["underlines"]
-    ] == [("full", "Łąka")]
+    ] == ["Łąka"]
     # case stays significant in exact_ascii: lowercase l does not match
     # When
     cap = _get_json(api_app, "/api/search", q="laska", match="exact", ignore_diacritics="true")

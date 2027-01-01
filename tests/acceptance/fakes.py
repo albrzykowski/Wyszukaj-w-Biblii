@@ -33,7 +33,7 @@ def sparse_vector(text: str) -> dict[str, list]:
     return {"indices": [int(i) for i in emb.indices], "values": [float(v) for v in emb.values]}
 
 
-# Minimal irregular forms so the lemma space and CR-12 dashed underlines can
+# Minimal irregular forms so the lemma space (the forms mode) can
 # be tested with deterministic fakes (the real corpus uses spaCy).
 # Neutral vocabulary only (CR-35): no words tied to the Bible/faith.
 _FAKE_LEMMAS = {

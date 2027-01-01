@@ -47,6 +47,7 @@ Statusy i zasada zmiany statusu: patrz `AGENTS.md` („Register statuses").
 | CR-31 | Udostępnialne URL-e: stan wyszukiwania i wybrany werset | wdrożony (2027-01-01) |
 | CR-32 | Porównanie przekładów wers w wers (osobna strona) | wdrożony (2027-01-01) |
 | CR-33 | Zmiana konwencji testów UI na czytelną, wykonywalną specyfikację zachowania | wdrożony (2027-01-01) |
+| CR-34 | Ujednolicone podkreślenie trafień: pełne w każdym trybie; usunięcie objaśnień podkreśleń z interfejsu | wdrożony (2027-01-01) |
 | CR-35 | Neutralne słownictwo w testach i dokumentacji (poza README) | wdrożony (2027-01-01) |
 
 ### CR-1: Odporność na brak ogonków (pole `text_ascii`, indeks `bm25_ascii`)
@@ -1703,3 +1704,44 @@ fizyczny podział na dwie strony z nawigacją, Qdrant jako jedyne
   - Przed usunięciem starych testów wspólny przegląd potwierdza pokrycie wszystkich wymaganych zachowań i kończy się wyraźną akceptacją.
   - Stare testy i nieużywane moduły pomocnicze są usuwane dopiero po tej akceptacji, jako osobny krok.
   - Testy serwerowe `pytest` oraz zachowanie aplikacji pozostają bez zmian.
+
+### CR-34 | 2027-01-01 | Ujednolicone podkreślenie trafień: pełne w każdym trybie; usunięcie objaśnień podkreśleń z interfejsu
+
+*(zmiana CR-34 przez użytkownika 2027-01-01 przed wdrożeniem — uproszczenie:
+„I don't want to have different styles of underline. Regardless of search
+mode I want to have solid underline. Also remove explanation of underlines
+from GUI"; poprzednia koncepcja stylu per słowo — ODRZUCONA)*
+
+- **Status:** wdrożony (2027-01-01).
+- **Problem:** podkreślenia mają dwa style (pełne = tryb „dokładnie",
+  kreskowane = tryb „formy", CR-12) oraz objaśnienia: legendę nad listą
+  i tooltipy na znacznikach. To zbędna złożoność prezentacji; użytkownik
+  chce jednego, czytelnego sygnału.
+- **Zachowanie docelowe:**
+  - podkreślenia trafień: ZAWSZE pełne (solidne), w każdym trybie
+    dopasowania („dokładnie" i „formy");
+  - usunięte z interfejsu: legenda podkreśleń (blok nad listą wyników)
+    oraz tooltipy na znacznikach (atrybut `title`);
+  - obszar statusu pozostaje wyłącznie dla komunikatów (błędy, brak
+    wyników, podpowiedzi).
+- **Mechanizm:**
+  - `verify.py`: zakresy bez stylu (powrót do `(matched, [(start, end)])`);
+  - `shaping.py`: `underlines_for` bez decyzji o stylu; pole `style`
+    znika z kontraktu `underlines` (lista `{start, length}`);
+  - frontend (`app.js`): `UNDERLINE_STYLE` i `mark.title` usunięte;
+    jeden styl `<mark>`; `styles.css`: reguły `mark.full`/`mark.dashed`
+    → jedno podkreślenie; usunięcie bloku legendy (`#legend`,
+    `status-legend`) z `index.html` i logiki legendy z `app.js`
+    (`showStatus`/`hideStatusIfTransient` bez opcji legendy);
+  - testy: e2e — bez asercji legendy/tooltipów, jeden styl; jednostkowe
+    verify/shaping — zakresy bez stylu; reguły BUG-3, CR-12, BUG-5
+    WYGAŠAJĄ (usunięte wraz z legendą/tooltipami — odnotowane w macierzy
+    migracji).
+- **Nie zmieniamy:** semantyki dopasowania (tryby, operatory, opcje),
+  liczników, paginacji, stanów aplikacji, pracy w URL.
+- **Wersja:** 0.17.0 (kontrakt `underlines` traci pole `style`; UI traci
+  legendę/tooltipy); commit `feat(cr-34): ...`.
+- **Uzasadnienie (antytezy):** styl per słowo (poprzednia koncepcja CR-34)
+  — ODRZUCONA przez użytkownika (zbędna złożoność); pozostawienie legendy
+  tylko dla trybu „formy" — odrzucone (bez drugiego stylu legenda nie ma
+  treści); pozostawienie pola `style` w API „na zapas" — odrzucone (YAGNI).
