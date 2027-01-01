@@ -183,6 +183,34 @@ można zmienić w pliku `config/search.toml`. Wyszukiwanie semantyczne
 (wektory gęste BGE-M3, tryby `sens`/`oba`, reranker) zostało czasowo
 wycofane — CR-19; powrót przez odtworzenie z historii gita i nowy CR.
 
+## Kopie zapasowe (snapshoty Qdrant)
+
+Kolekcje Qdrant można zabezpieczyć snapshotem (pełna kopia: wektory,
+payload i indeksy). Snapshoty wszystkich 9 kolekcji są zapisane w
+`data/backups/` (katalog gitignored; stan z 2027-01-01, po pełnym
+załadowaniu `bible_snp` — 31 150 wersetów). Snapshoty NIE są
+wersjonowane w git (celowo).
+
+Zrzut kolekcji:
+
+```bash
+curl -X POST "http://localhost:6333/collections/bible_snp/snapshots?wait=true"
+curl -o data/backups/<nazwa>.snapshot \
+  "http://localhost:6333/collections/bible_snp/snapshots/<nazwa>.snapshot"
+```
+
+Odtworzenie kolekcji ze snapshotu (zastępuje kolekcję w całości — bez
+22-minutowego przebudowywania):
+
+```bash
+curl -X PUT "http://localhost:6333/collections/bible_snp/snapshots/upload?priority=snapshot" \
+  -F "snapshot=@data/backups/bible_snp-7088644391366090-2027-01-01-07-16-28-1.snapshot"
+```
+
+Snapshoty leżą też wewnątrz kontenera Qdranta (`storage/snapshots/`) —
+kopie w `data/backups/` przeżywają usunięcie kontenera; nie przeżyją
+utraty całego katalogu projektu.
+
 ## Wyszukiwanie w Dockerze
 
 Zamiast uruchamiać serwer na hoście można wszystko trzymać w Dockerze.
