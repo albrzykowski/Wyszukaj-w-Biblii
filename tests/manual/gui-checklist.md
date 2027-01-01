@@ -39,6 +39,8 @@ Na każdym kroku konsola przeglądarki (F12) ma być czysta — bez błędów.
       rozdział, werset jest podświetlony i widoczny.
 - [ ] Kliknij dwa razy z rzędu w wyniki z dwóch różnych ksiąg — brak błędu
       `TypeError` w konsoli; rozdział zawsze odpowiada ostatniemu kliknięciu.
+- [ ] CR-29: zaznaczony werset ma tylko ramkę i tło — brak nakładki
+      „wynik wybrany"; tekst wersetu i sąsiadów nie jest zasłonięty.
 - [ ] Lista wyników nie znika i nie przewija się po kliku (Z-S-5).
 
 ## 3. Strony wyników

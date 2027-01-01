@@ -42,6 +42,7 @@ Statusy i zasada zmiany statusu: patrz `AGENTS.md` („Register statuses").
 | CR-26 | Wyszukiwanie w wielu Bibliach (selektor przekładu) | wdrożony (`eb79bec`) |
 | CR-27 | Widoczne, nieaktywne opcje w trybie „formy" | wdrożony (`ccea5b6`) |
 | CR-28 | Etykieta trafności (względny %) przy każdym wersecie listy wyników | wdrożony (2027-01-01) |
+| CR-29 | Usunięcie etykiety „wynik wybrany" z ramki zaznaczonego wersetu | wdrożony (2027-01-01) |
 
 ### CR-1: Odporność na brak ogonków (pole `text_ascii`, indeks `bm25_ascii`)
 
@@ -1203,3 +1204,41 @@ decyzje z dyskusji: względny %, per werset, wyłącznie lewa kolumna)*
   acceptance (spójność % między stronami) + checklist manualny.
 - **Kolejność / wersja:** po CR-26 (0.12.0) i CR-27 (0.12.1); CR-28
   zmienia kontrakt API → **0.13.0**; commit `feat(cr-28): ...`.
+
+### CR-29 | 2026-12-30 | Usunięcie etykiety „wynik wybrany" z ramki zaznaczonego wersetu
+
+*(zgłoszone przez użytkownika 2026-12-30 jako „New Bug": „Remove label
+'wynik wybrany' in the frame that highlits selected result in right
+column. Frame is enught. This label sometimes covers the verset text
+that is below." Klasyfikacja: **CR, nie BUG** — etykieta pochodzi
+ze szablonu D-S-6, więc implementacja jest zgodna ze specyfikacją;
+zmiana wzorca GUI = zmiana specyfikacji)*
+
+- **Status:** wdrożony (2027-01-01, wersja 0.13.1).
+- **Diagnoza:** etykieta jest generowana pseudoelementem
+  `.verse--selected::after { content: "wynik wybrany"; position:
+  absolute; top: 6px; right: 8px; … }` w `app/search/static/styles.css`
+  (linia 124), skopiowanym ze szablonu D-S-6
+  (`docs/szablon-gui-wyszukiwarki-html.html`, linia 126). Spec
+  W-S-9 używa pojęcia „podświetlenie «wynik wybrany»" dla stanu
+  zaznaczenia (ramka + tło), nie nakładki tekstowej. Ponieważ
+  etykieta jest pozycjonowana absolutnie nad wersem o paddingu
+  `3px 8px`, nachodzi na tekst i czasem zasłania werset poniżej.
+- **Zakres:** usunięcie reguły `.verse--selected::after` w
+  `styles.css`; sam styl ramki i tła `.verse--selected` oraz
+  logika zaznaczania/kliku/przewijania (`app.js`) zostają bez zmian.
+  Szablon D-S-6 w `docs/` jest read-only dla agenta — CR odnotowuje
+  celowe odstępstwo implementacji od szablonu do uwzględnienia
+  przy kolejnej rewizji specyfikacji.
+- **Testy / weryfikacja:** strażniczy test w
+  `tests/unit/test_css_rules.py` (brak `content: "wynik wybrany"`
+  w `styles.css`, analogicznie do strażnika `[hidden]` z BUG-7),
+  punkt w checklist manualnym (ramka bez etykiety, tekst nie
+  zasłonięty), ruff + unit + jsdom + acceptance, rebuild i
+  weryfikacja wizualna w przeglądarce.
+- **Wersja:** po CR-26 (0.12.0), CR-27 (0.12.1), CR-28 (0.13.0)
+  → **0.13.1** (zmiana wizualna, bez zmiany API); commit
+  `feat(cr-29): ...`.
+- **Antyteza:** etykieta pomagała zlokalizować zaznaczony werset po
+  przewinięciu rozdziału — odrzucona przez użytkownika: ramka + tło
+  wystarczają, a zasłanianie tekstu jest gorsze.

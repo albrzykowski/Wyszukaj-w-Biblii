@@ -52,3 +52,11 @@ def test_cr27_disabled_option_rules_exist(css_text: str) -> None:
 def test_cr28_relevance_rule_exists(css_text: str) -> None:
     # jsdom does not apply CSS; guard the CR-28 relevance label styling.
     assert re.search(r"\.relevance\s*\{[^}]*margin-left:\s*auto", css_text)
+
+
+def test_cr29_selected_verse_label_is_gone(css_text: str) -> None:
+    # CR-29: the "wynik wybrany" pseudo-element label covered the verse text
+    # below; the frame alone marks the selection. Guard against its return
+    # (e.g. by re-copying the D-S-6 template).
+    assert "wynik wybrany" not in css_text
+    assert not re.search(r"\.verse--selected::after", css_text)
