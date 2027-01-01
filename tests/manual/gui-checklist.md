@@ -78,3 +78,19 @@ Na każdym kroku konsola przeglądarki (F12) ma być czysta — bez błędów.
       i rozdział pochodzą z wybranego przekładu.
 - [ ] W narzędziach deweloperskich (F12 → Network) żądania `/api/search`
       i `/api/chapter` zawsze zawierają parametr `bible=`.
+
+## 7. Operatory boolowskie (CR-30)
+
+- [ ] `Bóg AND światło` — tylko wersety z oboma słowami; oba podkreślone.
+- [ ] `Bóg AND NOT światło` — wersety z „Bóg" bez „światło"; podkreślony
+      tylko „Bóg".
+- [ ] `faraon OR Mojżesz` — suma wyników (włącznie: wersety z oboma
+      słowami też trafiają).
+- [ ] `faraon OR NOT Mojżesz` — wszystko poza wersetami z „Mojżesz"
+      bez „faraon"; trafienia z samego `NOT` bez podkreśleń.
+- [ ] `"AND" OR światło` — szuka słowa „AND", nie operatora; `"Bóg"`
+      daje to samo co `Bóg`.
+- [ ] Małe litery nie są operatorami: `Bóg and światło` to fraza
+      sąsiednia (tu: brak wyników).
+- [ ] Błędy składni (`NOT światło`, `światło NOT ciemność`, `"On`,
+      `światło AND`) → komunikat błędu (HTTP 400) w obszarze statusu.

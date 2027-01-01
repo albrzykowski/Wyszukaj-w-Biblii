@@ -253,3 +253,69 @@ def test_chapter_fetch_uses_scroll_and_sorts_by_verse() -> None:
     assert call["collection_name"] == COLLECTION
     assert call["with_payload"] is True
     assert call["with_vectors"] is False
+
+
+# ---- CR-30: boolean trees -> Qdrant filters --------------------------------
+
+
+def _spec_tree(query: str) -> MatchSpec:
+    from app.search.match_mode import transform_query_tree
+    from app.search.query_lang import parse_query
+
+    return transform_query_tree("exact", parse_query(query))
+
+
+def _word_conditions(filt: Any, key: str) -> list[tuple[str, str]]:
+    return [(c.key, c.match.text) for c in filt[key] if hasattr(c.match, "text")]
+
+
+def test_cr30_and_maps_to_must_and_not_to_must_not() -> None:
+    client = FakeQdrantClient()
+    repo = SearchRepository(client)
+
+    repo.ranking(query=_qv(), spec=_spec_tree("a AND NOT b"))
+
+    top = client.calls[0]["query_filter"]
+    assert len(top.must) == 2  # And: both branches required
+    positive, negated = top.must
+    assert [(c.key, c.match.text) for c in positive.must] == [("text", "a")]
+    assert [(c.key, c.match.text) for c in negated.must_not] == [("text", "b")]
+
+
+def test_cr30_or_maps_to_should() -> None:
+    client = FakeQdrantClient()
+    repo = SearchRepository(client)
+
+    repo.ranking(query=_qv(), spec=_spec_tree("a OR NOT b"))
+
+    top = client.calls[0]["query_filter"]
+    assert len(top.should) == 2  # inclusive OR: either branch
+    positive, negated = top.should
+    assert [(c.key, c.match.text) for c in positive.must] == [("text", "a")]
+    assert [(c.key, c.match.text) for c in negated.must_not] == [("text", "b")]
+
+
+def test_cr30_precedence_nests_and_inside_or() -> None:
+    client = FakeQdrantClient()
+    repo = SearchRepository(client)
+
+    repo.ranking(query=_qv(), spec=_spec_tree("a AND b OR c"))
+
+    top = client.calls[0]["query_filter"]
+    assert len(top.should) == 2
+    left, right = top.should
+    assert len(left.must) == 2  # (a AND b)
+    assert [(c.key, c.match.text) for c in right.must] == [("text", "c")]
+
+
+def test_cr30_user_filters_combine_with_the_tree() -> None:
+    client = FakeQdrantClient()
+    repo = SearchRepository(client)
+
+    repo.ranking(query=_qv(), spec=_spec_tree("a AND b"), filters=_filters())
+
+    top = client.calls[0]["query_filter"]
+    assert len(top.must) == 2  # [user filter, tree filter]
+    assert any(
+        getattr(c.match, "value", None) == "Stary Testament" for c in top.must[0].must
+    )

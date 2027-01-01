@@ -1,0 +1,259 @@
+"""CR-30 acceptance: boolean operators (AND/OR/NOT, quotes) over real Qdrant.
+
+Real entrypoints (CLI + Bottle app) + real Qdrant; deterministic fakes.
+Expected sets are COMPUTED from the fixture corpus (fetched via
+/api/chapter), not hardcoded: the test derives the verse universe of the
+spec corpus (Rdz 1-2, Wj 1-2) and evaluates the boolean semantics with
+plain Python, then compares with the API result sets.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+qdrant_client = pytest.importorskip("qdrant_client")
+
+from qdrant_client import QdrantClient  # noqa: E402
+
+from app.load.cli import main  # noqa: E402
+from app.search.api import create_app  # noqa: E402
+from app.search.config import SearchConfig  # noqa: E402
+from app.search.repository import SearchRepository  # noqa: E402
+from app.search.service import SearchService  # noqa: E402
+from tests.acceptance.conftest import TEST_COLLECTION as COLLECTION  # noqa: E402
+from tests.acceptance.fakes import (  # noqa: E402
+    FakeEmbedder,
+    FakeLemmatizer,
+    FakeQueryEmbedder,
+)
+
+pytestmark = pytest.mark.acceptance
+
+QDRANT_URL = "http://localhost:6333"
+CORPUS = Path(__file__).resolve().parents[2] / "data" / "Polish2018Bible-book1-2-ch1-2.xml"
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory):
+    if not CORPUS.exists():
+        pytest.skip(f"missing spec test corpus: {CORPUS}")
+
+    client = QdrantClient(url=QDRANT_URL)
+    if client.collection_exists(COLLECTION):
+        client.delete_collection(COLLECTION)
+    assert (
+        main(
+            ["--source-file", str(CORPUS), "--bible", "snp"],
+            qdrant_url=QDRANT_URL,
+            lemmatizer=FakeLemmatizer(),
+            embedder=FakeEmbedder(),
+            collection=COLLECTION,
+            logs_dir=tmp_path_factory.mktemp("logs"),
+        )
+        == 0
+    )
+    config = SearchConfig()
+    service = SearchService(
+        repo=SearchRepository(client, collection=COLLECTION),
+        embedder=FakeQueryEmbedder(),
+        config=config,
+        collections={"snp": COLLECTION},
+    )
+    from wsgiref.simple_server import make_server
+
+    httpd = make_server("127.0.0.1", 0, create_app(service=service, config=config))
+    import threading
+
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield {"base": f"http://127.0.0.1:{httpd.server_port}"}
+    httpd.shutdown()
+    if client.collection_exists(COLLECTION):
+        client.delete_collection(COLLECTION)
+
+
+def _get(base: str, path: str, **params: str | int | None) -> dict[str, Any]:
+    # The GUI always sends `bible` (CR-26); tests pass bible=None to omit it.
+    if path in ("/api/search", "/api/chapter") and "bible" not in params:
+        params["bible"] = "snp"
+    url = base + path
+    params = {k: v for k, v in params.items() if v is not None}
+    if params:
+        url += "?" + urllib.parse.urlencode(params)
+    with urllib.request.urlopen(url, timeout=10) as response:
+        assert response.status == 200
+        return json.loads(response.read().decode("utf-8"))
+
+
+def _all_refs(base: str, query: str, match: str = "exact") -> set[str]:
+    """All references of a query across pages (the verified set is complete)."""
+    refs: set[str] = set()
+    page = 1
+    while True:
+        result = _get(base, "/api/search", q=query, match=match, page=page)
+        if result["status"] != "ok":
+            break
+        refs |= {
+            v["reference"] for item in result["items"] for v in item["verses"]
+        }
+        if page >= result["paging"]["total_pages"]:
+            break
+        page += 1
+    return refs
+
+
+def _corpus(base: str) -> dict[str, str]:
+    """reference -> verse text for the whole fixture corpus."""
+    verses: dict[str, str] = {}
+    for book, abbr, chapters in ((1, "Rdz", (1, 2)), (2, "Wj", (1, 2))):
+        for chapter in chapters:
+            data = _get(base, "/api/chapter", book=book, chapter=chapter)
+            for verse in data["chapter"]["verses"]:
+                verses[f"{abbr} {chapter},{verse['verse']}"] = verse["text"]
+    return verses
+
+
+def _has_word(text: str, word: str) -> bool:
+    return re.search(rf"\b{re.escape(word)}\b", text) is not None
+
+
+def _expected(
+    corpus: dict[str, str], predicate: Any
+) -> set[str]:
+    return {ref for ref, text in corpus.items() if predicate(text)}
+
+
+def test_cr30_and_requires_both_words(server) -> None:
+    corpus = _corpus(server["base"])
+    expected = _expected(
+        corpus, lambda t: _has_word(t, "Bóg") and _has_word(t, "światło")
+    )
+
+    result = _get(server["base"], "/api/search", q="Bóg AND światło", match="exact")
+
+    assert result["status"] == "ok"
+    assert _all_refs(server["base"], "Bóg AND światło") == expected
+    assert result["counts"]["verses"] == len(expected)
+    # every hit underlines BOTH words (positive leaves)
+    marks = [
+        verse["text"][u["start"] : u["start"] + u["length"]]
+        for item in result["items"]
+        for verse in item["verses"]
+        for u in verse["underlines"]
+    ]
+    assert marks
+    assert set(marks) <= {"Bóg", "światło"}
+
+
+def test_cr30_and_not_excludes(server) -> None:
+    corpus = _corpus(server["base"])
+    expected = _expected(
+        corpus, lambda t: _has_word(t, "Bóg") and not _has_word(t, "faraon")
+    )
+
+    refs = _all_refs(server["base"], "Bóg AND NOT faraon")
+
+    assert refs == expected
+    assert refs  # the subtraction is non-trivial in this corpus
+    # a real subtraction: every "światło" verse that mentions "Bóg" drops out
+    swiatlo = _all_refs(server["base"], "światło")
+    Bog = _all_refs(server["base"], "Bóg")
+    assert swiatlo & Bog  # overlap exists in the fixture
+    assert _all_refs(server["base"], "światło AND NOT Bóg") == swiatlo - Bog
+
+
+def test_cr30_or_is_inclusive_and_not_is_classical(server) -> None:
+    corpus = _corpus(server["base"])
+    # p OR NOT q: rejection ONLY when ¬p ∧ q
+    expected = _expected(
+        corpus, lambda t: _has_word(t, "faraon") or not _has_word(t, "Mojżesz")
+    )
+
+    refs = _all_refs(server["base"], "faraon OR NOT Mojżesz")
+
+    assert refs == expected
+    excluded = _expected(
+        corpus, lambda t: not _has_word(t, "faraon") and _has_word(t, "Mojżesz")
+    )
+    assert excluded
+    assert not (excluded & refs)
+
+
+def test_cr30_precedence_and_over_or(server) -> None:
+    corpus = _corpus(server["base"])
+    # a AND b OR c == (a AND b) OR c
+    expected = _expected(
+        corpus,
+        lambda t: (
+            (_has_word(t, "Bóg") and _has_word(t, "faraon")) or _has_word(t, "Mojżesz")
+        ),
+    )
+
+    refs = _all_refs(server["base"], "Bóg AND faraon OR Mojżesz")
+
+    assert refs == expected
+
+
+def test_cr30_quotes_are_literal_and_otherwise_neutral(server) -> None:
+    # "Bóg" ≡ Bóg (quotes neutral outside operators)
+    plain = _all_refs(server["base"], "Bóg")
+    assert _all_refs(server["base"], '"Bóg"') == plain
+    # "AND" searches the word AND; it does not occur in the corpus, so the
+    # query degenerates to the other branch
+    assert _all_refs(server["base"], '"AND" OR światło') == _all_refs(
+        server["base"], "światło"
+    )
+
+
+def test_cr30_lowercase_operators_are_plain_words(server) -> None:
+    # "Bóg and światło" is a PHRASE (adjacent); "and" never occurs -> empty.
+    result = _get(server["base"], "/api/search", q="Bóg and światło", match="exact")
+    assert result["status"] == "no_matches"
+
+
+def test_cr30_syntax_errors_are_http_400(server) -> None:
+    for bad in ("NOT światło", "światło NOT ciemność", '"On', "światło AND"):
+        url = server["base"] + "/api/search?" + urllib.parse.urlencode(
+            {"q": bad, "match": "exact", "bible": "snp"}
+        )
+        with pytest.raises(urllib.error.HTTPError) as excinfo:
+            urllib.request.urlopen(url, timeout=10)
+        assert excinfo.value.code == 400, bad
+        body = json.loads(excinfo.value.read().decode("utf-8"))
+        assert body["status"] == "bad_request"
+
+
+def test_cr30_negation_alone_yields_no_matches(server) -> None:
+    # Bóg AND NOT Bóg is a contradiction -> no_matches (W-S-4), not an error.
+    result = _get(server["base"], "/api/search", q="Bóg AND NOT Bóg", match="exact")
+    assert result["status"] == "no_matches"
+
+
+def test_cr30_forms_mode_boolean(server) -> None:
+    corpus = _corpus(server["base"])
+    # fake lemmatizer is identity for these words: lemma presence = word presence
+    expected = _expected(
+        corpus, lambda t: _has_word(t, "Bóg") and _has_word(t, "niebo")
+    )
+
+    refs = _all_refs(server["base"], "Bóg AND niebo", match="forms")
+
+    assert refs == expected
+    assert refs
+
+
+def test_cr30_determinism_and_counter_consistency(server) -> None:
+    first = _get(server["base"], "/api/search", q="Bóg AND NOT faraon", match="exact")
+    second = _get(server["base"], "/api/search", q="Bóg AND NOT faraon", match="exact")
+    assert first == second  # determinism (Z-S-4)
+
+    # counter == full verified set across pages (ADR-14/D-S-9)
+    refs = _all_refs(server["base"], "Bóg AND NOT faraon")
+    assert first["counts"]["verses"] == len(refs)

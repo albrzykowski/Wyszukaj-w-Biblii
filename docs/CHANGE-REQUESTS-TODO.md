@@ -16,83 +16,8 @@ Statusy i zasada zmiany statusu: patrz `AGENTS.md` („Register statuses").
 
 | ID | Tytuł | Status |
 |-----|-------|--------|
-| CR-30 | Operatory boolowskie `AND` / `OR` / `NOT` i cudzysłowy jako literal | przyjęty, do wdrożenia |
 | CR-31 | Udostępnialne URL-e: stan wyszukiwania i wybrany werset | przyjęty, do wdrożenia |
 | CR-32 | Porównanie przekładów wers w wers (osobna strona) | przyjęty, do wdrożenia |
-
-### CR-30 | 2026-12-30 | Operatory boolowskie `AND` / `OR` / `NOT` i cudzysłowy jako literal
-
-*(zgłoszone przez użytkownika 2026-12-30: „Do we have CR to handle
-boolean operators in user search phrase?", doprecyzowane w dyskusji:
-składnia `slowo AND NOT slowo` / `slowo OR NOT slowo` zamiast
-minuslisty, inkluzywny OR, AND > OR, bez nawiasów w v1, operatory
-wyłącznie WIELKIMI literami, cudzysłowy jako escape, parser przed
-normalizacją. Spec `SPEC-SEARCH.md` odrzucała operatory z furtką CR;
-zmiana specyfikacji = ten CR)*
-
-- **Status:** przyjęty, do wdrożenia (plan:
-  `cr30-boolean-operators.md` poza repo); **nie wdrożony** na życzenie
-  użytkownika (2026-12-30).
-- **Gramatyka:**
-  `zapytanie : term (OP term)*`, `OP = AND | OR`;
-  `term : [NOT] element`; `element : słowo | fraza | "literal"`
-  (fraza = słowa rozdzielone spacjami).
-  - Operatory **wyłącznie WIELKIMI literami** (`AND`, `OR`, `NOT`);
-    małe `and`/`or`/`not`, „i", „nie" to zwykłe słowa zapytania.
-  - `NOT` **tylko** jako modyfikator termu po operatorze:
-    `a AND NOT b` / `a OR NOT b`. Samotne `NOT` (`a NOT b`, `NOT a`)
-    → **HTTP 400** (konwencja walidacji CR-23).
-  - Priorytet **AND > OR**: `a AND b OR c` = `(a AND b) OR c`.
-    **Nawiasy nie są obsługiwane w v1** (YAGNI; osobny CR w przyszłości).
-  - `OR` jest **inkluzywny** (logiczne ∨), **nie XOR**:
-    `p OR NOT q` ≡ p ∨ ¬q (odrzucenie tylko gdy ¬p ∧ q); w wersecie
-    zawierającym oba słowa trafia. XOR nie istnieje w języku.
-  - **Cudzysłowy** `"…"` oznaczają element literalny — wyłączają
-    rozpoznawanie operatora (`"AND"` = szukanie słowa „AND"); poza
-    operatorami są neutralne (`"On"` ≡ `On`, zwraca te same wyniki
-    co `On`); niedomknięty cudzysłów → **HTTP 400**. Naprawiają
-    dzisiejszą niespójność (`exact` szukał dosłownych znaków `"`,
-    `forms` wycinał je przez tokenizację).
-  - **Parser działa na surowym zapytaniu, przed wszelką normalizacją**:
-    `ignore_case`, `ignore_diacritics` i lematyzacja dotyczą WYŁĄCZNIE
-    termów, nigdy tokenów gramatyki (gdyby `AND` zlowerpowano do
-    `and`, zapytanie cicho zmieniłoby sens na frazę — pułapka,
-    przed którą ostrzega spec).
-  - Zapytania **bez operatorów** działają dokładnie jak dziś (fraza
-    sąsiednia, CR-23 / BUG-11 bez zmian). Puste wyniki (w tym gdy
-    `NOT` wykluczy wszystko) → standardowy `no_matches` (W-S-4), bez
-    sekcji „co usunięto".
-- **Przykłady:** `światło AND ciemność`; `światło AND NOT ciemność`;
-  `grzech OR pokuta`; `grzech OR NOT pokuta`; `duch święty AND ogień`;
-  `"AND" OR światło`; `"On"` ≡ `On`; błędy 400:
-  `światło NOT ciemność`, `NOT światło`, `"On`.
-- **Mechanizm:** nowy parser (`app/search/query_lang.py`) → drzewo
-  boolowskie; recall w `repository.py` odwzorowuje drzewo 1:1 na filtr
-  Qdranta (`AND` → `must`, `OR` → `should`, `NOT` → `must_not`
-  MatchText na polu trybu) jako nadzbiór weryfikacji; `verify.py`
-  ewaluuje drzewo per werset (fraza = sąsiednia sekwencja, `AND` =
-  obecność niezależna, `NOT` = nieobecność) i wyznacza zakresy
-  podkreśleń dodatnich elementów (styl wg trybu). Ranking, liczniki
-  i paginacja bez zmian — jedna zweryfikowana lista (ADR-14), więc
-  spójność licznika z listą (D-S-9 w furtce specu) jest automatyczna.
-- **Tryby:** `exact` (word-bounded literal, z opcjami wielkości
-  liter/ogonków stosowanymi do termów) i `forms` (po lemacie).
-- **GUI / zależności:** brak zmian w v1; brak nowych bibliotek
-  (D-S-6, Z-S-x bez zmian).
-- **Testy:** unit (parser: gramatyka, priorytet AND>OR, cudzysłowy,
-  WIELKIE vs małe, błędy składni → 400, parser przed normalizacją;
-  verify: AND/OR/NOT w obu trybach i `p OR NOT q`; repository:
-  `must`/`should`/`must_not`), acceptance (zapytania mieszane,
-  determinizm, spójność liczników/paginacji, `no_matches`),
-  bramki ruff + unit + acceptance + rebuild i smoke live.
-- **Kolejność / wersja:** po CR-26 (0.12.0), CR-27 (0.12.1),
-  CR-28 (0.13.0), CR-29 (0.13.1) → **0.14.0**; commit `feat(cr-30): ...`.
-- **Antytezy:** minuslista `-słowo` → odrzucona (słowny `NOT`);
-  samotny `a NOT b` → odrzucony (wymagany operator); nawiasy w v1 →
-  odrzucone (YAGNI); operatory niewrażliwe na wielkość liter →
-  odrzucone (kolizje słów, normalizacja musi iść po parserze); XOR →
-  nieobsługiwany; pominięcie cudzysłowów → odrzucone przez użytkownika
-  (luka literalnego `AND` i niespójność `exact` vs `forms`).
 
 ### CR-31 | 2026-12-30 | Udostępnialne URL-e: stan wyszukiwania i wybrany werset
 

@@ -58,6 +58,10 @@ class QueryEmbedder:
             self._lemmatizer = Lemmatizer(model_name=self._lemma_model)
         return self._lemmatizer
 
+    def lemmatize(self, text: str) -> str:
+        """Lemmatize with the same lemmatizer as the loader (W-4); CR-30."""
+        return self._get_lemmatizer().lemmatize(text)
+
     def embed_query(self, text: str) -> QueryVectors:
         # W-S-3: the lowercase normalization drives the sparse indices;
         # the BM25 tokenizer lowercases anyway (ADR-11).

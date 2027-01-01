@@ -16,8 +16,8 @@ from app.load.bibles import BIBLES, bible_list
 from app.load.books import BOOKS, chapter_count, get_book
 from app.search.config import SearchConfig
 from app.search.embedding import QueryEmbedder
-from app.search.match_mode import MODES, transform_query
-from app.search.normalize import has_word_char, normalize_query
+from app.search.match_mode import MODES, transform_query, transform_query_tree
+from app.search.query_lang import Node, Term, parse_query, tree_has_words
 from app.search.reference import Reference, parse_reference
 from app.search.repository import SearchFilters, SearchHit, SearchRepository
 from app.search.shaping import FRAGMENT_COUNT_DEPTH, PageMeta, fragment_count, shape_page
@@ -237,15 +237,12 @@ class SearchService:
         t0 = time.perf_counter()
         opts = self._search_options(match, params)
         repo = self._repo_for(validate_bible(params.get("bible"), self._collections))
-        early = self._early_search_result(query, repo)
+        early, tree = self._early_search_result(query, repo)
         if early is not None:
             return early
         timings: dict[str, float] = {"normalize": time.perf_counter() - t0}
         qv = self._embedder.embed_query(query)
-        spec = transform_query(
-            opts["mode"], query, qv.lemma_query,
-            ignore_case=opts["case_insensitive"], ignore_diacritics=opts["no_diacritics"],
-        )
+        spec = self._build_spec(opts, qv, tree)
         timings["embed"] = time.perf_counter() - t0 - sum(timings.values())
         return {
             "t0": t0,
@@ -258,6 +255,19 @@ class SearchService:
             "timings": timings,
         }
 
+    def _build_spec(self, opts: dict[str, Any], qv: Any, tree: Node) -> Any:
+        """Single-phrase queries keep the legacy transform (CR-30: no drift);
+        operator queries get the prepared boolean tree."""
+        if isinstance(tree, Term) and not tree.negated:
+            return transform_query(
+                opts["mode"], tree.text, qv.lemma_query,
+                ignore_case=opts["case_insensitive"], ignore_diacritics=opts["no_diacritics"],
+            )
+        return transform_query_tree(
+            opts["mode"], tree,
+            ignore_diacritics=opts["no_diacritics"], lemmatize=self._embedder.lemmatize,
+        )
+
     def _search_options(self, match: str, params: dict[str, Any]) -> dict[str, Any]:
         mode = validate_match(match)
         no_diacritics = validate_ignore_diacritics(params.get("ignore_diacritics", False), mode)
@@ -267,17 +277,22 @@ class SearchService:
             "no_diacritics": no_diacritics,
         }
 
-    def _early_search_result(self, query: str, repo: SearchRepository) -> dict[str, Any] | None:
+    def _early_search_result(
+        self, query: str, repo: SearchRepository
+    ) -> tuple[dict[str, Any] | None, Node | None]:
+        """Reference/wordless short-circuits; returns (early_result, tree)."""
         parsed = parse_reference(query)  # W-S-2: before models, ignores filters
         ref_result = self._reference_result(parsed, repo)
         if ref_result is not None:
-            return ref_result
-        normalized = normalize_query(query)
-        if not has_word_char(normalized):
+            return ref_result, None
+        # CR-30: parse the RAW query before any normalization; syntax errors
+        # raise ValueError (API -> HTTP 400).
+        tree = parse_query(query)
+        if tree is None or not tree_has_words(tree):
             # CR-13: wordless queries (punctuation/whitespace only) have
-            # nothing to search -> no_matches without model or DB calls (W-S-11).
-            return self._no_matches()
-        return None
+            # nothing to search -> no_matches without model or DB calls.
+            return self._no_matches(), None
+        return None, tree
 
     def _reference_result(self, parsed: Any, repo: SearchRepository) -> dict[str, Any] | None:
         if parsed.kind == "invalid_ref":
@@ -306,14 +321,16 @@ class SearchService:
         verified: list[SearchHit] = []
         for hit in ranking:
             payload = hit.payload
-            spans = verify(
+            # CR-30: (matched, spans) — a pure-negation match has empty spans
+            # but still counts as a hit.
+            matched, spans = verify(
                 text=str(payload.get("text", "")),
                 text_ascii=str(payload.get("text_ascii", "")),
                 text_lemma=str(payload.get("text_lemma", "")),
                 spec=spec,
                 ignore_case=case_insensitive,
             )
-            if spans:
+            if matched:
                 verified.append(hit)
                 underline_spans[hit.point_id] = spans
         return verified, underline_spans

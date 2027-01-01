@@ -125,6 +125,13 @@ i `PORT` zmieniają adres) i obsługuje:
     `ignore_diacritics=true` — bez ogonków, symetrycznie w obie strony
     („swiatlo" trafia „światło"); wielkość liter nadal znacząca; wartości
     inne niż true/false → HTTP 400,
+- operatory boolowskie w zapytaniu (CR-30): `AND`, `OR`, `NOT` — wyłącznie
+  WIELKIMI literami (`a AND NOT b`, `grzech OR pokuta`); priorytet
+  `AND` > `OR`, bez nawiasów; `OR` włącznie (nie XOR); `NOT` tylko po
+  operatorze (`NOT a`, `a NOT b` → HTTP 400); cudzysłowy wyłączają
+  rozpoznawanie operatorów (`"AND"` szuka słowa AND, `"On"` ≡ `On`),
+  niedomknięty cudzysłów → HTTP 400; zapytania bez operatorów działają
+  jak dotąd (frazą sąsiednią),
 - `GET /api/chapter?bible=...&book=...&chapter=...` — tekst rozdziału
   (parametr `bible` obowiązkowy, CR-26),
 - `GET /api/books` — lista ksiąg (dla filtru w interfejsie),

@@ -24,7 +24,7 @@ from app.load.store import (
     _qm as models,
 )
 from app.search.embedding import QueryVectors
-from app.search.match_mode import MatchSpec
+from app.search.match_mode import MatchAnd, MatchOr, MatchSpec, MatchTerm, spec_tree
 
 # Payload fields needed by the UI (W-S-7) and by the backend verification
 # (CR-21: all four text layers); keeps big rankings light.
@@ -53,17 +53,57 @@ class SearchHit:
     payload: dict[str, Any]
 
 
-def _match_text_filter(spec: MatchSpec) -> Any:
-    # One MatchText per query word, ANDed (CR-21 Table 2, step 1). Words are
+def _match_text_filter(words: list[str], field: str) -> Any:
+    # One MatchText per word, ANDed (CR-21 Table 2, step 1). Words are
     # lowercased here: the index is lowercase:true, and pre-lowering the
     # query side is safe regardless of how Qdrant treats the query string.
     must = [
-        models.FieldCondition(
-            key=spec.field, match=models.MatchText(text=word.lower())
-        )
-        for word in spec.tokens
+        models.FieldCondition(key=field, match=models.MatchText(text=word.lower()))
+        for word in words
     ]
     return models.Filter(must=must) if must else None
+
+
+def _term_filter(term: MatchTerm, field: str) -> Any:
+    """Recall filter for one prepared leaf (CR-30).
+
+    An empty phrase (no word characters) matches nothing, so a positive
+    empty term constrains nothing here (the superset is corrected by
+    verification) and a negated one matches everything (NOT of nothing).
+    """
+    words = [word.lower() for word in term.words]
+    if not words:
+        return None
+    conditions = [
+        models.FieldCondition(key=field, match=models.MatchText(text=word)) for word in words
+    ]
+    if term.negated:
+        return models.Filter(must_not=conditions)
+    return models.Filter(must=conditions)
+
+
+def _tree_filter(node: Any, field: str) -> Any:
+    """Map the boolean tree 1:1 onto a Qdrant filter (CR-30).
+
+    AND -> must, OR -> should (a nested should-only filter requires at
+    least one branch), NOT -> must_not. The result stays a SUPERSET:
+    phrase adjacency is checked by verification, not here.
+    """
+    if isinstance(node, MatchTerm):
+        return _term_filter(node, field)
+    parts = [f for f in (_tree_filter(child, field) for child in node.children) if f is not None]
+    if not parts:
+        return None
+    return _combine_same_level(node, parts)
+
+
+def _combine_same_level(node: Any, parts: list[Any]) -> Any:
+    if isinstance(node, MatchAnd):
+        return parts[0] if len(parts) == 1 else models.Filter(must=parts)
+    if len(parts) < len(node.children):
+        # MatchOr with an unconstrained branch matches everything
+        return None
+    return parts[0] if len(parts) == 1 else models.Filter(should=parts)
 
 
 def _build_filter(filters: SearchFilters | None) -> models.Filter | None:
@@ -83,9 +123,24 @@ def _build_filter(filters: SearchFilters | None) -> models.Filter | None:
     return models.Filter(must=must) if must else None
 
 
-def _combined_filter(filters: SearchFilters | None, spec: MatchSpec) -> models.Filter | None:
-    """Merge the user filters with the recall filter (CR-21 Table 2, step 1)."""
-    recall = _match_text_filter(spec)
+def _combined_filter(filters: SearchFilters | None, spec: MatchSpec) -> Any:
+    """Merge the user filters with the recall filter (CR-21 T2 s1, CR-30)."""
+    tree = spec_tree(spec)
+    if isinstance(tree, MatchTerm) and not tree.negated:
+        return _flat_filter(filters, tree, spec.field)
+    parts = [
+        f
+        for f in (_build_filter(filters), _tree_filter(tree, spec.field))
+        if f is not None
+    ]
+    if not parts:
+        return None
+    return parts[0] if len(parts) == 1 else models.Filter(must=parts)
+
+
+def _flat_filter(filters: SearchFilters | None, term: MatchTerm, field: str) -> Any:
+    """Single-phrase path: recall words ANDed flat with the user filters."""
+    recall = _match_text_filter(term.words, field)
     user = _build_filter(filters)
     if recall is None:
         return user
@@ -100,6 +155,15 @@ def _hit(point: Any) -> SearchHit:
         score=float(point.score) if point.score is not None else 0.0,
         payload=dict(point.payload or {}),
     )
+
+
+def _has_negation(tree: Any) -> bool:
+    """True when any leaf of the (prepared) tree is negated."""
+    if isinstance(tree, MatchTerm):
+        return tree.negated
+    if isinstance(tree, (MatchAnd, MatchOr)):
+        return any(_has_negation(child) for child in tree.children)
+    return False
 
 
 def _is_empty_vector(vector: Any) -> bool:
@@ -195,13 +259,75 @@ class SearchRepository:
         if depth == 0 or not spec.tokens:
             return []
         qfilter = _combined_filter(filters, spec)
-        # CR-23 Option B: with ignore_diacritics the folded query vector has
-        # zero overlap with bm25_* spaces; BUG-11: both sparse query vectors
-        # can be empty for ultra-common short words like "on" (zero IDF).
-        # In both cases rank by BM25 on the mode's payload text index instead
-        # of letting a vector query void the working recall filter.
-        response = self._run_ranking(query, spec, qfilter, depth)
-        return [_hit(p) for p in response.points]
+        tree = spec_tree(spec)
+        hits = self._ranking_hits(query, spec, qfilter, depth, tree)
+        # Z-S-4: BM25/RRF ties come back in a non-deterministic order; the
+        # (score desc, point id) tie-break makes the ranking deterministic.
+        return sorted(hits, key=lambda hit: (-hit.score, str(hit.point_id)))
+
+    def _ranking_hits(
+        self, query: QueryVectors, spec: MatchSpec, qfilter: Any, depth: int, tree: Any
+    ) -> list[SearchHit]:
+        if isinstance(tree, MatchTerm) and not tree.negated:
+            # CR-23 Option B / BUG-11: with ignore_diacritics the folded query
+            # vector has zero overlap with bm25_* spaces; both sparse query
+            # vectors can be empty for ultra-common short words like "on".
+            # In both cases rank by BM25 on the mode's payload text index
+            # instead of letting a vector query void the recall filter.
+            response = self._run_ranking(query, spec, qfilter, depth)
+            return [_hit(p) for p in response.points]
+        return self._boolean_rank(spec, qfilter, depth, tree=tree)
+
+    def _boolean_rank(
+        self, spec: MatchSpec, qfilter: Any, depth: int, *, tree: Any
+    ) -> list[SearchHit]:
+        """CR-30: complete recall for operator queries.
+
+        Vector/ANN retrieval cannot reach documents sharing no term with the
+        query — a match decided purely by a NOT branch (e.g. `p OR NOT q`
+        with ¬p ∧ ¬q) is unreachable that way, and a top-level `should` is
+        not enforced as a filter in the search path. So operator queries
+        rank by BM25 over the POSITIVE words (TextQuery on the mode's index)
+        and, when the tree negates, the scored set is completed from a
+        filtered scroll (score 0, deterministic id order). The merged list
+        is the single stable ranking for pages and counts (ADR-14).
+        """
+        scored: list[SearchHit] = []
+        if spec.tokens:
+            response = self._client.query_points(
+                collection_name=self._collection,
+                query=models.TextQuery(text=" ".join(spec.tokens)),
+                using=spec.field,
+                query_filter=qfilter,
+                limit=depth,
+                with_payload=HIT_PAYLOAD_FIELDS,
+                with_vectors=False,
+            )
+            scored = [_hit(p) for p in response.points]
+        if not _has_negation(tree):
+            return scored
+        seen = {hit.point_id for hit in scored}
+        return scored + self._scroll_unscored(qfilter, depth, seen)
+    def _scroll_unscored(self, qfilter: Any, depth: int, exclude: set[Any]) -> list[SearchHit]:
+        hits: list[SearchHit] = []
+        offset: Any = None
+        while len(hits) < depth:
+            points, offset = self._client.scroll(
+                collection_name=self._collection,
+                scroll_filter=qfilter,
+                with_payload=HIT_PAYLOAD_FIELDS,
+                with_vectors=False,
+                limit=256,
+                offset=offset,
+            )
+            hits.extend(
+                SearchHit(point_id=p.id, score=0.0, payload=dict(p.payload or {}))
+                for p in points
+                if p.id not in exclude
+            )
+            if offset is None:
+                break
+        return hits[:depth]
 
     @staticmethod
     def _vector_for(query: QueryVectors, name: str) -> Any:

@@ -56,6 +56,9 @@ class _FakeEmbedder:
     def __init__(self) -> None:
         self.calls: list[str] = []
 
+    def lemmatize(self, text: str) -> str:
+        return text.strip().lower()
+
     def embed_query(self, text: str) -> QueryVectors:
         self.calls.append(text)
         return QueryVectors(
@@ -217,3 +220,36 @@ def test_cr26_bibles_list_serves_the_registry() -> None:
         {"id": "snp", "name": "Biblia SNP 2018"},
         {"id": "bg1875", "name": "Biblia Gdańska 1875"},
     ]
+
+
+def test_cr30_syntax_error_raises_valueerror_http_400() -> None:
+    svc, _ = _service()
+    for bad in ("NOT światło", "światło NOT ciemność", '"On', "światło AND"):
+        with pytest.raises(ValueError, match="query syntax error"):
+            svc.search(query=bad, match="exact", bible="snp")
+
+
+def test_cr30_wordless_query_with_operators_needs_no_models_or_db() -> None:
+    svc, repo = _service()
+
+    result = svc.search(query="??? AND !!!", match="exact", bible="snp")
+
+    assert result["status"] == "no_matches"
+    assert repo.calls == []  # no DB call
+    assert svc._embedder.calls == []  # no model call
+
+
+def test_cr30_boolean_search_end_to_end_over_the_service() -> None:
+    svc, repo = _service()
+    repo.ranking_hits = [_hit(1), _hit(2), _hit(3)]
+    # fixture verses read "werset {n} światło"
+
+    both = svc.search(query="światło AND werset", match="exact", bible="snp")
+    assert both["status"] == "ok"
+    assert both["counts"] == {"verses": 3, "fragments": 1}
+
+    excluded = svc.search(query="światło AND NOT werset", match="exact", bible="snp")
+    assert excluded["status"] == "no_matches"
+
+    either = svc.search(query="światło OR nieobecne", match="exact", bible="snp")
+    assert either["counts"] == {"verses": 3, "fragments": 1}

@@ -61,6 +61,10 @@ class FakeEmbedder:
 class FakeQueryEmbedder:
     """Search-side embedder: same interface as app.search.embedding.QueryEmbedder."""
 
+    def lemmatize(self, text: str) -> str:
+        normalized = text.strip().lower()
+        return " ".join(_FAKE_LEMMAS.get(w, w) for w in WORD_RE.findall(normalized))
+
     def embed_query(self, text: str) -> QueryVectors:
         normalized = text.strip().lower()
         lemma = " ".join(_FAKE_LEMMAS.get(w, w) for w in WORD_RE.findall(normalized))
