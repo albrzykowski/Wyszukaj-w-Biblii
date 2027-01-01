@@ -16,48 +16,10 @@ Statusy i zasada zmiany statusu: patrz `AGENTS.md` („Register statuses").
 
 | ID | Tytuł | Status |
 |-----|-------|--------|
-| CR-28 | Etykieta trafności (względny %) przy każdym wersecie listy wyników | przyjęty, do wdrożenia |
 | CR-29 | Usunięcie etykiety „wynik wybrany" z ramki zaznaczonego wersetu | przyjęty, do wdrożenia |
 | CR-30 | Operatory boolowskie `AND` / `OR` / `NOT` i cudzysłowy jako literal | przyjęty, do wdrożenia |
 | CR-31 | Udostępnialne URL-e: stan wyszukiwania i wybrany werset | przyjęty, do wdrożenia |
 | CR-32 | Porównanie przekładów wers w wers (osobna strona) | przyjęty, do wdrożenia |
-
-### CR-28 | 2026-12-30 | Etykieta trafności (względny %) przy każdym wersecie listy wyników
-
-*(zgłoszone przez użytkownika 2026-12-30: „I want to have a label with
-relevance score for each result that is presented in left column";
-decyzje z dyskusji: względny %, per werset, wyłącznie lewa kolumna)*
-
-- **Status:** przyjęty, do wdrożenia (plan:
-  `cr28-relevance-labels.md` poza repo); **nie wdrożony** na życzenie
-  użytkownika (2026-12-30).
-- **Zakres:** każdy werset w listach fragmentów (lewa kolumna) dostaje
-  etykietę **względnej trafności w procentach**
-  `round(100 * score / max_score)`, gdzie `max_score` to najwyższy
-  wynik w pełnym rankingu zapytania (deterministycznie, ADR-14;
-  przy progu `counts_capped` z CR-17 — maksimum z pobranej głębokości).
-  Najlepsze trafienie = `100`; ten sam werset ma identyczny %
-  niezależnie od strony (normalizacja nie zależy od wycinka strony).
-  Etykieta opcjonalnie z podpowiedzią (`title`) wyjaśniającą sens
-  wartości. Widok rozdziału (prawa kolumna) i pozostałe pola
-  kontraktu `results` bez zmian, poza nowym polem w wersecie.
-- **Uzasadnienie formatu (antyteza):** surowy `score` nie nadaje się do
-  prezentacji — zależy od ścieżki rankingu (RRF ≈ 0.03 dla `exact`/
-  `forms`, nieograniczony BM25 przy `ignore_diacritics` i fallbacku
-  BUG-11), więc byłby nieporównywalny między trybami i nieczytelny.
-  Względny % jest zrozumiały i stabilny w obrębie zapytania (nie jest
-  jednak miarą trafności bezwzględnej — stąd podpowiedź).
-- **Antytezy (odrzucone):** etykieta na poziomie fragmentu (rozdziału)
-  i etykieta w widoku rozdziału — użytkownik wybrał per werset i tylko
-  lewa kolumna; powrót do usuniętych w CR-21 badge'ów parametrów
-  dopasowania to odrębna funkcja (nie ta zmiana).
-- **Pliki:** `shaping.py` (`ShapedVerse.relevance`, `max_score` w
-  `shape_page`), `service.py` (`max_score` z rankingu), `app.js` +
-  `styles.css` (render małej etykiety % przy referencji wersu,
-  tooltip, bez zmian w `renderChapter`); testy unit, jsdom,
-  acceptance (spójność % między stronami) + checklist manualny.
-- **Kolejność / wersja:** po CR-26 (0.12.0) i CR-27 (0.12.1); CR-28
-  zmienia kontrakt API → **0.13.0**; commit `feat(cr-28): ...`.
 
 ### CR-29 | 2026-12-30 | Usunięcie etykiety „wynik wybrany" z ramki zaznaczonego wersetu
 
