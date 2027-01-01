@@ -585,6 +585,37 @@ test("cr26_search_and_chapter_requests_carry_bible", async () => {
   assert.equal(second.includes("bible=bg1875"), true);
 });
 
+// CR-28: every verse in the results list carries a relative relevance
+// label with a tooltip; the chapter view has none.
+test("cr28_relevance_label_with_tooltip_on_results_only", async () => {
+  const gui = await loadGui([]);
+  const verse = shapedVerse("p1", 1, 1, 3, "tekst", [], 73);
+  gui.window.handleSearchResponse(resultsPayload([resultItem(1, 1, [verse])]));
+
+  const label = gui.document.querySelector(".result .relevance");
+  assert.equal(label.textContent, "73%");
+  assert.equal(label.title.includes("100%"), true);
+
+  // chapter view (right column) stays clean
+  gui.window.handleSearchResponse({
+    status: "ok",
+    type: "chapter_view",
+    chapter: RDZ_1,
+    highlight: 3,
+  });
+  assert.equal(gui.document.querySelectorAll("#chapter-body .relevance").length, 0);
+});
+
+// CR-28: a missing/invalid relevance field renders no label (no "NaN%").
+test("cr28_missing_relevance_renders_no_label", async () => {
+  const gui = await loadGui([]);
+  const verse = shapedVerse("p1", 1, 1, 3, "tekst");
+  delete verse.relevance;
+  gui.window.handleSearchResponse(resultsPayload([resultItem(1, 1, [verse])]));
+
+  assert.equal(gui.document.querySelector(".result .relevance"), null);
+});
+
 // CR-27: the user's option choices survive dokładnie -> formy -> dokładnie.
 test("cr27_user_choice_survives_roundtrip_through_forms_mode", async () => {
   const gui = await loadGui([]);

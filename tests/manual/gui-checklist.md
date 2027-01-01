@@ -27,6 +27,10 @@ Na każdym kroku konsola przeglądarki (F12) ma być czysta — bez błędów.
       — oba pola są aktywne i zachowują wybór użytkownika; wyszukiwanie w
       trybie „formy" nie wysyła parametrów opcji (w Network brak
       `ignore_case`/`ignore_diacritics`).
+- [ ] CR-28: każdy werset listy wyników ma etykietę procentową trafności
+      (najlepszy wynik zapytania = 100 %) z podpowiedzią po najechaniu;
+      widok rozdziału (prawa kolumna) etykiet nie ma; ten sam werset ma
+      ten sam procent na każdej stronie wyników.
 
 ## 2. Klikanie wyników (regresja BUG-1)
 

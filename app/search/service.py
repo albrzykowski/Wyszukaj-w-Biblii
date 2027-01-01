@@ -358,6 +358,10 @@ class SearchService:
                 total_fragments=fragment_count(
                     (hit.payload["book_number"], hit.payload["chapter"]) for hit in verified
                 ),
+                # CR-28: the best VERIFIED hit defines 100 % — an unverified
+                # top-of-ranking hit is not a result and must not dim the
+                # real best hit below 100.
+                max_score=max((hit.score for hit in verified), default=0.0),
             ),
             underline_spans=underline_spans,
             spec=ctx["spec"],

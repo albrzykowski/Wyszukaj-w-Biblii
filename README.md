@@ -137,6 +137,8 @@ HTTP 400.
 
 Podkreślenia dopasowanych słów mają dwa style: pełne (tryb dosłowny)
 i kreskowane (odmieniona forma, dopasowanie po lemacie — CR-12).
+Każdy werset listy wyników ma etykietę względnej trafności w procentach
+(najlepszy wynik danego zapytania = 100 %, CR-28).
 Gdy wyniki zawierają kreskowane podkreślenia, nad listą pojawia się
 legenda, a najechanie kursorem na podkreślony fragment wyjaśnia powód
 trafienia. Liczniki opisują zweryfikowany zbiór trafień (komplet),

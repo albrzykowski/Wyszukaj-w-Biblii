@@ -47,3 +47,8 @@ def test_cr27_disabled_option_rules_exist(css_text: str) -> None:
     # grayed-out label + not-allowed cursor for the label and the checkbox.
     assert re.search(r"\.case-option--disabled\s*\{[^}]*cursor:\s*not-allowed", css_text)
     assert re.search(r"\.case-option input:disabled\s*\{[^}]*cursor:\s*not-allowed", css_text)
+
+
+def test_cr28_relevance_rule_exists(css_text: str) -> None:
+    # jsdom does not apply CSS; guard the CR-28 relevance label styling.
+    assert re.search(r"\.relevance\s*\{[^}]*margin-left:\s*auto", css_text)

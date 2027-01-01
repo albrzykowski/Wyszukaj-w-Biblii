@@ -13,10 +13,10 @@ from app.search.repository import SearchFilters, SearchHit
 from app.search.service import SearchService, build_filters, parse_page
 
 
-def _hit(verse: int, chapter: int = 1, book: int = 1) -> SearchHit:
+def _hit(verse: int, chapter: int = 1, book: int = 1, score: float = 1.0) -> SearchHit:
     return SearchHit(
         point_id=f"p{book}-{chapter}-{verse}",
-        score=1.0,
+        score=score,
         payload={
             "book_number": book,
             "chapter": chapter,
@@ -137,6 +137,32 @@ def test_cr21_verification_filters_ranking_to_true_hits() -> None:
     repo.ranking_hits = [hit]
 
     assert svc.search(query="światłość", match="exact", bible="snp")["status"] == "no_matches"
+
+
+def test_cr28_relevance_is_relative_to_the_best_verified_hit() -> None:
+    svc, repo = _service()
+    repo.ranking_hits = [_hit(1, score=0.5), _hit(2, score=1.0)]
+
+    result = svc.search(query="światło", match="exact", bible="snp")
+
+    verses = [v for item in result["items"] for v in item["verses"]]
+    assert {v["verse"]: v["relevance"] for v in verses} == {1: 50, 2: 100}
+
+
+def test_cr28_unverified_top_of_ranking_does_not_dim_the_best_hit() -> None:
+    # The max comes from the VERIFIED hits: a false positive of the recall
+    # (top score, fails verification) must not push real hits below 100 %.
+    svc, repo = _service()
+    false_positive = _hit(1, score=10.0)
+    false_positive.payload["text"] = "światło"  # exact "światłość" drops it
+    real_hit = _hit(2, score=1.0)
+    real_hit.payload["text"] = "światłość świeci"
+    repo.ranking_hits = [false_positive, real_hit]
+
+    result = svc.search(query="światłość", match="exact", bible="snp")
+
+    verses = [v for item in result["items"] for v in item["verses"]]
+    assert [v["relevance"] for v in verses] == [100]
 
 
 def test_cr26_bible_is_required_without_silent_default() -> None:

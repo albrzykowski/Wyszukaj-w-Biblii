@@ -101,6 +101,11 @@ body {
 .result--selected { background: var(--color-selected-bg); border: 1.5px solid var(--color-accent); padding: 14px 12px; }
 .result-header { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .reference { color: var(--color-accent); font-weight: bold; font-size: 15px; }
+/* CR-28: relative relevance label per verse (best hit of the query = 100%). */
+.relevance {
+  margin-left: auto; color: var(--color-text-muted); font-size: 11px;
+  white-space: nowrap;
+}
 .result p { font-family: var(--font-bible); font-size: 13px; line-height: 1.5; }
 mark { background: transparent; font-weight: 600; }
 mark.full { text-decoration: underline; }

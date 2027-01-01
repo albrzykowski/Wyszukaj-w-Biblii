@@ -217,6 +217,17 @@ function renderResults(data) {
       reference.textContent = verse.reference;
       header.appendChild(reference);
 
+      // CR-28: relative relevance label (best hit of the query = 100%);
+      // guarded against a missing field in a malformed payload.
+      var percent = Number(verse.relevance);
+      if (isFinite(percent)) {
+        var relevance = document.createElement("span");
+        relevance.className = "relevance";
+        relevance.textContent = percent + "%";
+        relevance.title = "względna trafność trafienia; najlepszy wynik tego zapytania = 100%";
+        header.appendChild(relevance);
+      }
+
       // CR-21: no badges — the underline style explains the match reason.
       var text = document.createElement("p");
       text.appendChild(renderUnderlined(verse.text, verse.underlines));

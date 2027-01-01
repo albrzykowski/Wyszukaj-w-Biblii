@@ -35,6 +35,7 @@ class ShapedVerse:
     verse: int
     text: str
     underlines: list[Underline]
+    relevance: int  # CR-28: relative relevance in percent (best hit = 100)
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,7 +80,20 @@ def underlines_for(
     return [Underline(start=s, length=e - s, style=style) for s, e in spans]
 
 
-def shape_verse(hit: SearchHit, underlines: list[Underline]) -> ShapedVerse:
+def relevance_percent(score: float, max_score: float) -> int:
+    """CR-28: relative relevance in percent; the best hit of the query = 100.
+
+    Normalization uses the maximum over the FULL verified ranking (ADR-14),
+    so a verse keeps the same percentage on every page; at the CR-17 depth
+    cap the maximum of the fetched depth is the denominator. A degenerate
+    all-zero maximum maps to 0 (no ranking information).
+    """
+    if max_score <= 0:
+        return 0
+    return round(100 * score / max_score)
+
+
+def shape_verse(hit: SearchHit, underlines: list[Underline], relevance: int) -> ShapedVerse:
     payload = hit.payload
     return ShapedVerse(
         point_id=hit.point_id,
@@ -89,6 +103,7 @@ def shape_verse(hit: SearchHit, underlines: list[Underline]) -> ShapedVerse:
         verse=int(payload.get("verse", 0)),
         text=str(payload.get("text", "")),
         underlines=underlines,
+        relevance=relevance,
     )
 
 
@@ -149,6 +164,7 @@ class PageMeta:
     results_per_page: int
     total_verses: int
     total_fragments: int
+    max_score: float  # CR-28: best score of the full verified ranking
 
 
 def shape_page(
@@ -161,7 +177,11 @@ def shape_page(
 ) -> dict[str, Any]:
     """Build the D-S-1 `results` payload for one page of hits."""
     verses = [
-        shape_verse(hit, underlines_for(underline_spans.get(hit.point_id, []), spec))
+        shape_verse(
+            hit,
+            underlines_for(underline_spans.get(hit.point_id, []), spec),
+            relevance_percent(hit.score, meta.max_score),
+        )
         for hit in hits
     ]
     fragments = group_fragments(verses, continued_chapters=continued_chapters)

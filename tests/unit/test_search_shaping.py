@@ -16,6 +16,7 @@ from app.search.shaping import (
     format_hit_count,
     fragment_count,
     group_fragments,
+    relevance_percent,
     shape_page,
     shape_verse,
     total_pages,
@@ -30,10 +31,11 @@ def _hit(
     chapter: int = 1,
     verse: int = 1,
     text: str = "Bóg stworzył światłość",
+    score: float = 1.0,
 ):
     return SearchHit(
         point_id=point_id,
-        score=1.0,
+        score=score,
         payload={
             "book_number": book_number,
             "chapter": chapter,
@@ -67,11 +69,12 @@ def test_cr21_underlines_dashed_for_forms_modes() -> None:
 
 def test_cr21_shape_verse_carries_underlines_no_badge() -> None:
     verse = shape_verse(
-        _hit("p1", text="Bóg jest światłem"), underlines_for([(9, 17)], _spec("exact"))
+        _hit("p1", text="Bóg jest światłem"), underlines_for([(9, 17)], _spec("exact")), 100
     )
 
     assert not hasattr(verse, "badge")  # CR-21: badges are gone
     assert [(u.start, u.length, u.style) for u in verse.underlines] == [(9, 8, "full")]
+    assert verse.relevance == 100
 
 
 def test_bug10_group_fragments_merges_interleaved_chapters() -> None:
@@ -82,7 +85,7 @@ def test_bug10_group_fragments_merges_interleaved_chapters() -> None:
         _hit("p2", book_number=2, chapter=1, verse=20),
         _hit("p3", book_number=1, chapter=1, verse=27),
     ]
-    verses = [shape_verse(h, underlines_for([], _spec())) for h in hits]
+    verses = [shape_verse(h, underlines_for([], _spec()), 100) for h in hits]
 
     fragments = group_fragments(verses)
 
@@ -101,13 +104,13 @@ def test_bug10_cd_marks_chapter_with_hits_on_previous_page() -> None:
         _hit("p2", book_number=2, chapter=1, verse=20),
         _hit("p3", book_number=1, chapter=1, verse=27),
     ]
-    verses_p1 = [shape_verse(h, underlines_for([], _spec())) for h in hits_p1]
+    verses_p1 = [shape_verse(h, underlines_for([], _spec()), 100) for h in hits_p1]
     fragments_p1 = group_fragments(verses_p1)
     assert all(not f.continued for f in fragments_p1)
 
     # page 2: Rdz 1 continues -> "cd." on the page-2 fragment
     hits_p2 = [_hit("p4", book_number=1, chapter=1, verse=6)]
-    verses_p2 = [shape_verse(h, underlines_for([], _spec())) for h in hits_p2]
+    verses_p2 = [shape_verse(h, underlines_for([], _spec()), 100) for h in hits_p2]
     fragments_p2 = group_fragments(
         verses_p2,
         continued_chapters=frozenset(
@@ -126,7 +129,7 @@ def test_ws7_grouping_preserves_rank_order() -> None:
         _hit("p3", chapter=2, verse=4),
     ]
     fragments = group_fragments(
-        [shape_verse(h, underlines_for([], _spec())) for h in hits]
+        [shape_verse(h, underlines_for([], _spec()), 100) for h in hits]
     )
 
     assert [(f.book_abbr, f.chapter, f.hit_count) for f in fragments] == [
@@ -142,7 +145,7 @@ def test_ws7_grouping_preserves_rank_order() -> None:
 def test_ws7_continuation_marker_on_next_page_fragment() -> None:
     hits = [_hit("p26", chapter=1, verse=10), _hit("p27", chapter=2, verse=1)]
     fragments = group_fragments(
-        [shape_verse(h, underlines_for([], _spec())) for h in hits],
+        [shape_verse(h, underlines_for([], _spec()), 100) for h in hits],
         continued_chapters=frozenset({(1, 1)}),
     )
 
@@ -187,7 +190,7 @@ def test_ds1_shape_page_has_items_counts_and_paging() -> None:
     hits = [_hit("p1", verse=1, text="Bóg stworzył"), _hit("p2", verse=2, text="i światłość")]
     page = shape_page(
         hits,
-        meta=PageMeta(2, 25, 51, 7),
+        meta=PageMeta(2, 25, 51, 7, 1.0),
         underline_spans={"p1": [(0, 3)]},
         spec=_spec("exact"),
         continued_chapters=frozenset({(1, 1)}),
@@ -208,7 +211,7 @@ def test_ds1_shape_page_has_items_counts_and_paging() -> None:
 def test_cr17_counts_capped_flag_only_at_depth_boundary() -> None:
     page = shape_page(
         [_hit("p1")],
-        meta=PageMeta(1, 25, FRAGMENT_COUNT_DEPTH, 300),
+        meta=PageMeta(1, 25, FRAGMENT_COUNT_DEPTH, 300, 1.0),
         underline_spans={},
         spec=_spec(),
     )
@@ -218,8 +221,52 @@ def test_cr17_counts_capped_flag_only_at_depth_boundary() -> None:
 
     uncapped = shape_page(
         [_hit("p1")],
-        meta=PageMeta(1, 25, FRAGMENT_COUNT_DEPTH - 1, 300),
+        meta=PageMeta(1, 25, FRAGMENT_COUNT_DEPTH - 1, 300, 1.0),
         underline_spans={},
         spec=_spec(),
     )
     assert "counts_capped" not in uncapped
+
+
+def test_cr28_relevance_percent_formula_and_degenerate_guard() -> None:
+    assert relevance_percent(0.06, 0.06) == 100  # best hit
+    assert relevance_percent(0.03, 0.06) == 50
+    assert relevance_percent(0.033, 0.09) == 37  # round(), not floor
+    assert relevance_percent(1.0, 0.0) == 0  # degenerate: no ranking info
+    assert relevance_percent(0.0, 0.0) == 0
+
+
+def test_cr28_shape_page_adds_relevance_to_every_verse() -> None:
+    hits = [_hit("p1", verse=1, score=1.0), _hit("p2", verse=2, score=0.5)]
+    page = shape_page(
+        hits,
+        meta=PageMeta(1, 25, 2, 1, 1.0),
+        underline_spans={},
+        spec=_spec(),
+    )
+
+    verses = [v for item in page["items"] for v in item["verses"]]
+    assert [v["relevance"] for v in verses] == [100, 50]
+
+
+def test_cr28_same_score_same_percent_on_every_page() -> None:
+    # Normalization uses the FULL-ranking max (passed via PageMeta), not the
+    # page slice: the same verse keeps its percentage across pages.
+    first_page = shape_page(
+        [_hit("p1", verse=1, score=0.5)],
+        meta=PageMeta(1, 1, 2, 2, 1.0),
+        underline_spans={},
+        spec=_spec(),
+    )
+    last_page = shape_page(
+        [_hit("p2", verse=2, score=0.5)],
+        meta=PageMeta(2, 1, 2, 2, 1.0),
+        underline_spans={},
+        spec=_spec(),
+    )
+
+    assert (
+        first_page["items"][0]["verses"][0]["relevance"]
+        == last_page["items"][0]["verses"][0]["relevance"]
+        == 50
+    )

@@ -303,3 +303,36 @@ def test_cr19_mode_parameter_rejected_with_http_400(server) -> None:
     assert excinfo.value.code == 400
     body = json.loads(excinfo.value.read().decode("utf-8"))
     assert body["status"] == "bad_request"
+
+
+def _collect_relevances(result: dict[str, Any], seen: dict[str, int]) -> int:
+    """CR-28 helper: collect per-verse relevance; returns the page maximum."""
+    page_max = 0
+    for item in result["items"]:
+        for verse in item["verses"]:
+            relevance = verse["relevance"]
+            assert isinstance(relevance, int)
+            assert 0 <= relevance <= 100
+            # the same verse keeps its percentage on every page
+            if verse["reference"] in seen:
+                assert seen[verse["reference"]] == relevance
+            seen[verse["reference"]] = relevance
+            page_max = max(page_max, relevance)
+    return page_max
+
+
+def test_cr28_relevance_consistent_across_pages_and_max_is_100(server) -> None:
+    seen: dict[str, int] = {}
+    max_seen = 0
+    page = 1
+    while True:
+        result = _get(server["base"], "/api/search", q="Bóg", match="exact", page=page)
+        if result["status"] != "ok":
+            break
+        max_seen = max(max_seen, _collect_relevances(result, seen))
+        if page >= result["paging"]["total_pages"]:
+            break
+        page += 1
+
+    assert len(seen) >= 2  # the query spans pages (PER_PAGE=7)
+    assert max_seen == 100  # the best hit of the query = 100 %
