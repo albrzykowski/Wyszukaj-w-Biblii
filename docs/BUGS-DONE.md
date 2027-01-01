@@ -24,6 +24,7 @@ Statusy i zasada zmiany statusu: patrz `AGENTS.md` („Register statuses").
 | BUG-9 | Pełny load pada na finalnym upsercie (limit 32 MB) | NAPRAWIONY |
 | BUG-10 | Fragmenty rozdziałów rozbite przy przeplatanym rankingu (W-S-7) | NAPRAWIONY (`9d50c9b`) |
 | BUG-11 | Pusty wektor zapytania anuluje działający recall (krótkie słowa) | NAPRAWIONY |
+| BUG-12 | Porównanie: pusta lista rozdziałów do czasu zmiany księgi; „Pokaż” czysto nic nie robi | NAPRAWIONY (2027-01-01) |
 
 ## BUG-1 | 2026-12-27 | Klik w wynik z innej księgi nie przeładowuje rozdziału
 
@@ -255,3 +256,26 @@ Statusy i zasada zmiany statusu: patrz `AGENTS.md` („Register statuses").
   `ignore_case` → 6; „ja" → Wj 2,9; „Bóg" i `forms`/`ignore_diacritics`
   bez regresji; bramki unit + acceptance + ruff przechodzą.
 
+## BUG-12 | 2027-01-01 | Porównanie: pusta lista rozdziałów do czasu zmiany księgi; „Pokaż” czysto nic nie robi
+
+- **Status:** NAPRAWIONY (2027-01-01). Zgłoszone przez użytkownika podczas
+  testów CR-32 („I can't select chapter number - the list is empty”). Błąd w
+  implementacji (`app/search/static/compare.js`), nie w specyfikacji.
+- **Objaw:** na `compare.html` po otwarciu strony lista rozdziałów jest
+  pusta, mimo że lista ksiąg jest wypełniona i pierwsza księga (Rdz) jest
+  domyślnie zaznaczona. Klik „Pokaż” nie daje żadnej reakcji — brak tabeli
+  i brak komunikatu.
+- **Przyczyna:**
+  1. `fillChapterSelect` wywoływany był wyłącznie w obsłudze zdarzenia
+     `change` selektu księgi oraz w `applyUrlState` (odtworzenie z URL-a).
+     Po załadowaniu listy ksiąg przeglądarka sama zaznacza pierwszą opcję
+     bez zdarzenia `change`, więc lista rozdziałów nie powstawała.
+  2. Guard w obsłudze „Pokaż” kończył się cichym `return` — naruszenie
+     zasady „no silent failures” (AGENTS.md, GUI rules).
+- **Naprawa:** inicjalizacja `state.book` + `fillChapterSelect` po
+  `loadBooksForCompare` (lista gotowa od razu); komunikaty zamiast cichego
+  `return` („Wybierz księgę i rozdział.” / „Wybierz dwa przekłady.”);
+  regresyjne testy jsdom w `tests/ui/compare.test.js`
+  (`bug9_chapter_list_ready_on_load_and_submit_works`,
+  `bug9_incomplete_selection_shows_message_no_request`); punkt w checklist
+  (sekcja 9).

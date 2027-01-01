@@ -42,6 +42,12 @@ function loadBooksForCompare() {
     if (data.status !== "ok") return;
     state.books = data.books || [];
     fillBookSelect($("book-select"), state.books);
+    // BUG-9: the browser selects the first book WITHOUT a change event,
+    // so the chapter list must be built here, not only in the handler.
+    if (!state.book && state.books.length > 0) {
+      state.book = String(state.books[0].number);
+      fillChapterSelect(state.book, null);
+    }
   });
 }
 
@@ -223,8 +229,15 @@ function bindEvents() {
   $("compare-form").addEventListener("submit", function (event) {
     event.preventDefault();
     // CR-24: the selection is confirmed explicitly with "Pokaż".
-    if (!$("bible1").value || !$("bible2").value) return;
-    if (!$("book-select").value || !$("chapter-select").value) return;
+    // BUG-9: an incomplete selection shows a message, never a silent no-op.
+    if (!$("book-select").value || !$("chapter-select").value) {
+      showStatus("Wybierz księgę i rozdział.");
+      return;
+    }
+    if (!$("bible1").value || !$("bible2").value) {
+      showStatus("Wybierz dwa przekłady.");
+      return;
+    }
     state.bible1 = $("bible1").value;
     state.bible2 = $("bible2").value;
     state.book = $("book-select").value;

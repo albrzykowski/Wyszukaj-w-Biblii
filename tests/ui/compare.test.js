@@ -175,3 +175,44 @@ test("cr32_error_keeps_table_and_shows_message", async () => {
   assert.equal(gui.document.getElementById("compare-status-message").textContent.length > 0, true);
   assert.equal(gui.document.querySelectorAll("#compare-body tr").length, 3); // preserved
 });
+
+// 7. BUG-9 regression: the chapter list is ready right after the page loads
+//    (the browser selects the first book without a change event) and
+//    "Pokaż" works without touching the book select.
+test("bug9_chapter_list_ready_on_load_and_submit_works", async () => {
+  const gui = await loadCompareGui([{ status: 200, json: comparePayload() }]);
+
+  const chapters = gui.document.getElementById("chapter-select");
+  assert.equal(chapters.options.length, 2); // Rdz: chapters: 2 in the fixture
+  assert.equal(gui.window.state.book, "1");
+  assert.equal(chapters.value, "1"); // first chapter preselected
+
+  gui.document.getElementById("compare-button").dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(gui.calls.filter((c) => c.includes("/api/compare")).length, 1);
+  assert.equal(gui.document.querySelectorAll("#compare-body tr").length, 3);
+});
+
+// BUG-9: an incomplete selection shows a message — never a silent no-op.
+test("bug9_incomplete_selection_shows_message_no_request", async () => {
+  const gui = await loadCompareGui([]); // no compare response queued
+
+  // clear the chapter select to simulate "no chapter chosen"
+  gui.document.getElementById("chapter-select").textContent = "";
+  gui.document.getElementById("chapter-select").value = "";
+  gui.document.getElementById("book-select").value = "";
+  gui.document.getElementById("compare-button").dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(gui.document.getElementById("compare-status").hidden, false);
+  assert.equal(
+    gui.document.getElementById("compare-status-message").textContent,
+    "Wybierz księgę i rozdział."
+  );
+  assert.equal(gui.calls.filter((c) => c.includes("/api/compare")).length, 0);
+});

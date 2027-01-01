@@ -57,7 +57,8 @@ class _FakeEmbedder:
         return text
 
     def embed_query(self, text: str) -> QueryVectors:
-        return QueryVectors(text, {"indices": [], "values": []}, {"indices": [], "values": []}, text)
+        empty = {"indices": [], "values": []}
+        return QueryVectors(text, empty, dict(empty), text)
 
 
 def _service() -> tuple[SearchService, _FakeRepo]:

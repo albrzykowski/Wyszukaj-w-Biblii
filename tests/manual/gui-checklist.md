@@ -122,6 +122,9 @@ Na każdym kroku konsola przeglądarki (F12) ma być czysta — bez błędów.
 - [ ] Werset obecny tylko w jednym przekładzie ma „— brak —" po drugiej
       stronie; brak znaczników różnic.
 - [ ] Zmiana wyboru NIE odświeża tabeli (CR-24) — dopiero „Pokaż".
+- [ ] BUG-9: zaraz po otwarciu strony lista rozdziałów jest wypełniona
+      dla domyślnej księgi; „Pokaż" bez wyboru pokazuje komunikat
+      („Wybierz księgę i rozdział."), nie milczy.
 - [ ] Adres po „Pokaż" zawiera `bible1/bible2/book/chapter`; otwarcie
       go w nowej karcie odtwarza porównanie; Wstecz wraca.
 - [ ] Zatrzymaj bazę i spróbuj porównania — komunikat błędu, tabela

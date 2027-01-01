@@ -134,7 +134,9 @@ class _StubService:
     def compare(
         self, *, bible1: str | None, bible2: str | None, book: int | str, chapter: int | str
     ) -> dict[str, Any]:
-        self.compare_calls.append({"bible1": bible1, "bible2": bible2, "book": book, "chapter": chapter})
+        self.compare_calls.append(
+            {"bible1": bible1, "bible2": bible2, "book": book, "chapter": chapter}
+        )
         self._validate_bible({"bible": bible1})
         self._validate_bible({"bible": bible2})
         if not str(book).isdigit() or not str(chapter).isdigit():
@@ -399,7 +401,9 @@ def test_issue5_page_links_an_inline_favicon(tmp_path: Path) -> None:
 def test_cr32_compare_endpoint_passes_params(tmp_path: Path) -> None:
     app, service = _app(tmp_path)
 
-    status, headers, body = _get(app, "/api/compare", bible1="snp", bible2="bg1875", book=1, chapter=1)
+    status, headers, body = _get(
+        app, "/api/compare", bible1="snp", bible2="bg1875", book=1, chapter=1
+    )
 
     assert status == "200 OK"
     assert "application/json" in headers["Content-Type"]
@@ -410,7 +414,7 @@ def test_cr32_compare_endpoint_passes_params(tmp_path: Path) -> None:
 
 
 def test_cr32_compare_invalid_params_return_http_400(tmp_path: Path) -> None:
-    app, service = _app(tmp_path)
+    app, _service = _app(tmp_path)
 
     for params in (
         {"bible2": "bg1875", "book": 1, "chapter": 1},  # bible1 missing

@@ -15,6 +15,7 @@ Statusy i zasada zmiany statusu: patrz `AGENTS.md` („Register statuses").
 | ID | Tytuł | Status |
 |-----|-------|--------|
 | BUG-8 | Korpus SNP 2018 nie zawiera treści Jl 3:6-21 (hebr. Jl 4) | NOWY |
+| BUG-13 | Porównanie: link „Szukaj” prowadzi do /index.html → 404 | NOWY |
 
 ## BUG-8 | 2026-12-28 | Korpus SNP 2018 nie zawiera treści Jl 3:6-21 (hebr. Jl 4)
 
@@ -51,3 +52,23 @@ Statusy i zasada zmiany statusu: patrz `AGENTS.md` („Register statuses").
 - **Dalsze kroki (po weryfikacji):** poprawiony plik źródłowy → pełny
   `python -m app.load --force`; do tego czasu wyszukiwanie w Jl zwraca
   niepełny rozdział 3.
+
+## BUG-13 | 2027-01-01 | Porównanie: link „Szukaj” prowadzi do /index.html → 404
+
+- **Status:** NOWY (2027-01-01). Zgłoszone przez użytkownika podczas testów
+  CR-32 („http://localhost:8080/index.html?q=...&match=forms - 404”). Błąd w
+  implementacji (`app/search/static/compare.js` + brak trasy w `api.py`).
+- **Objaw:** klik „Szukaj” na `compare.html` prowadzi do
+  `/index.html?<query string>` i kończy się 404; to samo przy ręcznym
+  wpisaniu `/index.html`.
+- **Przyczyna:** `restoreSearchLink()` ustawia href `/index.html` + zapisany
+  query string (sessionStorage; mechanizm CR-31/32 przekazuje stan
+  poprawnie), ale serwer obsługuje stronę wyszukiwania wyłącznie pod `/`
+  (brak trasy `/index.html`).
+- **Oczekiwanie:** link „Szukaj” wraca na działający adres strony
+  wyszukiwania z zachowanym query string (auto-search odtwarza wyniki);
+  adres `/index.html` też działa (symetria z `/compare.html`).
+- **Naprawa (plan: `bug12-compare-chapter-list.md` poza repo):** href na `/`
+  w `compare.js`; dodatkowa trasa `GET /index.html` w `api.py` (obronna);
+  testy: jsdom (href) + unit API (200 + no-cache). Po naprawie: status
+  NAPRAWIONY, sekcja do `BUGS-DONE.md`.
