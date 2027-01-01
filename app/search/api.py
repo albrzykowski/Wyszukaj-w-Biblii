@@ -160,6 +160,17 @@ def _server_error(error: Any) -> str:
     return _respond({"status": "error", "message": DB_ERROR_MESSAGE}, status=500)
 
 
+def _register_page_routes(app: Any, root: str) -> None:
+    # Pages: extensionless addresses (CR-36); the *.html routes are gone
+    # (development phase: no redirects, no backward compatibility).
+    # CR-37: /bibles and /help are English info pages.
+    app.get("/")(_static_handler(root, "index.html"))
+    app.get("/compare")(_static_handler(root, "compare.html"))
+    app.get("/bibles")(_static_handler(root, "bibles.html"))
+    app.get("/help")(_static_handler(root, "help.html"))
+    app.get("/static/<filename>")(_static_handler(root))
+
+
 def _register_routes(
     app: Any, service: SearchService, cfg: SearchConfig, root: str
 ) -> None:
@@ -168,11 +179,7 @@ def _register_routes(
     app.get("/api/books")(_books_handler(service))
     app.get("/api/bibles")(_bibles_handler(service))
     app.get("/api/compare")(_compare_handler(service))
-    app.get("/")(_static_handler(root, "index.html"))
-    # CR-36: extensionless page addresses; the *.html routes are gone
-    # (development phase: no redirects, no backward compatibility).
-    app.get("/compare")(_static_handler(root, "compare.html"))
-    app.get("/static/<filename>")(_static_handler(root))
+    _register_page_routes(app, root)
     app.error(500)(_server_error)
 
 

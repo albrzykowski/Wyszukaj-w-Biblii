@@ -100,6 +100,15 @@ class App {
 
   // ---- Search page: observable state -------------------------------------
 
+  // CR-37: info-page navigation links (static chrome).
+  get helpLink() {
+    return this.document.querySelector('a[href="/help"]');
+  }
+
+  get biblesLink() {
+    return this.document.querySelector('a[href="/bibles"]');
+  }
+
   get queryValue() {
     return this.document.getElementById("query-input").value;
   }
@@ -310,6 +319,15 @@ class CompareApp {
     return this.document.getElementById("nav-search").getAttribute("href");
   }
 
+  // CR-37: the Bibles page is linked from the compare page; Help is not.
+  get biblesLink() {
+    return this.document.querySelector('a[href="/bibles"]');
+  }
+
+  get helpLink() {
+    return this.document.querySelector('a[href="/help"]');
+  }
+
   get url() {
     return this.window.location.href;
   }
@@ -319,4 +337,30 @@ class CompareApp {
   }
 }
 
-module.exports = { App, CompareApp };
+// CR-37: the info pages (/bibles, /help) are static content — the only
+// observable state is the heading and the navigation links.
+class InfoPage {
+  constructor(window) {
+    this.window = window;
+    this.document = window.document;
+  }
+
+  async open() {
+    await flush(this.window);
+  }
+
+  get heading() {
+    const h1 = this.document.querySelector("h1");
+    return h1 ? h1.textContent : null;
+  }
+
+  get sections() {
+    return [...this.document.querySelectorAll("h2")].map((h) => h.textContent);
+  }
+
+  linkTo(path) {
+    return this.document.querySelector('a[href="' + path + '"]');
+  }
+}
+
+module.exports = { App, CompareApp, InfoPage };

@@ -10,7 +10,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { JSDOM } = require("jsdom");
 
-const { App, CompareApp } = require("./app");
+const { App, CompareApp, InfoPage } = require("./app");
 const { flush } = require("./flush");
 const STATIC_DIR = path.resolve(__dirname, "..", "..", "..", "app", "search", "static");
 
@@ -51,7 +51,12 @@ async function openPage({
   }
   await flush(window);
   // The page object matches the page: the comparison page gets CompareApp.
-  const app = file === "compare.html" ? new CompareApp(window) : new App(window);
+  const app =
+    file === "compare.html"
+      ? new CompareApp(window)
+      : file === "bibles.html" || file === "help.html"
+        ? new InfoPage(window)
+        : new App(window);
   return { window, document: window.document, app, flush: () => flush(window) };
 }
 

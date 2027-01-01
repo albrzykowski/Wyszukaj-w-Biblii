@@ -129,3 +129,14 @@ Na każdym kroku konsola przeglądarki (F12) ma być czysta — bez błędów.
       go w nowej karcie odtwarza porównanie; Wstecz wraca.
 - [ ] Zatrzymaj bazę i spróbuj porównania — komunikat błędu, tabela
       zostaje; po uruchomieniu bazy „Pokaż" działa.
+
+## 10. Strony informacyjne (CR-37)
+
+- [ ] Strona wyszukiwania ma odnośniki „Bibles" i „Help"; strona
+      porównania — tylko „Bibles" (bez „Help").
+- [ ] „Bibles" otwiera stronę `/bibles` po angielsku: tabela główna
+      (9 przekładów), metadane modułów (Details), uwagi i przypisy.
+- [ ] „Help" otwiera stronę `/help` po angielsku: tryby, operatory
+      AND/OR/NOT, opcje, przeglądanie, stronicowanie, porównanie.
+- [ ] Nawigacja działa w obie strony (Search/Porównaj z obu stron
+      informacyjnych); adresy bez rozszerzeń (CR-36).

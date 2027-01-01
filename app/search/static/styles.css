@@ -171,3 +171,23 @@ mark { background: transparent; font-weight: 600; text-decoration: underline; }
    intentionally NOT reproduced here — it covered the verse text below;
    the frame + background are the selection indicator (see docs CR-29). */
 .footer-note { color: var(--color-text-muted); font-size: 11px; margin-top: 8px; }
+
+/* ===== Info pages (/bibles, /help) — CR-37 ===== */
+.content-page { max-width: 980px; margin: 0 auto; }
+.content-card { padding: 24px 32px; }
+.content-card h1 { font-size: 22px; margin: 0 0 12px; }
+.content-card h2 { font-size: 16px; margin: 22px 0 8px; }
+.content-card p, .content-card li { line-height: 1.55; }
+.content-card code {
+  background: var(--color-bg); border: 1px solid var(--color-border);
+  border-radius: 4px; padding: 0 4px; font-size: 12px;
+}
+.table-scroll { overflow-x: auto; }
+.info-table { border-collapse: collapse; width: 100%; font-size: 12px; margin: 10px 0; }
+.info-table th, .info-table td {
+  border: 1px solid var(--color-border); padding: 6px 8px;
+  text-align: left; vertical-align: top;
+}
+.info-table th { background: var(--color-bg); }
+.footnotes { font-size: 12px; color: var(--color-text-muted); }
+.info-notes { font-size: 13px; color: var(--color-text-muted); }

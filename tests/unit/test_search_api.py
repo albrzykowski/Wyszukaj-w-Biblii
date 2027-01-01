@@ -245,6 +245,20 @@ def test_cr36_extensionless_pages_and_dead_html_routes(tmp_path: Path) -> None:
     assert status == "404 Not Found"
 
 
+def test_cr37_info_pages_served_extensionless(tmp_path: Path) -> None:
+    # CR-37: the English info pages live at /bibles and /help (no-cache
+    # like every page).
+    (tmp_path / "bibles.html").write_text("<html>Translations</html>", encoding="utf-8")
+    (tmp_path / "help.html").write_text("<html>How to search</html>", encoding="utf-8")
+    app, _ = _app(tmp_path)
+
+    for path, marker in [("/bibles", b"Translations"), ("/help", b"How to search")]:
+        status, headers, body = _get(app, path)
+        assert status == "200 OK"
+        assert marker in body
+        assert headers.get("Cache-Control") == "no-cache"
+
+
 def test_books_endpoint_serves_book_table(tmp_path: Path) -> None:
     app, _service = _app(tmp_path)
 

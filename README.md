@@ -140,6 +140,14 @@ Parametry programu (m.in. liczba wyników na jedną stronę) można zmienić
 w pliku `config/search.toml`. Wyszukiwanie uwzględniające sens słów
 (a nie tylko ich formę) jest obecnie tymczasowo wyłączone.
 
+Strony informacyjne (po angielsku, CR-37):
+
+- `/help` — instrukcja wyszukiwania dla użytkownika nietechnicznego
+  (odnośnik „Help" na stronie wyszukiwania),
+- `/bibles` — lista dostępnych przekładów z metadanymi modułów
+  (odnośnik „Bibles" na stronie wyszukiwania i porównania; angielska
+  wersja treści `BIBLES.md`).
+
 ## Użycie: porównanie przekładów
 
 Otwórz odnośnik „Porównaj" (obok „Szukaj") albo adres
