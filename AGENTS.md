@@ -66,6 +66,16 @@ TODO/DONE and refresh both indices; never edit the content of a BUG/CR section.
   stay as-is; `README.md` is exempt by user decision; historical
   measurements and bug reports that quote corpus content as their
   subject matter stay untouched.
+- Full-corpus uploads are done ONLY by the human, or by the agent on an
+  explicit, unambiguous instruction to load a FULL corpus. During development
+  ALWAYS use the small corpora (`data/*-book1-2-ch1-2.xml`,
+  `tests/fixtures/bible_small.xml`): a full load takes tens of minutes and
+  REPLACES the target collection (all-or-nothing rebuild), so an accidental
+  full or small-file run against the wrong collection destroys its data
+  (this happened: `bible_snp` was clobbered to 103 verses by an unguarded
+  small-file run on 2026-12-28/29). Loading a subset into a collection is
+  still a rebuild of that collection — pick the target deliberately
+  (`--bible=<id>` is mandatory since CR-26).
 - No new dependencies/libraries without explicit permission. When asking to add a dependency, include its license. Allowed: MIT, Apache-2.0, MPL, GPL/LGPL/AGPL (and GPL derivatives).
 - Git: Conventional Commits + SemVer; never commit or push without explicit permission.
 - Change Requests (CRs) live in `docs/CHANGE-REQUESTS-TODO.md` (pending) and `docs/CHANGE-REQUESTS-DONE.md` (implemented/reverted), one section per CR, appended by the user. Plan and implement each CR as separate work from the base spec: its own plan (separate plan file, S0-style approvals incl. dependency licenses), its own full cycle (tests/implementation -> static analysis + tests -> dialectical review -> refactor -> static analysis + tests), and its own commits referencing the CR ID (e.g. `feat(cr-1): ...`). Never mix CR work into base-spec steps, tests, or commits.
