@@ -83,6 +83,32 @@ body {
 }
 .result-count { color: var(--color-text-muted); margin-left: auto; }
 
+/* ===== PAGE NAV (CR-32) ===== */
+.page-nav { display: flex; gap: 10px; align-items: center; font-size: 15px; }
+.page-nav-link { color: var(--color-accent); text-decoration: none; font-weight: bold; }
+.page-nav-link:hover { text-decoration: underline; }
+.page-nav-link--active { color: var(--color-text); cursor: default; }
+.page-nav-link--active:hover { text-decoration: none; }
+.page-nav-sep { color: var(--color-text-muted); }
+
+/* ===== COMPARE PAGE (CR-32) ===== */
+.compare-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.compare { padding: 16px 20px; }
+.compare h2 { font-size: 16px; margin-bottom: 10px; }
+.compare-table { width: 100%; border-collapse: collapse; }
+.compare-table th {
+  text-align: left; font-size: 13px; color: var(--color-text-muted);
+  padding: 6px 8px; border-bottom: 2px solid var(--color-border);
+}
+.compare-table td { padding: 6px 8px; border-bottom: 1px solid var(--color-border); vertical-align: top; }
+.compare-table td.verse-number { color: var(--color-accent); font-weight: bold; width: 40px; }
+.compare-table td.verse-text {
+  font-family: var(--font-bible); font-size: 14px; line-height: 1.6; width: 45%;
+}
+.compare-table td.missing {
+  color: var(--color-text-muted); font-style: italic; font-size: 12px;
+}
+
 /* ===== STATUS (legend / messages) ===== */
 .status {
   background: var(--color-card); border: 1px solid var(--color-border);

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Porównanie przekładów — Wyszukiwarka Biblijna</title>
+  <!-- Same inline icon as the search page (no /favicon.ico request). -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2334558b'/%3E%3Ctext x='8' y='12' font-size='10' text-anchor='middle' fill='white' font-family='Georgia' %3E%E2%9C%9D%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <main class="layout">
+
+    <header class="header">
+      <div class="logo">Wyszukiwarka Biblijna <small>porównanie przekładów</small></div>
+      <!-- CR-32: static navigation on both pages; the "Szukaj" link gets
+           the saved search query string back (CR-31 state, see compare.js). -->
+      <nav class="page-nav" aria-label="Strony">
+        <a href="/index.html" class="page-nav-link" id="nav-search">Szukaj</a>
+        <span class="page-nav-sep">|</span>
+        <a href="/compare.html" class="page-nav-link page-nav-link--active">Porównaj</a>
+      </nav>
+    </header>
+
+    <!-- CR-32: exactly two translations, then book and chapter; the search
+         is confirmed explicitly with "Pokaż" (CR-24). -->
+    <form class="compare-controls" id="compare-form">
+      <select class="pill" id="bible1" aria-label="Pierwszy przekład"></select>
+      <select class="pill" id="bible2" aria-label="Drugi przekład"></select>
+      <select class="pill" id="book-select" aria-label="Księga"></select>
+      <select class="pill" id="chapter-select" aria-label="Rozdział"></select>
+      <button type="submit" id="compare-button" class="search-button">Pokaż</button>
+    </form>
+
+    <!-- Status area: errors + empty-chapter info (W-S-12 pattern). -->
+    <div class="status" id="compare-status" hidden>
+      <p class="status-message" id="compare-status-message"></p>
+    </div>
+
+    <section class="card compare" aria-label="Porównanie wersetów">
+      <h2 id="compare-title">Porównanie</h2>
+      <p class="footer-note" id="compare-hint">
+        Wybierz dwa przekłady, księgę i rozdział, następnie „Pokaż”.
+      </p>
+      <!-- BUG-1 rule: only the table BODY is wiped on re-render; the
+           static chrome (title, hint, headers) lives outside it. -->
+      <table class="compare-table" hidden id="compare-table">
+        <thead>
+          <tr>
+            <th>Wers</th>
+            <th id="head1"></th>
+            <th id="head2"></th>
+          </tr>
+        </thead>
+        <tbody id="compare-body"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="/static/common.js"></script>
+  <script src="/static/compare.js"></script>
+</body>
+</html>

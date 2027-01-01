@@ -142,10 +142,12 @@ def test_cr26_bibles_endpoint_lists_the_registry(api_app) -> None:
     result = _get_json(api_app, "/api/bibles")
 
     assert result["status"] == "ok"
-    assert result["bibles"] == [
-        {"id": "snp", "name": "Biblia SNP 2018"},
-        {"id": "bg1875", "name": "Biblia Gdańska 1875"},
+    # CR-32: the registry lists all nine bibles (snp first)
+    assert [bible["id"] for bible in result["bibles"]] == [
+        "snp", "bg1875", "wujek1599", "poznanska", "tysiaclecia",
+        "warszawska", "warszawsko-praska", "nbg", "pubg",
     ]
+    assert result["bibles"][0] == {"id": "snp", "name": "Biblia SNP 2018"}
 
 
 def test_cr26_load_puts_bible_id_in_every_payload(api_app) -> None:

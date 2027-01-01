@@ -37,9 +37,7 @@ var state = {
 
 // ---- Helpers -------------------------------------------------------------
 
-function $(id) {
-  return document.getElementById(id);
-}
+// $ and fetchJson live in common.js (CR-32: shared with the compare page).
 
 function verseId(book, chapter, verse) {
   return "b" + book + "-c" + chapter + "-v" + verse;
@@ -47,31 +45,7 @@ function verseId(book, chapter, verse) {
 
 // ---- API -----------------------------------------------------------------
 
-var SERVER_ERROR_MESSAGE = "Baza danych jest niedostępna. Spróbuj ponownie.";
-
-// Never rejects: network failures and bad payloads come back as the
-// "error" application state so every caller can show them (W-S-12).
-function fetchJson(url) {
-  return fetch(url)
-    .then(function (response) {
-      if (response.status >= 400) {
-        // Invalid request (400, ISSUE-1/3/4) or server crash (500): both
-        // surface as the "error" state with the server's message.
-        return response
-          .json()
-          .catch(function () {
-            return null;
-          })
-          .then(function (body) {
-            return { status: "error", message: (body && body.message) || SERVER_ERROR_MESSAGE };
-          });
-      }
-      return response.json();
-    })
-    .catch(function () {
-      return { status: "error", message: SERVER_ERROR_MESSAGE };
-    });
-}
+// Never rejects (see common.js).
 
 function searchUrl(params) {
   var query = new URLSearchParams();
@@ -759,6 +733,19 @@ function bindEvents() {
     applyUrlState(new URLSearchParams(window.location.search));
   });
 
+  // CR-32: leaving for the comparison page preserves the search query
+  // string, so the "Szukaj" link there restores the results (auto-search).
+  var compareLink = document.getElementById("nav-compare");
+  if (compareLink) {
+    compareLink.addEventListener("click", function () {
+      try {
+        sessionStorage.setItem("wyszukaj:search-query", window.location.search);
+      } catch (error) {
+        // storage unavailable: the link just leads to the start page
+      }
+    });
+  }
+
   $("book-filter").addEventListener("change", function () {
     state.book = this.value; // applied on confirmation (CR-24)
   });
@@ -808,14 +795,7 @@ function loadBibles() {
   return fetchJson("/api/bibles").then(function (data) {
     if (data.status !== "ok") return;
     var select = $("bible-filter");
-    var fragment = document.createDocumentFragment();
-    (data.bibles || []).forEach(function (bible) {
-      var option = document.createElement("option");
-      option.value = bible.id;
-      option.textContent = bible.name;
-      fragment.appendChild(option);
-    });
-    select.appendChild(fragment);
+    fillBibleSelect(select, data.bibles); // common.js (CR-32)
     if (!state.bible && select.options.length > 0) {
       state.bible = select.options[0].value;
       state.defaultBible = state.bible; // CR-31: omitted in URLs as the default
@@ -828,26 +808,7 @@ function loadBooks() {
   // The book filter is fed by the backend (single source of the book table).
   fetchJson("/api/books").then(function (data) {
     if (data.status !== "ok") return;
-    var select = $("book-filter");
-    var fragment = document.createDocumentFragment();
-    var byTestament = { "Stary Testament": [], "Nowy Testament": [] };
-    data.books.forEach(function (book) {
-      byTestament[book.testament].push(book);
-    });
-    [["Stary Testament", "Stary Testament"], ["Nowy Testament", "Nowy Testament"]].forEach(
-      function (pair) {
-        var group = document.createElement("optgroup");
-        group.label = pair[0];
-        byTestament[pair[1]].forEach(function (book) {
-          var option = document.createElement("option");
-          option.value = String(book.number);
-          option.textContent = book.name;
-          group.appendChild(option);
-        });
-        fragment.appendChild(group);
-      }
-    );
-    select.appendChild(fragment);
+    fillBookSelect($("book-filter"), data.books); // common.js (CR-32)
   });
 }
 

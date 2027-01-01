@@ -57,6 +57,7 @@ class _StubService:
     def __init__(self) -> None:
         self.search_calls: list[dict[str, Any]] = []
         self.chapter_calls: list[dict[str, Any]] = []
+        self.compare_calls: list[dict[str, Any]] = []
         self.crash = False
         self.known_bibles = {"snp", "bg1875"}
 
@@ -129,6 +130,16 @@ class _StubService:
         self.chapter_calls.append(kwargs)
         self._validate_bible(kwargs)
         return {"status": "ok", "chapter": {"book_number": 1, "chapter": 1, "verses": []}}
+
+    def compare(
+        self, *, bible1: str | None, bible2: str | None, book: int | str, chapter: int | str
+    ) -> dict[str, Any]:
+        self.compare_calls.append({"bible1": bible1, "bible2": bible2, "book": book, "chapter": chapter})
+        self._validate_bible({"bible": bible1})
+        self._validate_bible({"bible": bible2})
+        if not str(book).isdigit() or not str(chapter).isdigit():
+            raise ValueError(f"invalid book or chapter: {book}, {chapter}")
+        return {"status": "ok", "compare": {"verses": []}}
 
     def books(self) -> list[dict[str, Any]]:
         return book_list()
@@ -383,3 +394,31 @@ def test_issue5_page_links_an_inline_favicon(tmp_path: Path) -> None:
 
     assert b'rel="icon"' in body
     assert b"data:image/svg+xml" in body  # no /favicon.ico request -> no 404
+
+
+def test_cr32_compare_endpoint_passes_params(tmp_path: Path) -> None:
+    app, service = _app(tmp_path)
+
+    status, headers, body = _get(app, "/api/compare", bible1="snp", bible2="bg1875", book=1, chapter=1)
+
+    assert status == "200 OK"
+    assert "application/json" in headers["Content-Type"]
+    assert json.loads(body.decode("utf-8"))["status"] == "ok"
+    assert service.compare_calls == [
+        {"bible1": "snp", "bible2": "bg1875", "book": "1", "chapter": "1"}
+    ]
+
+
+def test_cr32_compare_invalid_params_return_http_400(tmp_path: Path) -> None:
+    app, service = _app(tmp_path)
+
+    for params in (
+        {"bible2": "bg1875", "book": 1, "chapter": 1},  # bible1 missing
+        {"bible1": "snp", "book": 1, "chapter": 1},  # bible2 missing
+        {"bible1": "zla", "bible2": "bg1875", "book": 1, "chapter": 1},
+        {"bible1": "snp", "bible2": "bg1875", "book": "x", "chapter": 1},
+        {"bible1": "snp", "bible2": "bg1875", "book": 1, "chapter": 99},
+    ):
+        status, _, body = _get(app, "/api/compare", **params)
+        assert status == "400 Bad Request", params
+        assert json.loads(body.decode("utf-8"))["status"] == "bad_request"

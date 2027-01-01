@@ -211,15 +211,24 @@ def test_cr26_custom_collections_mapping_overrides_the_registry() -> None:
 
 def test_cr26_default_collections_come_from_the_registry() -> None:
     svc, _ = _service()
-    assert svc._collections == {"snp": "bible_snp", "bg1875": "bible_bg1875"}
+    assert svc._collections == {
+        "snp": "bible_snp",
+        "bg1875": "bible_bg1875",
+        "wujek1599": "bible_wujek1599",
+        "poznanska": "bible_poznanska",
+        "tysiaclecia": "bible_tysiaclecia",
+        "warszawska": "bible_warszawska",
+        "warszawsko-praska": "bible_warszawsko_praska",
+        "nbg": "bible_nbg",
+        "pubg": "bible_pubg",
+    }
 
 
 def test_cr26_bibles_list_serves_the_registry() -> None:
     svc, _ = _service()
-    assert svc.bibles() == [
-        {"id": "snp", "name": "Biblia SNP 2018"},
-        {"id": "bg1875", "name": "Biblia Gdańska 1875"},
-    ]
+    listed = svc.bibles()
+    assert listed[0] == {"id": "snp", "name": "Biblia SNP 2018"}
+    assert len(listed) == 9  # CR-32: all eight modules from data/
 
 
 def test_cr30_syntax_error_raises_valueerror_http_400() -> None:

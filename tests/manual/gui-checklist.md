@@ -112,3 +112,17 @@ Na każdym kroku konsola przeglądarki (F12) ma być czysta — bez błędów.
       poza localhost (brak Clipboard API) pojawia się pole z adresem
       do ręcznego skopiowania — brak cichej porażki.
 - [ ] Przed pierwszym wyszukiwaniem „Kopiuj link" jest nieaktywne.
+
+## 9. Porównanie przekładów (CR-32)
+
+- [ ] Nawigacja „Szukaj | Porównaj" działa w obie strony; „Szukaj"
+      wraca z zachowanym zapytaniem (wyniki odtworzone automatycznie).
+- [ ] Wybór dwóch przekładów, księgi i rozdziału; „Pokaż" wyświetla
+      tabelę `Wers | przekład 1 | przekład 2` (wers w wers).
+- [ ] Werset obecny tylko w jednym przekładzie ma „— brak —" po drugiej
+      stronie; brak znaczników różnic.
+- [ ] Zmiana wyboru NIE odświeża tabeli (CR-24) — dopiero „Pokaż".
+- [ ] Adres po „Pokaż" zawiera `bible1/bible2/book/chapter`; otwarcie
+      go w nowej karcie odtwarza porównanie; Wstecz wraca.
+- [ ] Zatrzymaj bazę i spróbuj porównania — komunikat błędu, tabela
+      zostaje; po uruchomieniu bazy „Pokaż" działa.

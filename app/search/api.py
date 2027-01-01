@@ -115,10 +115,31 @@ def _books_handler(service: SearchService) -> Any:
 
 def _bibles_handler(service: SearchService) -> Any:
     def api_bibles() -> str:
-        # CR-26: Bible (translation) list for the GUI filter.
+        # CR-26: Bible (translation) list for the GUI filters.
         return _respond({"status": "ok", "bibles": service.bibles()})
 
     return api_bibles
+
+
+def _compare_handler(service: SearchService) -> Any:
+    def api_compare() -> str:
+        from bottle import request
+
+        params = request.query.decode()
+        try:
+            payload = service.compare(
+                bible1=params.get("bible1"),
+                bible2=params.get("bible2"),
+                book=params.get("book", ""),
+                chapter=params.get("chapter", ""),
+            )
+        except ValueError as exc:
+            # CR-32: unknown/missing bibles or a bad book/chapter are input
+            # errors -> HTTP 400 (consistent with search/chapter).
+            return _bad_request(str(exc))
+        return _respond(payload)
+
+    return api_compare
 
 
 def _static_handler(root: str, *filenames: str) -> Any:
@@ -146,7 +167,9 @@ def _register_routes(
     app.get("/api/chapter")(_chapter_handler(service))
     app.get("/api/books")(_books_handler(service))
     app.get("/api/bibles")(_bibles_handler(service))
+    app.get("/api/compare")(_compare_handler(service))
     app.get("/")(_static_handler(root, "index.html"))
+    app.get("/compare.html")(_static_handler(root, "compare.html"))
     app.get("/static/<filename>")(_static_handler(root))
     app.error(500)(_server_error)
 

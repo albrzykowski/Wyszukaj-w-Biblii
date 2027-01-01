@@ -15,6 +15,13 @@
          a reference (e.g. "J 3,16") and answers with a chapter view. -->
     <header class="header">
       <div class="logo">Wyszukiwarka Biblijna <small>SNP 2018</small></div>
+      <!-- CR-32: navigation between the two pages; the comparison page
+           links back with the saved search query string (CR-31). -->
+      <nav class="page-nav" aria-label="Strony">
+        <a href="/" class="page-nav-link page-nav-link--active">Szukaj</a>
+        <span class="page-nav-sep">|</span>
+        <a href="/compare.html" class="page-nav-link" id="nav-compare">Porównaj</a>
+      </nav>
       <form class="search-box" id="search-form">
         <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
           <circle cx="7" cy="7" r="6" fill="none" stroke="#8a877e" stroke-width="2"/>
@@ -105,6 +112,7 @@
     </div>
   </main>
 
+  <script src="/static/common.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

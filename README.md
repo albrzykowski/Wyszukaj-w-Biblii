@@ -134,8 +134,13 @@ i `PORT` zmieniają adres) i obsługuje:
   jak dotąd (frazą sąsiednią),
 - `GET /api/chapter?bible=...&book=...&chapter=...` — tekst rozdziału
   (parametr `bible` obowiązkowy, CR-26),
-- `GET /api/books` — lista ksiąg (dla filtru w interfejsie),
-- `GET /api/bibles` — lista przekładów (dla selektora Biblii, CR-26).
+- `GET /api/books` — lista ksiąg (dla filtru w interfejsie; z liczbą
+  rozdziałów — CR-32),
+- `GET /api/bibles` — lista przekładów (dla selektora Biblii, CR-26),
+- `GET /api/compare?bible1=...&bible2=...&book=...&chapter=...` —
+  porównanie przekładów wers w wers (CR-32; scalenie po numerze wersu,
+  `in1`/`in2` znaczą obecność w danym przekładzie; nieznany przekład lub
+  błędny rozdział → HTTP 400).
 
 Odpowiedzi są w JSON; wszystkie stany aplikacji (brak wyników,
 błędne odniesienie, niedostępna baza) wracają z kodem HTTP 200
@@ -154,6 +159,17 @@ z parametrami odtwarza wyniki i podświetlony werset. Przycisk
 „Kopiuj link" kopiuje adres do schowka; gdy Clipboard API jest
 niedostępne (HTTP poza localhost), pojawia się pole do ręcznego
 skopiowania.
+
+## Porównanie przekładów (CR-32)
+
+Strona `http://127.0.0.1:8000/compare.html` (link „Porównaj" obok
+„Szukaj") ustawia obok siebie dwa przekłady: wybierz dwie Biblie
+z `GET /api/bibles`, księgę i rozdział, następnie „Pokaż". Tabela
+`Wers | przekład 1 | przekład 2` pokazuje wersety wers w wers; werset
+obecny tylko w jednym przekładzie dostaje znacznik „— brak —". Dane
+pochodzą wyłącznie z Qdrant (osobna kolekcja na przekład, CR-26);
+na start załadowane są podzbiory Rdz 1-2 + Wj 1-2 wszystkich modułów
+z `data/` (pełne moduły: `python -m app.load --source-file=... --bible=<id>`).
 Gdy wyniki zawierają kreskowane podkreślenia, nad listą pojawia się
 legenda, a najechanie kursorem na podkreślony fragment wyjaśnia powód
 trafienia. Liczniki opisują zweryfikowany zbiór trafień (komplet),

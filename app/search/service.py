@@ -14,6 +14,7 @@ from typing import Any
 from app.load.ascii_fold import fold
 from app.load.bibles import BIBLES, bible_list
 from app.load.books import BOOKS, chapter_count, get_book
+from app.search.compare import merge_chapters
 from app.search.config import SearchConfig
 from app.search.embedding import QueryEmbedder
 from app.search.match_mode import MODES, transform_query, transform_query_tree
@@ -88,12 +89,17 @@ def validate_ignore_diacritics(ignore_diacritics: str | bool, mode: str) -> bool
 
 
 def book_list() -> list[dict[str, Any]]:
-    """Book filter data for the GUI (single source: the books table, W-S-2/DRY)."""
+    """Book filter data for the GUI (single source: the books table, W-S-2/DRY).
+
+    CR-32: `chapters` feeds the comparison page's chapter select (W-S-2
+    step 5: chapter counts come from the books table).
+    """
     return [
         {
             "number": book.number,
             "name": book.name,
             "abbr": book.abbr,
+            "chapters": book.chapters,
             "testament": "Stary Testament" if book.number <= OT_BOOKS else "Nowy Testament",
         }
         for book in BOOKS
@@ -150,6 +156,19 @@ def _book_exists(book_number: int) -> bool:
     return True
 
 
+def _validate_chapter_ref(book: int | str, chapter: int | str) -> tuple[int, int]:
+    """CR-32: the comparison needs a valid book + chapter (-> HTTP 400)."""
+    try:
+        book_num = int(book)
+        chapter_num = int(chapter)
+        max_chapter = chapter_count(book_num)
+    except (TypeError, ValueError):
+        raise ValueError(f"invalid book or chapter: {book}, {chapter}") from None
+    if not 1 <= chapter_num <= max_chapter:
+        raise ValueError(f"invalid chapter for book {book_num}: {chapter}")
+    return book_num, chapter_num
+
+
 def build_filters(testament: str | None, book: int | str | None) -> SearchFilters | None:
     """Build the filter set; raises ValueError for an unknown testament
     (ISSUE-1: it used to be silently dropped, so the filter did nothing)."""
@@ -182,6 +201,37 @@ class SearchService:
 
     def books(self) -> list[dict[str, Any]]:
         return book_list()
+
+    def compare(
+        self, *, bible1: str | None, bible2: str | None, book: int | str, chapter: int | str
+    ) -> dict[str, Any]:
+        """CR-32: verse-by-verse comparison of two translations.
+
+        Deterministic merge by verse number over the two chapters read from
+        the bibles' own collections (Qdrant is the only source of truth).
+        Invalid bibles/book/chapter raise ValueError (API -> HTTP 400).
+        """
+        repo1 = self._repo_for(validate_bible(bible1, self._collections))
+        repo2 = self._repo_for(validate_bible(bible2, self._collections))
+        book_num, chapter_num = _validate_chapter_ref(book, chapter)
+        number, name, abbr = get_book(book_num)
+        try:
+            rows1 = repo1.chapter(book_number=book_num, chapter=chapter_num)
+            rows2 = repo2.chapter(book_number=book_num, chapter=chapter_num)
+        except Exception:
+            return {"status": "error", "message": DB_ERROR_MESSAGE}
+        return {
+            "status": "ok",
+            "compare": {
+                "book_number": number,
+                "book_name": name,
+                "book_abbr": abbr,
+                "chapter": chapter_num,
+                "bible1": bible1,
+                "bible2": bible2,
+                "verses": merge_chapters(rows1, rows2),
+            },
+        }
 
     def bibles(self) -> list[dict[str, str]]:
         return bible_list()

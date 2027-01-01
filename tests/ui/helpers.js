@@ -139,8 +139,13 @@ async function loadGui(responses, options) {
     });
   };
 
-  // Inject the real app.js as a page script: it runs in the jsdom realm,
+  // Inject the real scripts as page scripts: they run in the jsdom realm,
   // so `document` and the registered listeners work like in a browser.
+  // common.js first (CR-32: $ / fetchJson / select builders live there).
+  const commonJs = fs.readFileSync(path.join(STATIC_DIR, "common.js"), "utf8");
+  const commonScript = document.createElement("script");
+  commonScript.textContent = commonJs;
+  document.body.appendChild(commonScript);
   const script = document.createElement("script");
   script.textContent = appJs;
   document.body.appendChild(script);
@@ -161,6 +166,91 @@ async function loadGui(responses, options) {
   return { window, document, calls, queue };
 }
 
+// ---- Compare-page loader (CR-32) ------------------------------------------
+
+// Same harness as loadGui but with compare.html + compare.js. The init
+// ALWAYS fetches /api/bibles + /api/books: canned payloads are prepended
+// automatically (canned overrides the recorded queue for those paths).
+async function loadCompareGui(responses, options) {
+  options = options || {};
+  const html = fs.readFileSync(path.join(STATIC_DIR, "compare.html"), "utf8");
+  const commonJs = fs.readFileSync(path.join(STATIC_DIR, "common.js"), "utf8");
+  const compareJs = fs.readFileSync(path.join(STATIC_DIR, "compare.js"), "utf8");
+  const dom = new JSDOM(html, {
+    url: options.url || "http://localhost:8080/compare.html",
+    pretendToBeVisual: true,
+    runScripts: "dangerously",
+  });
+  const { window } = dom;
+  const document = window.document;
+
+  window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {};
+  if (options.clipboard !== undefined) {
+    Object.defineProperty(window.navigator, "clipboard", {
+      value: options.clipboard,
+      configurable: true,
+    });
+  }
+
+  const queue = (responses || []).map((entry) => ({ ...entry }));
+  const calls = [];
+
+  window.fetch = function fakeFetch(url) {
+    url = String(url);
+    if (url.startsWith("/api/bibles")) {
+      return Promise.resolve({
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            status: "ok",
+            bibles: [
+              { id: "snp", name: "Biblia SNP 2018" },
+              { id: "bg1875", name: "Biblia Gdańska 1875" },
+            ],
+          }),
+      });
+    }
+    if (url.startsWith("/api/books")) {
+      return Promise.resolve({
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            status: "ok",
+            books: [
+              { number: 1, name: "Księga Rodzaju", abbr: "Rdz", chapters: 2, testament: "Stary Testament" },
+              { number: 2, name: "Księga Wyjścia", abbr: "Wj", chapters: 2, testament: "Stary Testament" },
+            ],
+          }),
+      });
+    }
+    calls.push(url);
+    const next = queue.length > 0 ? queue.shift() : { status: 500 };
+    const status = next.status || 200;
+    if (status >= 500) return Promise.resolve({ status, json: () => Promise.reject(new Error("body")) });
+    return Promise.resolve({
+      status,
+      json: () => (next.deferred ? next.deferred.promise : Promise.resolve(next.json || {})),
+    });
+  };
+
+  const commonScript = document.createElement("script");
+  commonScript.textContent = commonJs;
+  document.body.appendChild(commonScript);
+  const script = document.createElement("script");
+  script.textContent = compareJs;
+  document.body.appendChild(script);
+  if (document.readyState === "loading") {
+    await new Promise((resolve) =>
+      document.addEventListener("DOMContentLoaded", resolve, { once: true })
+    );
+  } else {
+    document.dispatchEvent(new window.Event("DOMContentLoaded"));
+  }
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  return { window, document, calls, queue };
+}
+
 module.exports = {
   SERVER_ERROR,
   Deferred,
@@ -169,4 +259,5 @@ module.exports = {
   resultsPayload,
   resultItem,
   loadGui,
+  loadCompareGui,
 };
