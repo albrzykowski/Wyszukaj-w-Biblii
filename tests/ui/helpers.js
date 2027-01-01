@@ -93,10 +93,24 @@ async function loadGui(responses) {
 
   window.fetch = function fakeFetch(url) {
     url = String(url);
-    // /api/books fires at init (loadBooks) and is not under test: serve a
-    // canned payload so it neither consumes nor pollutes the recorded queue.
+    // /api/books and /api/bibles fire at init (loadBooks/loadBibles) and are
+    // not under test: serve canned payloads so they neither consume nor
+    // pollute the recorded queue.
     if (url.startsWith("/api/books")) {
       return Promise.resolve({ status: 200, json: () => Promise.resolve({ status: "ok", books: [] }) });
+    }
+    if (url.startsWith("/api/bibles")) {
+      return Promise.resolve({
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            status: "ok",
+            bibles: [
+              { id: "snp", name: "Biblia SNP 2018" },
+              { id: "bg1875", name: "Biblia Gdańska 1875" },
+            ],
+          }),
+      });
     }
     calls.push(url);
     const next = queue.length > 0 ? queue.shift() : { status: 500 };
@@ -125,6 +139,9 @@ async function loadGui(responses) {
   } else {
     document.dispatchEvent(new window.Event("DOMContentLoaded"));
   }
+  // Let the init-time fetches (books, bibles) settle so state.bible is set
+  // before the test interacts with the GUI (CR-26).
+  await new Promise((resolve) => setTimeout(resolve, 0));
 
   return { window, document, calls, queue };
 }

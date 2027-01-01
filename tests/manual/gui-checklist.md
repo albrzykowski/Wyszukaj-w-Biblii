@@ -54,3 +54,15 @@ Na każdym kroku konsola przeglądarki (F12) ma być czysta — bez błędów.
 
 - [ ] Filtr testamentu i księgi zawęża wyniki; zmiana filtra nie czyści
       zapytania; nowe zapytanie nie czyści filtrów (Z-S-5).
+
+## 6. Wybór Biblii (CR-26)
+
+- [ ] Selekt „Biblia" (pierwszy z lewej, przed Testamentem i Księgą) jest
+      wypełniony z `/api/bibles` (SNP 2018, BG1875); po otwarciu strony
+      wybrany jest pierwszy przekład.
+- [ ] Zmiana wyboru Biblii NIE wysyła zapytania (CR-24) — tylko stan;
+      wyniki odświeża wyłącznie „Szukaj"/Enter.
+- [ ] Wyszukaj w SNP 2018, przełącz na BG1875 i potwierdź — wyniki, liczniki
+      i rozdział pochodzą z wybranego przekładu.
+- [ ] W narzędziach deweloperskich (F12 → Network) żądania `/api/search`
+      i `/api/chapter` zawsze zawierają parametr `bible=`.

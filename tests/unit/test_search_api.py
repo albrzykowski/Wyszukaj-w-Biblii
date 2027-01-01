@@ -14,8 +14,11 @@ from app.search.api import create_app  # noqa: E402
 from app.search.service import book_list  # noqa: E402
 
 
-def _get(app: Any, path: str, **params: str | int) -> tuple[str, dict[str, str], bytes]:
-    query = urlencode(params) if params else ""
+def _get(app: Any, path: str, **params: str | int | None) -> tuple[str, dict[str, str], bytes]:
+    # The GUI always sends `bible` (CR-26); tests pass bible=None to omit it.
+    if path in ("/api/search", "/api/chapter") and "bible" not in params:
+        params["bible"] = "snp"
+    query = urlencode({k: v for k, v in params.items() if v is not None}) if params else ""
     environ = {
         "REQUEST_METHOD": "GET",
         "PATH_INFO": path,
@@ -55,6 +58,15 @@ class _StubService:
         self.search_calls: list[dict[str, Any]] = []
         self.chapter_calls: list[dict[str, Any]] = []
         self.crash = False
+        self.known_bibles = {"snp", "bg1875"}
+
+    def _validate_bible(self, kwargs: dict[str, Any]) -> str:
+        bible = (kwargs.get("bible") or "").strip().lower()
+        if not bible:
+            raise ValueError("missing required parameter: bible")
+        if bible not in self.known_bibles:
+            raise ValueError(f"unknown bible: {kwargs.get('bible')}")
+        return bible
 
     def _validate_match(self, kwargs: dict[str, Any]) -> str:
         if "mode" in kwargs:
@@ -109,15 +121,23 @@ class _StubService:
         self.search_calls.append(kwargs)
         match = self._validate_match(kwargs)
         self._validate_opts(kwargs, match)
+        self._validate_bible(kwargs)
         self._validate_filters(kwargs)
         return self._search_result(str(kwargs["query"]))
 
     def chapter(self, **kwargs: Any) -> dict[str, Any]:
         self.chapter_calls.append(kwargs)
+        self._validate_bible(kwargs)
         return {"status": "ok", "chapter": {"book_number": 1, "chapter": 1, "verses": []}}
 
     def books(self) -> list[dict[str, Any]]:
         return book_list()
+
+    def bibles(self) -> list[dict[str, str]]:
+        return [
+            {"id": "snp", "name": "Biblia SNP 2018"},
+            {"id": "bg1875", "name": "Biblia Gdańska 1875"},
+        ]
 
 
 def _app(tmp_path: Path):
@@ -155,6 +175,7 @@ def test_ds1_get_search_passes_params_and_returns_utf8_json(tmp_path: Path) -> N
             "testament": "Stary Testament",
             "book": "1",
             "page": "2",
+            "bible": "snp",
         }
     ]
 
@@ -164,7 +185,7 @@ def test_ds1_get_chapter_and_error_states_stay_http_200(tmp_path: Path) -> None:
     status, _, body = _get(app, "/api/chapter", book=1, chapter=1)
     assert status == "200 OK"
     assert json.loads(body.decode("utf-8"))["status"] == "ok"
-    assert service.chapter_calls == [{"book": "1", "chapter": "1"}]
+    assert service.chapter_calls == [{"book": "1", "chapter": "1", "bible": "snp"}]
 
 
 def test_ds1_unhandled_crash_is_http_500_json(tmp_path: Path) -> None:
@@ -203,6 +224,42 @@ def test_books_endpoint_serves_book_table(tmp_path: Path) -> None:
     assert data["status"] == "ok"
     assert len(data["books"]) == 66
     assert data["books"][0]["abbr"] == "Rdz"
+
+
+def test_cr26_bibles_endpoint_serves_the_registry(tmp_path: Path) -> None:
+    app, _service = _app(tmp_path)
+
+    status, headers, body = _get(app, "/api/bibles")
+
+    assert status == "200 OK"
+    assert "application/json" in headers["Content-Type"]
+    data = json.loads(body.decode("utf-8"))
+    assert data["status"] == "ok"
+    assert data["bibles"] == [
+        {"id": "snp", "name": "Biblia SNP 2018"},
+        {"id": "bg1875", "name": "Biblia Gdańska 1875"},
+    ]
+
+
+def test_cr26_bible_required_on_search_and_chapter(tmp_path: Path) -> None:
+    # CR-26: missing or unknown `bible` -> HTTP 400 (like `match`, CR-23).
+    app, service = _app(tmp_path)
+
+    for path, params in (
+        ("/api/search", {"q": "x", "match": "exact", "bible": None}),
+        ("/api/chapter", {"book": 1, "chapter": 1, "bible": None}),
+        ("/api/search", {"q": "x", "match": "exact", "bible": "nieznana"}),
+        ("/api/chapter", {"book": 1, "chapter": 1, "bible": "nieznana"}),
+    ):
+        status, headers, body = _get(app, path, **params)
+        assert status == "400 Bad Request", (path, params)
+        assert "application/json" in headers["Content-Type"]
+        assert json.loads(body.decode("utf-8"))["status"] == "bad_request"
+
+    # the stub mirrors the real service: validation happens INSIDE the
+    # service, so rejected calls are recorded there (API returned 400)
+    assert [call.get("bible") for call in service.search_calls] == [None, "nieznana"]
+    assert [call.get("bible") for call in service.chapter_calls] == [None, "nieznana"]
 
 
 def test_issue1_invalid_params_return_http_400_json(tmp_path: Path) -> None:

@@ -93,8 +93,8 @@ test("chapter_error_shows_message_and_retry_refetches", async () => {
 
   assert.equal(gui.document.getElementById("chapter-title").textContent.includes("Wyjścia"), true);
   assert.equal(gui.calls.length, 2);
-  assert.equal(gui.calls[0], "/api/chapter?book=2&chapter=1");
-  assert.equal(gui.calls[1], "/api/chapter?book=2&chapter=1");
+  assert.equal(gui.calls[0], "/api/chapter?bible=snp&book=2&chapter=1");
+  assert.equal(gui.calls[1], "/api/chapter?bible=snp&book=2&chapter=1");
 });
 
 // 4. Stale-response protection: the older response must not win.
@@ -510,4 +510,62 @@ test("cr24_parameter_changes_do_not_trigger_search", async () => {
   assert.equal(calls[0].includes("ignore_case=true"), true);
   assert.equal(calls[0].includes("testament=Nowy+Testament"), true);
   assert.equal(calls[0].includes("page=1"), true);
+});
+
+// CR-26: the Bible select is populated from /api/bibles; the first option
+// is preselected (the API has no default bible).
+test("cr26_bible_select_populated_and_first_preselected", async () => {
+  const gui = await loadGui([]);
+
+  const select = gui.document.getElementById("bible-filter");
+  assert.equal(select.options.length, 2);
+  assert.equal(select.value, "snp");
+  assert.equal(select.options[0].textContent, "Biblia SNP 2018");
+  assert.equal(select.options[1].textContent, "Biblia Gdańska 1875");
+  assert.equal(gui.window.state.bible, "snp");
+});
+
+// CR-26 + CR-24: changing the bible only updates the state — no request.
+test("cr26_bible_change_updates_state_without_request", async () => {
+  const gui = await loadGui([]);
+
+  gui.document.getElementById("bible-filter").value = "bg1875";
+  gui.document
+    .getElementById("bible-filter")
+    .dispatchEvent(new gui.window.Event("change", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(gui.window.state.bible, "bg1875");
+  assert.equal(gui.calls.filter((c) => c.includes("/api/search")).length, 0);
+});
+
+// CR-26: search AND chapter requests always carry bible=.
+test("cr26_search_and_chapter_requests_carry_bible", async () => {
+  const gui = await loadGui([
+    { status: 200, json: resultsPayload([resultItem(1, 1, [shapedVerse("p1", 1, 1, 3, "t")])]) },
+    { status: 200, json: { status: "ok", chapter: RDZ_1 } }, // first hit's chapter
+  ]);
+  gui.document.getElementById("query-input").value = "światłość";
+  gui.document.getElementById("search-button").dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  const search = gui.calls.find((c) => c.includes("/api/search"));
+  const chapter = gui.calls.find((c) => c.includes("/api/chapter"));
+  assert.equal(search.includes("bible=snp"), true);
+  assert.equal(chapter.includes("bible=snp"), true);
+
+  // after switching to bg1875 and confirming, the next search carries it
+  gui.document.getElementById("bible-filter").value = "bg1875";
+  gui.document
+    .getElementById("bible-filter")
+    .dispatchEvent(new gui.window.Event("change", { bubbles: true }));
+  gui.queue.push({ status: 200, json: resultsPayload([]) });
+  gui.document.getElementById("search-button").dispatchEvent(
+    new gui.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const second = gui.calls.filter((c) => c.includes("/api/search")).pop();
+  assert.equal(second.includes("bible=bg1875"), true);
 });

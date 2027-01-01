@@ -35,6 +35,11 @@ class _FakeRepo:
     ranking_hits: list[SearchHit] = field(default_factory=list)
     fail: bool = False
     calls: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
+    collections_requested: list[str] = field(default_factory=list)
+
+    def for_collection(self, collection: str) -> _FakeRepo:
+        self.collections_requested.append(collection)
+        return self
 
     def ranking(self, **kwargs: Any) -> list[SearchHit]:
         self.calls.append(("ranking", kwargs))
@@ -91,22 +96,22 @@ def test_cr21_match_is_required_without_silent_default() -> None:
     svc, _ = _service()
     for bad in (None, "", "words", "abc"):
         with pytest.raises(ValueError, match="match"):
-            svc.search(query="światło", match=bad)  # type: ignore[arg-type]
+            svc.search(query="światło", match=bad, bible="snp")  # type: ignore[arg-type]
 
 
 def test_cr21_ignore_case_only_with_literal_modes() -> None:
     svc, _ = _service()
     with pytest.raises(ValueError, match="ignore_case"):
-        svc.search(query="światło", match="forms", ignore_case="true")
+        svc.search(query="światło", match="forms", ignore_case="true", bible="snp")
     with pytest.raises(ValueError, match="ignore_case"):
-        svc.search(query="światło", match="exact", ignore_case="moze")
+        svc.search(query="światło", match="exact", ignore_case="moze", bible="snp")
 
 
 def test_ds9_one_ranking_query_is_the_single_source_for_pages_and_counts() -> None:
     svc, repo = _service()
     repo.ranking_hits = [_hit(i) for i in range(1, 8)]
 
-    result = svc.search(query="światło", match="exact")
+    result = svc.search(query="światło", match="exact", bible="snp")
 
     assert [name for name, _ in repo.calls] == ["ranking"]  # exactly one query
     assert result["counts"] == {"verses": 7, "fragments": 1}
@@ -117,7 +122,7 @@ def test_ws12_db_failure_returns_error_status() -> None:
     svc, repo = _service(repo=_FakeRepo(fail=True))
     repo.ranking_hits = [_hit(1)]
 
-    result = svc.search(query="światło", match="exact")
+    result = svc.search(query="światło", match="exact", bible="snp")
 
     assert result["status"] == "error"
     assert result["message"]
@@ -131,4 +136,58 @@ def test_cr21_verification_filters_ranking_to_true_hits() -> None:
     hit.payload["text"] = "światło"  # inflected: exact "światłość" must drop it
     repo.ranking_hits = [hit]
 
-    assert svc.search(query="światłość", match="exact")["status"] == "no_matches"
+    assert svc.search(query="światłość", match="exact", bible="snp")["status"] == "no_matches"
+
+
+def test_cr26_bible_is_required_without_silent_default() -> None:
+    svc, _ = _service()
+    with pytest.raises(ValueError, match="missing required parameter: bible"):
+        svc.search(query="światło", match="exact")
+    with pytest.raises(ValueError, match="missing required parameter: bible"):
+        svc.chapter(book=1, chapter=1, bible=None)
+    # unknown id -> the same contract as `match` (no silent fallback)
+    with pytest.raises(ValueError, match="unknown bible"):
+        svc.search(query="światło", match="exact", bible="nieznana")
+    with pytest.raises(ValueError, match="unknown bible"):
+        svc.chapter(book=1, chapter=1, bible="nieznana")
+
+
+def test_cr26_search_and_chapter_use_the_bibles_collection() -> None:
+    svc, repo = _service()
+    repo.ranking_hits = [_hit(1)]
+
+    svc.search(query="światło", match="exact", bible="bg1875")
+    assert repo.collections_requested == ["bible_bg1875"]
+
+    svc.chapter(book=1, chapter=1, bible="snp")
+    assert repo.collections_requested == ["bible_bg1875", "bible_snp"]
+
+
+def test_cr26_repositories_are_cached_per_bible() -> None:
+    svc, repo = _service()
+    svc.search(query="a", match="exact", bible="snp")
+    svc.search(query="a", match="exact", bible="snp")
+    assert repo.collections_requested == ["bible_snp"]  # bound once
+
+
+def test_cr26_custom_collections_mapping_overrides_the_registry() -> None:
+    _, repo = _service()
+    custom = SearchService(
+        repo=repo, embedder=_FakeEmbedder(), config=SearchConfig(),
+        collections={"snp": "bible_snp_test"},
+    )
+    custom.search(query="a", match="exact", bible="snp")
+    assert repo.collections_requested == ["bible_snp_test"]
+
+
+def test_cr26_default_collections_come_from_the_registry() -> None:
+    svc, _ = _service()
+    assert svc._collections == {"snp": "bible_snp", "bg1875": "bible_bg1875"}
+
+
+def test_cr26_bibles_list_serves_the_registry() -> None:
+    svc, _ = _service()
+    assert svc.bibles() == [
+        {"id": "snp", "name": "Biblia SNP 2018"},
+        {"id": "bg1875", "name": "Biblia Gdańska 1875"},
+    ]

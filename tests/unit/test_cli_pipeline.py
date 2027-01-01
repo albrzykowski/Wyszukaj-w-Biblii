@@ -2,6 +2,8 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 import app.load.store as store
 from app.load.cli import main
 
@@ -69,6 +71,7 @@ def _run(
     source: Path,
     *,
     force=False,
+    bible="snp",
     client=None,
     lem=None,
     emb=None,
@@ -89,7 +92,7 @@ def _run(
         )
     logs = tmp_path / "logs"
     return main(
-        ["--source-file", str(source)] + (["--force"] if force else []),
+        ["--source-file", str(source), "--bible", bible] + (["--force"] if force else []),
         client=client,
         lemmatizer=lem,
         embedder=emb,
@@ -102,6 +105,57 @@ def test_cli_missing_file_returns_1(tmp_path: Path, capsys) -> None:
     assert code == 1
     err = capsys.readouterr().err
     assert "error:" in err.lower()
+
+
+class _FakeClientCR26(FakeClient):
+    """Same as FakeClient but records collection names on upsert."""
+
+    def __init__(self):
+        super().__init__()
+        self.collections = []
+
+    def upsert(self, **kwargs):
+        self.collections.append(kwargs["collection_name"])
+        super().upsert(**kwargs)
+
+
+def test_cr26_bible_goes_to_its_registry_collection_and_payload(
+    tmp_path: Path, monkeypatch
+) -> None:
+    source = tmp_path / "one_verse.xml"
+    source.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?><bible><testament name="Old">'
+        '<book number="1"><chapter number="1">'
+        '<verse number="1">Próba</verse>'
+        "</chapter></book></testament></bible>",
+        encoding="utf-8",
+    )
+
+    # --bible bg1875 -> the registry collection bible_bg1875 (no override)
+    client = _FakeClientCR26()
+    code = _run(
+        tmp_path, source, bible="bg1875", client=client,
+        lem=FakeLemmatizer(), emb=FakeEmbedder(), monkeypatch=monkeypatch,
+    )
+    assert code == 0
+    assert client.upserts[0]["collection_name"] == "bible_bg1875"
+    assert client.upserts[0]["points"][0].payload["bible"] == "bg1875"
+
+
+def test_cr26_unknown_bible_exits_1_without_db_writes(
+    tmp_path: Path, fixtures_dir: Path, capsys
+) -> None:
+    code = _run(
+        tmp_path, fixtures_dir / "bible_small.xml", bible="nieznana",
+        client=FakeClient(), lem=FakeLemmatizer(), emb=FakeEmbedder(),
+    )
+    assert code == 1
+    assert "unknown bible: nieznana" in capsys.readouterr().err
+
+
+def test_cr26_missing_bible_argument_is_an_argparse_error() -> None:
+    with pytest.raises(SystemExit):
+        main(["--source-file", "x.xml"])
 
 
 def test_cli_loads_and_skips_without_model_calls_on_repeat(

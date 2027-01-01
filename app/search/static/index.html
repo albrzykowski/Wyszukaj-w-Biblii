@@ -42,6 +42,10 @@
 
     <div class="filter-bar">
       <!-- Filters render as native selects styled as pills (no overlays). -->
+      <!-- CR-26: Bible (translation) select, first from the left; options
+           come from /api/bibles, the first one is preselected (the API has
+           no default bible). -->
+      <select class="pill" id="bible-filter" aria-label="Filtr przekładu (Biblia)"></select>
       <select class="pill" id="testament-filter" aria-label="Filtr testamentu">
         <option value="">Testament: oba</option>
         <option value="Stary Testament">Testament: Stary</option>

@@ -56,7 +56,7 @@ def server(tmp_path_factory):
     logs_dir = tmp_path_factory.mktemp("logs")
     assert (
         main(
-            ["--source-file", str(CORPUS)],
+            ["--source-file", str(CORPUS), "--bible", "snp"],
             qdrant_url=QDRANT_URL,
             lemmatizer=FakeLemmatizer(),
             embedder=FakeEmbedder(),
@@ -72,6 +72,7 @@ def server(tmp_path_factory):
         repo=SearchRepository(guard, collection=COLLECTION),
         embedder=FakeQueryEmbedder(),
         config=config,
+        collections={"snp": COLLECTION},  # CR-26: test collection, not the real one
     )
     app = create_app(service=service, config=config, static_dir=tmp_path_factory.mktemp("static"))
 
@@ -88,8 +89,12 @@ def server(tmp_path_factory):
         client.delete_collection(COLLECTION)
 
 
-def _get(base: str, path: str, **params: str | int) -> dict[str, Any]:
+def _get(base: str, path: str, **params: str | int | None) -> dict[str, Any]:
+    # The GUI always sends `bible` (CR-26); tests pass bible=None to omit it.
+    if path in ("/api/search", "/api/chapter") and "bible" not in params:
+        params["bible"] = "snp"
     url = base + path
+    params = {k: v for k, v in params.items() if v is not None}
     if params:
         url += "?" + urllib.parse.urlencode(params)
     with urllib.request.urlopen(url, timeout=10) as response:
@@ -172,7 +177,7 @@ def test_cr23_golden8_forms_ascii_mode_is_gone(server) -> None:
     import urllib.error
 
     url = server["base"] + "/api/search?" + urllib.parse.urlencode(
-        {"q": "swiatlo", "match": "forms_ascii"}
+        {"q": "swiatlo", "match": "forms_ascii", "bible": "snp"}
     )
     with pytest.raises(urllib.error.HTTPError) as excinfo, urllib.request.urlopen(url, timeout=10):
         pass
@@ -291,7 +296,7 @@ def test_cr19_mode_parameter_rejected_with_http_400(server) -> None:
     import urllib.error
 
     url = server["base"] + "/api/search?" + urllib.parse.urlencode(
-        {"q": "niebo", "match": "exact", "mode": "oba"}
+        {"q": "niebo", "match": "exact", "mode": "oba", "bible": "snp"}
     )
     with pytest.raises(urllib.error.HTTPError) as excinfo, urllib.request.urlopen(url, timeout=10):
         pass

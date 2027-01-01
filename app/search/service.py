@@ -8,9 +8,11 @@ page query, count and global fragment ranking (D-S-9).
 from __future__ import annotations
 
 import time
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from app.load.ascii_fold import fold
+from app.load.bibles import BIBLES, bible_list
 from app.load.books import BOOKS, chapter_count, get_book
 from app.search.config import SearchConfig
 from app.search.embedding import QueryEmbedder
@@ -41,6 +43,19 @@ def validate_match(match: str | None) -> str:
         raise ValueError("missing required parameter: match")
     if value not in MODES:
         raise ValueError(f"unknown match mode: {match}")
+    return value
+
+
+def validate_bible(bible: str | None, known: Iterable[str]) -> str:
+    """CR-26: `bible` is REQUIRED on search and chapter (no default).
+
+    Raises ValueError (API -> HTTP 400) for a missing or unknown id.
+    """
+    value = (bible or "").strip().lower()
+    if not value:
+        raise ValueError("missing required parameter: bible")
+    if value not in known:
+        raise ValueError(f"unknown bible: {bible}")
     return value
 
 
@@ -152,17 +167,42 @@ class SearchService:
         repo: SearchRepository,
         embedder: QueryEmbedder,
         config: SearchConfig,
+        collections: Mapping[str, str] | None = None,
     ) -> None:
         self._repo = repo
         self._embedder = embedder
         self._config = config
+        # CR-26: bible id -> Qdrant collection; defaults to the registry.
+        self._collections = (
+            dict(collections) if collections is not None else {b.id: b.collection for b in BIBLES}
+        )
+        self._repos: dict[str, SearchRepository] = {}
         # Per-stage timings of the last search() call, in seconds (D-S-7).
         self.last_timings: dict[str, float] = {}
 
     def books(self) -> list[dict[str, Any]]:
         return book_list()
 
-    def chapter(self, *, book: int | str, chapter: int | str) -> dict[str, Any]:
+    def bibles(self) -> list[dict[str, str]]:
+        return bible_list()
+
+    def _repo_for(self, bible_id: str) -> SearchRepository:
+        """Repository bound to the bible's collection (cached per id, CR-26)."""
+        repo = self._repos.get(bible_id)
+        if repo is None:
+            repo = self._repo.for_collection(self._collections[bible_id])
+            self._repos[bible_id] = repo
+        return repo
+
+    def chapter(
+        self, *, book: int | str, chapter: int | str, bible: str | None
+    ) -> dict[str, Any]:
+        repo = self._repo_for(validate_bible(bible, self._collections))
+        return self._chapter_response(repo, book=book, chapter=chapter)
+
+    def _chapter_response(
+        self, repo: SearchRepository, *, book: int | str, chapter: int | str
+    ) -> dict[str, Any]:
         try:
             book_num = int(book)
             chapter_num = int(chapter)
@@ -171,11 +211,13 @@ class SearchService:
             return self._invalid_ref()
         if not 1 <= chapter_num <= max_chapter:
             return self._invalid_ref()
-        return self._chapter_ok(book_num, chapter_num)
+        return self._chapter_ok(repo, book_num, chapter_num)
 
-    def _chapter_ok(self, book_num: int, chapter_num: int) -> dict[str, Any]:
+    def _chapter_ok(
+        self, repo: SearchRepository, book_num: int, chapter_num: int
+    ) -> dict[str, Any]:
         try:
-            return {"status": "ok", "chapter": self._chapter_payload(book_num, chapter_num)}
+            return {"status": "ok", "chapter": self._chapter_payload(repo, book_num, chapter_num)}
         except Exception:
             return {"status": "error", "message": DB_ERROR_MESSAGE}
 
@@ -183,7 +225,9 @@ class SearchService:
         ctx = self._search_context(query, match, params)
         if "status" in ctx:
             return ctx
-        ranking = self._rank(query=ctx["qv"], spec=ctx["spec"], filters=ctx["filters"])
+        ranking = self._rank(
+            query=ctx["qv"], spec=ctx["spec"], filters=ctx["filters"], repo=ctx["repo"]
+        )
         if ranking is None:
             return {"status": "error", "message": DB_ERROR_MESSAGE}
         ctx["timings"]["query"] = time.perf_counter() - ctx["t0"] - sum(ctx["timings"].values())
@@ -192,7 +236,8 @@ class SearchService:
     def _search_context(self, query: str, match: str, params: dict[str, Any]) -> dict[str, Any]:
         t0 = time.perf_counter()
         opts = self._search_options(match, params)
-        early = self._early_search_result(query)
+        repo = self._repo_for(validate_bible(params.get("bible"), self._collections))
+        early = self._early_search_result(query, repo)
         if early is not None:
             return early
         timings: dict[str, float] = {"normalize": time.perf_counter() - t0}
@@ -206,6 +251,7 @@ class SearchService:
             "t0": t0,
             "qv": qv,
             "spec": spec,
+            "repo": repo,
             "filters": build_filters(params.get("testament"), params.get("book")),
             "page": parse_page(params.get("page", 1)),
             "case_insensitive": opts["case_insensitive"],
@@ -221,9 +267,9 @@ class SearchService:
             "no_diacritics": no_diacritics,
         }
 
-    def _early_search_result(self, query: str) -> dict[str, Any] | None:
+    def _early_search_result(self, query: str, repo: SearchRepository) -> dict[str, Any] | None:
         parsed = parse_reference(query)  # W-S-2: before models, ignores filters
-        ref_result = self._reference_result(parsed)
+        ref_result = self._reference_result(parsed, repo)
         if ref_result is not None:
             return ref_result
         normalized = normalize_query(query)
@@ -233,20 +279,23 @@ class SearchService:
             return self._no_matches()
         return None
 
-    def _reference_result(self, parsed: Any) -> dict[str, Any] | None:
+    def _reference_result(self, parsed: Any, repo: SearchRepository) -> dict[str, Any] | None:
         if parsed.kind == "invalid_ref":
             return self._invalid_ref()
         if parsed.kind == "reference" and parsed.reference is not None:
-            return self._reference_view(parsed.reference)
+            return self._reference_view(parsed.reference, repo)
         return None
 
     def _rank(
-        self, *, query: Any, spec: Any, filters: SearchFilters | None
+        self,
+        *,
+        query: Any,
+        spec: Any,
+        filters: SearchFilters | None,
+        repo: SearchRepository,
     ) -> list[SearchHit] | None:
         try:
-            return self._repo.ranking(
-                query=query, spec=spec, filters=filters, depth=FRAGMENT_COUNT_DEPTH
-            )
+            return repo.ranking(query=query, spec=spec, filters=filters, depth=FRAGMENT_COUNT_DEPTH)
         except Exception:
             return None
 
@@ -321,9 +370,11 @@ class SearchService:
         rounded["total"] = round(sum(rounded.values()), 6)
         self.last_timings = rounded
 
-    def _chapter_payload(self, book_number: int, chapter: int) -> dict[str, Any]:
+    def _chapter_payload(
+        self, repo: SearchRepository, book_number: int, chapter: int
+    ) -> dict[str, Any]:
         number, name, abbr = get_book(book_number)
-        rows = self._repo.chapter(book_number=book_number, chapter=chapter)
+        rows = repo.chapter(book_number=book_number, chapter=chapter)
         verses = [
             {"verse": int(row.get("verse", 0)), "text": str(row.get("text", ""))} for row in rows
         ]
@@ -335,8 +386,8 @@ class SearchService:
             "verses": verses,
         }
 
-    def _reference_view(self, ref: Reference) -> dict[str, Any]:
-        response = self.chapter(book=ref.book_number, chapter=ref.chapter)
+    def _reference_view(self, ref: Reference, repo: SearchRepository) -> dict[str, Any]:
+        response = self._chapter_response(repo, book=ref.book_number, chapter=ref.chapter)
         if response["status"] != "ok":
             return response
         chapter = response["chapter"]

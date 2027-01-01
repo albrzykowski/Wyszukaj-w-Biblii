@@ -18,6 +18,7 @@ var UNDERLINE_STYLE = {
 // ---- State (Z-S-5: always visible, preserved across actions) -------------
 
 var state = {
+  bible: "", // CR-26: translation id; set from /api/bibles (the API has no default)
   query: "",
   match: "exact", // CR-23: the GUI always sends `match` (no API default)
   ignoreCase: false,
@@ -75,6 +76,7 @@ function fetchJson(url) {
 function searchUrl(params) {
   var query = new URLSearchParams();
   query.set("q", params.query);
+  query.set("bible", params.bible); // CR-26: required by the API, no default
   query.set("match", params.match); // CR-23: required, no API default
   if (params.ignoreCase) query.set("ignore_case", "true");
   if (params.ignoreDiacritics) query.set("ignore_diacritics", "true");
@@ -293,7 +295,11 @@ function ensureChapter(book, chapter, highlightVerse) {
   // Tag the request: only the newest one may render (a slow response for
   // an older chapter must not overwrite a newer one — BUG-1).
   var requestId = ++state.chapterRequest;
-  return fetchJson("/api/chapter?book=" + book + "&chapter=" + chapter).then(function (data) {
+  // CR-26: chapter reads always target the selected bible's collection.
+  return fetchJson(
+    "/api/chapter?bible=" + encodeURIComponent(state.bible) +
+      "&book=" + book + "&chapter=" + chapter
+  ).then(function (data) {
     if (requestId !== state.chapterRequest) return; // a newer request won
     if (data.status === "ok") {
       hideStatusIfTransient();
@@ -363,6 +369,7 @@ function clearSelection() {
 
 function loadPage(page) {
   var params = {
+    bible: state.bible,
     query: state.query,
     match: state.match,
     ignoreCase: state.ignoreCase,
@@ -523,6 +530,10 @@ function bindEvents() {
     state.testament = this.value; // applied on confirmation (CR-24)
   });
 
+  $("bible-filter").addEventListener("change", function () {
+    state.bible = this.value; // applied on confirmation (CR-24, CR-26)
+  });
+
   $("book-filter").addEventListener("change", function () {
     state.book = this.value; // applied on confirmation (CR-24)
   });
@@ -561,6 +572,28 @@ function submitSearch() {
   loadPage(1);
 }
 
+function loadBibles() {
+  // CR-26: the Bible select is fed by the backend (single source: the
+  // registry). The first option is preselected — the API has no default,
+  // so the GUI always sends a valid `bible` once the list has loaded.
+  fetchJson("/api/bibles").then(function (data) {
+    if (data.status !== "ok") return;
+    var select = $("bible-filter");
+    var fragment = document.createDocumentFragment();
+    (data.bibles || []).forEach(function (bible) {
+      var option = document.createElement("option");
+      option.value = bible.id;
+      option.textContent = bible.name;
+      fragment.appendChild(option);
+    });
+    select.appendChild(fragment);
+    if (!state.bible && select.options.length > 0) {
+      state.bible = select.options[0].value;
+      select.value = state.bible;
+    }
+  });
+}
+
 function loadBooks() {
   // The book filter is fed by the backend (single source of the book table).
   fetchJson("/api/books").then(function (data) {
@@ -591,6 +624,7 @@ function loadBooks() {
 function init() {
   bindEvents();
   syncCaseOptionVisibility();
+  loadBibles();
   loadBooks();
 }
 

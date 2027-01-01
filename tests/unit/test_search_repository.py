@@ -137,6 +137,19 @@ def test_cr21_recall_words_lowered() -> None:
     ]
 
 
+def test_cr26_for_collection_binds_same_client_to_another_collection() -> None:
+    client = FakeQdrantClient()
+    repo = SearchRepository(client)
+
+    other = repo.for_collection("bible_bg1875")
+    other.ranking(query=_qv(), spec=_spec())
+
+    assert client.calls[0]["collection_name"] == "bible_bg1875"
+    # the original repository keeps its own collection
+    repo.ranking(query=_qv(), spec=_spec())
+    assert client.calls[1]["collection_name"] == COLLECTION
+
+
 def test_ranking_depth_caps_the_fetched_list() -> None:
     client = FakeQdrantClient()
     repo = SearchRepository(client)

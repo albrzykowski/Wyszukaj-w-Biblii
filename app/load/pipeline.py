@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from app.load.ascii_fold import fold
+from app.load.bibles import Bible, get_bible
 from app.load.books import get_book
 from app.load.embeddings import Embedder
 from app.load.lemmatize import Lemmatizer
@@ -62,6 +63,7 @@ class VersePayloadInput:
     text_lemma: str
     doc_hash: str
     verse_hash_value: str
+    bible: str  # CR-26: translation id, provenance next to doc_hash
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +104,7 @@ def build_payload(data: VersePayloadInput) -> dict[str, Any]:
         "text_ascii": fold(data.text),
         "doc_hash": data.doc_hash,
         "verse_hash": data.verse_hash_value,
+        "bible": data.bible,
     }
 
 
@@ -126,7 +129,8 @@ class _LoadDeps:
     lemmatizer: Lemmatizer | None = None
     embedder: Embedder | None = None
     logs_dir: str | Path = "logs"
-    collection: str = "bible_snp"
+    # Test/override hook; default: the registry collection of --bible (CR-26).
+    collection: str | None = None
 
 
 def _load_deps(kwargs: dict[str, Any]) -> _LoadDeps:
@@ -145,6 +149,7 @@ class _LoadContext:
     qdrant: Any
     started: float
     collection: str
+    bible: str  # CR-26: translation id (payload + log provenance)
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,6 +159,7 @@ class _BuildContext:
     embedder: Embedder
     log: Any
     started: float
+    bible: str
 
 
 def _skip_result(ctx: _LoadContext) -> LoadResult:
@@ -161,6 +167,7 @@ def _skip_result(ctx: _LoadContext) -> LoadResult:
     ctx.log.event(
         "skipped",
         doc_hash=ctx.doc_hash,
+        bible=ctx.bible,
         source_file=str(ctx.source),
         reason="doc_hash unchanged",
         verses=size,
@@ -171,13 +178,21 @@ def _skip_result(ctx: _LoadContext) -> LoadResult:
     return LoadResult("skipped", 0, ctx.doc_hash, ctx.log.path, elapsed, collection_size=size)
 
 
-def _point_for(v: Any, text_lemma: str, vectors: dict[str, Any], dhash: str) -> Any:
+def _point_for(v: Any, text_lemma: str, vectors: dict[str, Any], ctx: _BuildContext) -> Any:
     _, _, abbr = get_book(v.book_number)
     reference = make_reference(abbr, v.chapter, v.verse)
     vhash = verse_hash(reference, v.text)
     payload = build_payload(
         VersePayloadInput(
-            v.testament, v.book_number, v.chapter, v.verse, v.text, text_lemma, dhash, vhash
+            v.testament,
+            v.book_number,
+            v.chapter,
+            v.verse,
+            v.text,
+            text_lemma,
+            ctx.doc_hash,
+            vhash,
+            ctx.bible,
         )
     )
     return build_point(verse_hash=vhash, payload=payload, vectors=vectors)
@@ -198,44 +213,54 @@ def _build_points(verses: list[Any], ctx: _BuildContext) -> list[Any]:
         lemmas = [ctx.lemmatizer.lemmatize(v.text) for v in batch]
         vectors_list = ctx.embedder.embed_many([v.text for v in batch], lemmas)
         for v, text_lemma, vectors in zip(batch, lemmas, vectors_list, strict=True):
-            points.append(_point_for(v, text_lemma, vectors, ctx.doc_hash))
+            points.append(_point_for(v, text_lemma, vectors, ctx))
         _log_progress(ctx, done=len(points), total=total)
     return points
 
 
-def run_load(source_file: str | Path, *, force: bool = False, **kwargs: Any) -> LoadResult:
+def run_load(
+    source_file: str | Path, *, bible: str, force: bool = False, **kwargs: Any
+) -> LoadResult:
     source = Path(source_file)
     started = time.perf_counter()
     deps = _load_deps(kwargs)
-    log = new_load_log(deps.logs_dir)
+    # CR-26: the bible id picks the target collection (no silent default).
+    bible_meta: Bible = get_bible(str(bible).strip().lower())
     if not source.exists():
         raise FileNotFoundError(f"File not found: {source}")
     dhash = doc_hash(source)
     qdrant = _make_client(deps.client, qdrant_url=deps.qdrant_url)
+    ctx = _LoadContext(
+        log=new_load_log(deps.logs_dir),
+        source=source,
+        doc_hash=dhash,
+        qdrant=qdrant,
+        started=started,
+        collection=deps.collection or bible_meta.collection,
+        bible=bible_meta.id,
+    )
     decision = load_decision(
-        existing_doc_hash=get_existing_doc_hash(qdrant, collection=deps.collection),
+        existing_doc_hash=get_existing_doc_hash(qdrant, collection=ctx.collection),
         new_doc_hash=dhash,
         force=force,
     )
-    ctx = _LoadContext(log, source, dhash, qdrant, started, deps.collection)
     return _run_decision(ctx, deps, decision)
 
 
 def _run_decision(ctx: _LoadContext, deps: _LoadDeps, decision: str) -> LoadResult:
     if decision == "skip":
         return _skip_result(ctx)
-    points = _build_all_points(ctx.source, ctx.doc_hash, deps, ctx.log, ctx.started)
-    _apply_points(ctx.qdrant, points, deps.collection, decision)
+    points = _build_all_points(ctx, deps)
+    _apply_points(ctx.qdrant, points, ctx.collection, decision)
     return _loaded_result(ctx, points)
 
 
-def _build_all_points(
-    source: Path, dhash: str, deps: _LoadDeps, log: Any, started: float
-) -> list[Any]:
-    verses = parse_bible_xml(source)
+def _build_all_points(ctx: _LoadContext, deps: _LoadDeps) -> list[Any]:
+    verses = parse_bible_xml(ctx.source)
     lem = deps.lemmatizer or Lemmatizer()
     emb = deps.embedder or Embedder()
-    return _build_points(verses, _BuildContext(dhash, lem, emb, log, started))
+    build = _BuildContext(ctx.doc_hash, lem, emb, ctx.log, ctx.started, ctx.bible)
+    return _build_points(verses, build)
 
 
 def _apply_points(qdrant: Any, points: list[Any], collection: str, decision: str) -> None:
@@ -252,6 +277,7 @@ def _loaded_result(ctx: _LoadContext, points: list[Any]) -> LoadResult:
     ctx.log.event(
         "loaded",
         doc_hash=ctx.doc_hash,
+        bible=ctx.bible,
         source_file=str(ctx.source),
         verses=len(points),
         seconds=round(elapsed, 3),

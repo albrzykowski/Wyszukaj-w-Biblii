@@ -116,6 +116,10 @@ class SearchRepository:
         self._client = client
         self._collection = collection
 
+    def for_collection(self, collection: str) -> SearchRepository:
+        """A repository bound to another collection on the same client (CR-26)."""
+        return SearchRepository(self._client, collection=collection)
+
     def chapter(self, *, book_number: int, chapter: int) -> list[dict[str, Any]]:
         flt = models.Filter(
             must=[

@@ -24,8 +24,10 @@ class _LazyModels:
 _qm = _LazyModels()
 
 
-def point_id(verse_hash: str) -> str:
-    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"bible-snp:{verse_hash}"))
+def point_id(verse_hash: str, bible_id: str) -> str:
+    # CR-26: the namespace carries the bible id, so identical verse content
+    # in two translations keeps distinct ids (safe for a future merge).
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"bible-{bible_id}:{verse_hash}"))
 
 
 def load_decision(*, existing_doc_hash: str | None, new_doc_hash: str, force: bool) -> str:
@@ -97,7 +99,7 @@ def _create_collection(client: Any, collection: str) -> None:
 
 def build_point(*, verse_hash: str, payload: dict[str, Any], vectors: dict[str, Any]) -> Any:
     return _qm.PointStruct(
-        id=point_id(verse_hash),
+        id=point_id(verse_hash, payload["bible"]),
         payload=payload,
         vector=vectors,
     )

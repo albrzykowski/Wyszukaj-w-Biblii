@@ -35,8 +35,13 @@ Projekt pozwala na przeszukiwanie Pisma Świętego (przekład SNP 2018).
 5. Wczytaj dane do bazy:
 
    ```bash
-   python -m app.load --source-file=data/Polish2018Bible.xml
+   python -m app.load --source-file=data/Polish2018Bible.xml --bible=snp
    ```
+
+   `--bible` (CR-26) wybiera przekład z rejestru `app/load/bibles.py`
+   (`snp` → kolekcja `bible_snp`, `bg1875` → `bible_bg1875`); parametr
+   jest obowiązkowy, każdy przekład ma własną kolekcję i własny cykl
+   skip/rebuild po `doc_hash`.
 
    Pierwsze uruchomienie pobiera model `Qdrant/bm25` (fastembed), więc
    chwilę trwa.
@@ -56,7 +61,7 @@ który przyjmuje `python -m app.load`:
 
 ```bash
 python -m app.convert --input=data/BG1875.bbl.mybible --output=/tmp/bg1875.xml
-python -m app.load --source-file=/tmp/bg1875.xml
+python -m app.load --source-file=/tmp/bg1875.xml --bible=bg1875
 ```
 
 Konwerter wykrywa format po tabelach, usuwa formatowanie oraz przypisy
@@ -105,8 +110,10 @@ i `PORT` zmieniają adres) i obsługuje:
 
 - `http://127.0.0.1:8000/` — interfejs wyszukiwarki (dwie kolumny:
   wyniki i rozdział; bez bibliotek JS),
-- `GET /api/search?q=...&match=...&ignore_case=...&ignore_diacritics=...&testament=...&book=...&page=...` —
-  wyszukiwanie z **dwoma twardymi trybami** `match` (CR-23; parametr
+- `GET /api/search?q=...&bible=...&match=...&ignore_case=...&ignore_diacritics=...&testament=...&book=...&page=...` —
+  wyszukiwanie; `bible` (CR-26) wybiera przekład — parametr obowiązkowy,
+  brak lub nieznana wartość daje HTTP 400; oraz **dwa twarde tryby**
+  `match` (CR-23; parametr
   obowiązkowy — brak lub nieznana wartość daje HTTP 400):
   - `exact` — dosłowny fragment, znak po znaku (wielkość liter i ogonki
     znaczące; interpunkcja w zapytaniu dosłowna),
@@ -118,8 +125,10 @@ i `PORT` zmieniają adres) i obsługuje:
     `ignore_diacritics=true` — bez ogonków, symetrycznie w obie strony
     („swiatlo" trafia „światło"); wielkość liter nadal znacząca; wartości
     inne niż true/false → HTTP 400,
-- `GET /api/chapter?book=...&chapter=...` — tekst rozdziału,
-- `GET /api/books` — lista ksiąg (dla filtru w interfejsie).
+- `GET /api/chapter?bible=...&book=...&chapter=...` — tekst rozdziału
+  (parametr `bible` obowiązkowy, CR-26),
+- `GET /api/books` — lista ksiąg (dla filtru w interfejsie),
+- `GET /api/bibles` — lista przekładów (dla selektora Biblii, CR-26).
 
 Odpowiedzi są w JSON; wszystkie stany aplikacji (brak wyników,
 błędne odniesienie, niedostępna baza) wracają z kodem HTTP 200
@@ -161,7 +170,7 @@ Zamiast uruchamiać serwer na hoście można wszystko trzymać w Dockerze.
    Dla szybkiej próby na małej bazie (103 wersety) wskaż plik próbki:
 
    ```bash
-   docker compose run --rm load app.load --source-file=data/Polish2018Bible-book1-2-ch1-2.xml
+   docker compose run --rm load app.load --source-file=data/Polish2018Bible-book1-2-ch1-2.xml --bible=snp
    ```
 
 3. Uruchom serwer wyszukiwania:

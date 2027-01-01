@@ -44,8 +44,8 @@ class FakeClient:
 
 def test_point_id_is_deterministic() -> None:
     h = "a" * 64
-    assert point_id(h) == point_id(h)
-    assert point_id(h) != point_id("b" * 64)
+    assert point_id(h, "snp") == point_id(h, "snp")
+    assert point_id(h, "snp") != point_id(h, "bg1875")  # CR-26: per-bible ids
 
 
 def test_build_point_has_payload_and_vectors(monkeypatch) -> None:
@@ -56,10 +56,10 @@ def test_build_point_has_payload_and_vectors(monkeypatch) -> None:
     )
     point = build_point(
         verse_hash="1" * 64,
-        payload={"reference": "Rdz 1,1", "verse_hash": "1" * 64},
+        payload={"reference": "Rdz 1,1", "verse_hash": "1" * 64, "bible": "snp"},
         vectors={"bm25_raw": "raw", "bm25_lemma": "lemma"},
     )
-    assert point.id == point_id("1" * 64)
+    assert point.id == point_id("1" * 64, "snp")
     assert point.payload["reference"] == "Rdz 1,1"
     assert point.vector["bm25_raw"] == "raw"
 

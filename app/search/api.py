@@ -75,6 +75,7 @@ def _search_handler(service: SearchService, cfg: SearchConfig) -> Any:
                 testament=params.get("testament"),
                 book=params.get("book"),
                 page=params.get("page", "1"),
+                bible=params.get("bible"),
             )
         except ValueError as exc:
             # Invalid request parameters (ISSUE-1/3/4) are input errors,
@@ -90,12 +91,17 @@ def _chapter_handler(service: SearchService) -> Any:
         from bottle import request
 
         params = request.query.decode()
-        return _respond(
-            service.chapter(
+        try:
+            # CR-26: `bible` is required here too; a missing/unknown id is
+            # an input error -> HTTP 400 (consistent with /api/search).
+            payload = service.chapter(
                 book=params.get("book", ""),
                 chapter=params.get("chapter", ""),
+                bible=params.get("bible"),
             )
-        )
+        except ValueError as exc:
+            return _bad_request(str(exc))
+        return _respond(payload)
 
     return api_chapter
 
@@ -105,6 +111,14 @@ def _books_handler(service: SearchService) -> Any:
         return _respond({"status": "ok", "books": service.books()})
 
     return api_books
+
+
+def _bibles_handler(service: SearchService) -> Any:
+    def api_bibles() -> str:
+        # CR-26: Bible (translation) list for the GUI filter.
+        return _respond({"status": "ok", "bibles": service.bibles()})
+
+    return api_bibles
 
 
 def _static_handler(root: str, *filenames: str) -> Any:
@@ -131,6 +145,7 @@ def _register_routes(
     app.get("/api/search")(_search_handler(service, cfg))
     app.get("/api/chapter")(_chapter_handler(service))
     app.get("/api/books")(_books_handler(service))
+    app.get("/api/bibles")(_bibles_handler(service))
     app.get("/")(_static_handler(root, "index.html"))
     app.get("/static/<filename>")(_static_handler(root))
     app.error(500)(_server_error)

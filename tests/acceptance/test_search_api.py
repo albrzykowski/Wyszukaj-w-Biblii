@@ -36,7 +36,7 @@ def api_app(tmp_path: Path, fixtures_dir: Path):
         client.delete_collection(COLLECTION)
     assert (
         main(
-            ["--source-file", str(fixtures_dir / "bible_small.xml")],
+            ["--source-file", str(fixtures_dir / "bible_small.xml"), "--bible", "snp"],
             qdrant_url=QDRANT_URL,
             lemmatizer=FakeLemmatizer(),
             embedder=FakeEmbedder(),
@@ -50,14 +50,18 @@ def api_app(tmp_path: Path, fixtures_dir: Path):
         repo=SearchRepository(client, collection=COLLECTION),
         embedder=FakeQueryEmbedder(),
         config=config,
+        collections={"snp": COLLECTION},  # CR-26: test collections, not the real ones
     )
     yield create_app(service=service, config=config, static_dir=tmp_path)
     if client.collection_exists(COLLECTION):
         client.delete_collection(COLLECTION)
 
 
-def _get(app: Any, path: str, **params: str | int) -> tuple[str, dict[str, str], bytes]:
-    query = urlencode(params) if params else ""
+def _get(app: Any, path: str, **params: str | int | None) -> tuple[str, dict[str, str], bytes]:
+    # The GUI always sends `bible` (CR-26); tests pass bible=None to omit it.
+    if path in ("/api/search", "/api/chapter") and "bible" not in params:
+        params["bible"] = "snp"
+    query = urlencode({k: v for k, v in params.items() if v is not None}) if params else ""
     environ = {
         "REQUEST_METHOD": "GET",
         "PATH_INFO": path,
@@ -156,7 +160,9 @@ def test_acceptance_invalid_and_out_of_range_references(api_app) -> None:
 
 
 def test_acceptance_filter_parity_and_chapter_endpoint(api_app) -> None:
-    old = _get_json(api_app, "/api/search", q="była", match="exact", testament="Stary Testament")
+    old = _get_json(
+        api_app, "/api/search", q="była", match="exact", testament="Stary Testament"
+    )
     assert old["counts"] == {"verses": 1, "fragments": 1}
     assert old["items"][0]["verses"][0]["reference"] == "Rdz 1,2"
 
@@ -164,6 +170,29 @@ def test_acceptance_filter_parity_and_chapter_endpoint(api_app) -> None:
     assert chapter["status"] == "ok"
     assert [v["verse"] for v in chapter["chapter"]["verses"]] == [20, 21]
     assert _get_json(api_app, "/api/chapter", book=66, chapter=99)["status"] == "invalid_ref"
+
+
+def test_cr26_bibles_endpoint_lists_the_registry(api_app) -> None:
+    result = _get_json(api_app, "/api/bibles")
+
+    assert result["status"] == "ok"
+    assert result["bibles"] == [
+        {"id": "snp", "name": "Biblia SNP 2018"},
+        {"id": "bg1875", "name": "Biblia Gdańska 1875"},
+    ]
+
+
+def test_cr26_bible_required_on_search_and_chapter(api_app) -> None:
+    # CR-26: missing or unknown `bible` -> HTTP 400 (like `match`, CR-23).
+    for path, params in (
+        ("/api/search", {"q": "słowo", "match": "exact", "bible": None}),
+        ("/api/chapter", {"book": 1, "chapter": 1, "bible": None}),
+        ("/api/search", {"q": "słowo", "match": "exact", "bible": "nieznana"}),
+        ("/api/chapter", {"book": 1, "chapter": 1, "bible": "nieznana"}),
+    ):
+        status, _, body = _get(api_app, path, **params)
+        assert status == "400 Bad Request", (path, params)
+        assert json.loads(body.decode("utf-8"))["status"] == "bad_request"
 
 
 def test_acceptance_determinism_and_no_matches(api_app) -> None:
