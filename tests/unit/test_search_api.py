@@ -41,42 +41,51 @@ def _get(app: Any, path: str, **params: str | int) -> tuple[str, dict[str, str],
     return captured["status"], captured["headers"], body
 
 
+def _parse_stub_bool(value: Any, name: str) -> bool:
+    if isinstance(value, bool):
+        return value
+    text = str(value).strip().lower()
+    if text not in ("true", "false"):
+        raise ValueError(f"invalid {name} value: {value}")
+    return text == "true"
+
+
 class _StubService:
     def __init__(self) -> None:
         self.search_calls: list[dict[str, Any]] = []
         self.chapter_calls: list[dict[str, Any]] = []
         self.crash = False
 
-    def search(self, **kwargs: Any) -> dict[str, Any]:
-        self.search_calls.append(kwargs)
-        # Mirror the real service contract (CR-21): invalid parameters raise.
+    def _validate_match(self, kwargs: dict[str, Any]) -> str:
         if "mode" in kwargs:
             raise AssertionError("mode must not reach the service (CR-19)")
         match = (kwargs.get("match") or "").strip().lower()
         if match not in {"exact", "forms"}:
             raise ValueError(f"unknown match mode: {kwargs.get('match')}")
-        ignore_case = kwargs.get("ignore_case", False)
-        if isinstance(ignore_case, str) and ignore_case.lower() not in ("true", "false"):
-            raise ValueError(f"invalid ignore_case value: {ignore_case}")
-        if ignore_case in (True, "true", "True") and match != "exact":
+        return match
+
+    def _validate_opts(self, kwargs: dict[str, Any], match: str) -> None:
+        ignore_case = _parse_stub_bool(kwargs.get("ignore_case", False), "ignore_case")
+        if ignore_case and match != "exact":
             raise ValueError("ignore_case is only allowed with match=exact")
-        ignore_diacritics = kwargs.get("ignore_diacritics", False)
-        if isinstance(ignore_diacritics, str) and ignore_diacritics.lower() not in (
-            "true",
-            "false",
-        ):
-            raise ValueError(f"invalid ignore_diacritics value: {ignore_diacritics}")
-        if ignore_diacritics in (True, "true", "True") and match != "exact":
+        ignore_diacritics = _parse_stub_bool(
+            kwargs.get("ignore_diacritics", False), "ignore_diacritics"
+        )
+        if ignore_diacritics and match != "exact":
             raise ValueError("ignore_diacritics is only allowed with match=exact")
+
+    def _validate_filters(self, kwargs: dict[str, Any]) -> None:
         testament = kwargs.get("testament")
         if testament and testament not in {"Stary Testament", "Nowy Testament"}:
             raise ValueError(f"unknown testament filter: {testament}")
         page = str(kwargs.get("page", "1") or "1")
         if not page.isdigit() or int(page) < 1:
             raise ValueError(f"invalid page number: {kwargs.get('page')}")
+
+    def _search_result(self, query: str) -> dict[str, Any]:
         if self.crash:
             raise RuntimeError("unhandled")
-        if "Rdz" in kwargs["query"]:
+        if "Rdz" in query:
             return {
                 "status": "ok",
                 "type": "chapter_view",
@@ -95,6 +104,13 @@ class _StubService:
             "counts": {"verses": 0, "fragments": 0},
             "paging": {"page": 1, "total_pages": 1},
         }
+
+    def search(self, **kwargs: Any) -> dict[str, Any]:
+        self.search_calls.append(kwargs)
+        match = self._validate_match(kwargs)
+        self._validate_opts(kwargs, match)
+        self._validate_filters(kwargs)
+        return self._search_result(str(kwargs["query"]))
 
     def chapter(self, **kwargs: Any) -> dict[str, Any]:
         self.chapter_calls.append(kwargs)

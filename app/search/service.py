@@ -121,12 +121,18 @@ def _parse_book_filter(book: int | str | None) -> int | None:
     try:
         candidate = int(book)
     except (TypeError, ValueError):
-        return None
-    try:
-        chapter_count(candidate)
-    except ValueError:
-        return None
+        candidate = None
+    if candidate is not None and not _book_exists(candidate):
+        candidate = None
     return candidate
+
+
+def _book_exists(book_number: int) -> bool:
+    try:
+        chapter_count(book_number)
+    except ValueError:
+        return False
+    return True
 
 
 def build_filters(testament: str | None, book: int | str | None) -> SearchFilters | None:
@@ -173,64 +179,80 @@ class SearchService:
         except Exception:
             return {"status": "error", "message": DB_ERROR_MESSAGE}
 
-    def search(
-        self,
-        *,
-        query: str,
-        match: str,
-        ignore_case: str | bool = False,
-        ignore_diacritics: str | bool = False,
-        testament: str | None = None,
-        book: int | str | None = None,
-        page: int | str = 1,
-    ) -> dict[str, Any]:
+    def search(self, *, query: str, match: str, **params: Any) -> dict[str, Any]:
+        ctx = self._search_context(query, match, params)
+        if "status" in ctx:
+            return ctx
+        ranking = self._rank(query=ctx["qv"], spec=ctx["spec"], filters=ctx["filters"])
+        if ranking is None:
+            return {"status": "error", "message": DB_ERROR_MESSAGE}
+        ctx["timings"]["query"] = time.perf_counter() - ctx["t0"] - sum(ctx["timings"].values())
+        return self._results_response(ranking, ctx)
+
+    def _search_context(self, query: str, match: str, params: dict[str, Any]) -> dict[str, Any]:
         t0 = time.perf_counter()
-        # CR-23: parameter validation BEFORE query handling (W-S-2 stays).
+        opts = self._search_options(match, params)
+        early = self._early_search_result(query)
+        if early is not None:
+            return early
+        timings: dict[str, float] = {"normalize": time.perf_counter() - t0}
+        qv = self._embedder.embed_query(query)
+        spec = transform_query(
+            opts["mode"], query, qv.lemma_query,
+            ignore_case=opts["case_insensitive"], ignore_diacritics=opts["no_diacritics"],
+        )
+        timings["embed"] = time.perf_counter() - t0 - sum(timings.values())
+        return {
+            "t0": t0,
+            "qv": qv,
+            "spec": spec,
+            "filters": build_filters(params.get("testament"), params.get("book")),
+            "page": parse_page(params.get("page", 1)),
+            "case_insensitive": opts["case_insensitive"],
+            "timings": timings,
+        }
+
+    def _search_options(self, match: str, params: dict[str, Any]) -> dict[str, Any]:
         mode = validate_match(match)
-        case_insensitive = validate_ignore_case(ignore_case, mode)
-        no_diacritics = validate_ignore_diacritics(ignore_diacritics, mode)
+        no_diacritics = validate_ignore_diacritics(params.get("ignore_diacritics", False), mode)
+        return {
+            "mode": mode,
+            "case_insensitive": validate_ignore_case(params.get("ignore_case", False), mode),
+            "no_diacritics": no_diacritics,
+        }
 
+    def _early_search_result(self, query: str) -> dict[str, Any] | None:
         parsed = parse_reference(query)  # W-S-2: before models, ignores filters
-        if parsed.kind == "invalid_ref":
-            return self._invalid_ref()
-        if parsed.kind == "reference" and parsed.reference is not None:
-            return self._reference_view(parsed.reference)
-
+        ref_result = self._reference_result(parsed)
+        if ref_result is not None:
+            return ref_result
         normalized = normalize_query(query)
         if not has_word_char(normalized):
             # CR-13: wordless queries (punctuation/whitespace only) have
             # nothing to search -> no_matches without model or DB calls (W-S-11).
             return self._no_matches()
+        return None
 
-        p = parse_page(page)
-        per_page = self._config.results_per_page
-        offset = (p - 1) * per_page
-        filters = build_filters(testament, book)
+    def _reference_result(self, parsed: Any) -> dict[str, Any] | None:
+        if parsed.kind == "invalid_ref":
+            return self._invalid_ref()
+        if parsed.kind == "reference" and parsed.reference is not None:
+            return self._reference_view(parsed.reference)
+        return None
 
-        timings: dict[str, float] = {"normalize": time.perf_counter() - t0}
-        qv = self._embedder.embed_query(query)
-        spec = transform_query(
-            mode, query, qv.lemma_query,
-            ignore_case=case_insensitive, ignore_diacritics=no_diacritics,
-        )
-        timings["embed"] = time.perf_counter() - t0 - sum(timings.values())
-
+    def _rank(
+        self, *, query: Any, spec: Any, filters: SearchFilters | None
+    ) -> list[SearchHit] | None:
         try:
-            ranking = self._repo.ranking(
-                query=qv,
-                spec=spec,
-                filters=filters,
-                depth=FRAGMENT_COUNT_DEPTH,
+            return self._repo.ranking(
+                query=query, spec=spec, filters=filters, depth=FRAGMENT_COUNT_DEPTH
             )
         except Exception:
-            return {"status": "error", "message": DB_ERROR_MESSAGE}
-        timings["query"] = time.perf_counter() - t0 - sum(timings.values())
+            return None
 
-        # CR-21: verification decides the final hit set (complete by
-        # definition). D-S-9/W-S-7: one stable ranking is the single source
-        # for the page slice, the verse counter and the fragment counter;
-        # pages are slices of the VERIFIED list, so counters always describe
-        # the same set as the list.
+    def _verify_hits(
+        self, ranking: list[SearchHit], spec: Any, case_insensitive: bool
+    ) -> tuple[list[SearchHit], dict[Any, list[tuple[int, int]]]]:
         underline_spans: dict[Any, list[tuple[int, int]]] = {}
         verified: list[SearchHit] = []
         for hit in ranking:
@@ -245,38 +267,53 @@ class SearchService:
             if spans:
                 verified.append(hit)
                 underline_spans[hit.point_id] = spans
+        return verified, underline_spans
 
-        total_verses = len(verified)
+    def _results_response(self, ranking: list[SearchHit], ctx: dict[str, Any]) -> dict[str, Any]:
+        verified, underline_spans = self._verify_hits(
+            ranking, ctx["spec"], ctx["case_insensitive"]
+        )
+        per_page = self._config.results_per_page
+        offset = (ctx["page"] - 1) * per_page
         hits = verified[offset : offset + per_page]
-        if total_verses == 0 or not hits:
-            self._store_timings(timings)
+        if not hits:
+            self._store_timings(ctx["timings"])
             return self._no_matches()
+        result = self._shape_verified(hits, verified, underline_spans, ctx, offset)
+        ctx["timings"]["shape"] = time.perf_counter() - ctx["t0"] - sum(ctx["timings"].values())
+        self._store_timings(ctx["timings"])
+        return {"status": "ok", "type": "results", **result}
 
+    def _shape_verified(
+        self,
+        hits: list[SearchHit],
+        verified: list[SearchHit],
+        underline_spans: dict[Any, list[tuple[int, int]]],
+        ctx: dict[str, Any],
+        offset: int,
+    ) -> dict[str, Any]:
         # BUG-10: "cd." marks a chapter with hits on the immediately previous
         # page (the window [offset - per_page, offset)); consecutive-run
         # detection cannot work with an interleaved ranking.
-        previous_page = verified[max(0, offset - per_page) : offset] if offset else []
-        continued_chapters = frozenset(
-            (int(p.payload["book_number"]), int(p.payload["chapter"])) for p in previous_page
+        per_page = self._config.results_per_page
+        previous = verified[max(0, offset - per_page) : offset] if offset else []
+        continued = frozenset(
+            (int(p.payload["book_number"]), int(p.payload["chapter"])) for p in previous
         )
-
-        result = shape_page(
+        return shape_page(
             hits,
             meta=PageMeta(
-                page=p,
+                page=ctx["page"],
                 results_per_page=per_page,
-                total_verses=total_verses,
+                total_verses=len(verified),
                 total_fragments=fragment_count(
                     (hit.payload["book_number"], hit.payload["chapter"]) for hit in verified
                 ),
             ),
             underline_spans=underline_spans,
-            spec=spec,
-            continued_chapters=continued_chapters,
+            spec=ctx["spec"],
+            continued_chapters=continued,
         )
-        timings["shape"] = time.perf_counter() - t0 - sum(timings.values())
-        self._store_timings(timings)
-        return {"status": "ok", "type": "results", **result}
 
     def _store_timings(self, timings: dict[str, float]) -> None:
         # Per-stage durations in seconds (D-S-7); read by tests/monitoring.
