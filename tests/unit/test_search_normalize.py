@@ -5,20 +5,20 @@ from app.search.normalize import has_diacritics, has_word_char, normalize_query
 
 
 def test_ws3_normalize_query_lowercases_and_strips() -> None:
-    assert normalize_query("  Światłość ") == "światłość"
-    assert normalize_query("Bóg") == "bóg"
+    assert normalize_query("  Żubra ") == "żubra"
+    assert normalize_query("Ziemia") == "ziemia"
 
 
 def test_ws3_has_diacritics_detects_diacritic_query() -> None:
-    assert has_diacritics("łaska")
-    assert has_diacritics("ŚWIATŁOŚĆ")
-    assert has_diacritics("bóg")
-    assert has_diacritics("bóg jest miłością")
+    assert has_diacritics("łąka")
+    assert has_diacritics("ŻUBRA")
+    assert has_diacritics("gęś")
+    assert has_diacritics("gęś i łąka")
 
 
 def test_ws3_mixed_query_counts_as_diacritic() -> None:
     # W-S-3: the decision is made for the whole query; one diacritic is enough.
-    assert has_diacritics("łaska i pokoj")
+    assert has_diacritics("łąka i pokoj")
 
 
 def test_ws3_has_diacritics_false_without_diacritics() -> None:
@@ -31,12 +31,12 @@ def test_ws3_has_diacritics_false_without_diacritics() -> None:
 
 def test_ds5_search_reuses_load_side_fold() -> None:
     # D-S-5: one shared fold function; the ASCII form has no diacritics left.
-    assert fold("światłość") == "swiatlosc"
-    assert fold("Łaska") == "Laska"
-    assert not has_diacritics(fold("światłość"))
+    assert fold("żubrówka") == "zubrowka"
+    assert fold("Łąka") == "Laka"
+    assert not has_diacritics(fold("żubrówka"))
 
 
-@pytest.mark.parametrize("text", ["a", "Bóg", "123", "światło!", "Rdz 1,3", "_"])
+@pytest.mark.parametrize("text", ["a", "żubr", "123", "łąka!", "Rdz 1,3", "_"])
 def test_cr13_has_word_char_true(text: str) -> None:
     assert has_word_char(text) is True
 

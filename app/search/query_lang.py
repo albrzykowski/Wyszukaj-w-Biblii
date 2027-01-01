@@ -12,7 +12,7 @@ Operators are recognized ONLY in upper case (AND/OR/NOT); lowercase
 Quoted segments disable operator recognition (``"AND"`` searches the
 word AND) and are otherwise neutral (quotes are stripped, ``"On"`` is
 ``On``). Consecutive non-operator tokens form ONE element (a phrase:
-``duch święty`` is a single adjacent-sequence term).
+``ziemia sucha`` is a single adjacent-sequence term).
 
 The parser runs BEFORE any normalization: case folding, diacritics and
 lemmatization apply to term texts only, never to the grammar (lowering

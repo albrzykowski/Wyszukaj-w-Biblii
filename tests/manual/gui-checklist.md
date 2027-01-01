@@ -10,14 +10,14 @@ Na każdym kroku konsola przeglądarki (F12) ma być czysta — bez błędów.
       aktualizuje stan; wyniki odświeża wyłącznie przycisk „Szukaj"
       (albo Enter w polu zapytania); lista pokazuje wyniki ostatniego
       potwierdzonego zapytania; paginacja bez zmian.
-- [ ] Wyszukaj `światło` (tryb „dokładnie", domyślny) — lista wyników
+- [ ] Wyszukaj `ziemia` (tryb „dokładnie", domyślny) — lista wyników
       w dwóch kolumnach, po prawej rozdział pierwszego trafienia; pełne
-      podkreślenia; odmiany („światła") NIE trafiają.
-- [ ] Zaznacz „bez rozróżniania wielkości liter" i potwierdź — `NA
-      POCZĄTKU` trafia „Na początku".
-- [ ] Zaznacz „bez ogonków" i potwierdź — `swiatlo` trafia „światło"
+      podkreślenia; odmiany („ziemi", „ziemię") NIE trafiają.
+- [ ] Zaznacz „bez rozróżniania wielkości liter" i potwierdź — `ZIEMIA`
+      trafia „ziemia".
+- [ ] Zaznacz „bez ogonków" i potwierdź — `ziemie` trafia „ziemię"
       (symetrycznie); wielkość liter nadal znacząca.
-- [ ] Przełącz na „formy" i potwierdź — odmiany („światła", „światłem")
+- [ ] Przełącz na „formy" i potwierdź — odmiany („ziemi", „ziemię")
       też trafiają; podkreślenia kreskowane z etykietą po najechaniu
       kursorem; legenda z dwoma stylami widoczna (CR-12).
 - [ ] CR-27: w trybie „formy" oba pola wyboru zostają WIDOCNE, lecz
@@ -45,7 +45,7 @@ Na każdym kroku konsola przeglądarki (F12) ma być czysta — bez błędów.
 
 ## 3. Strony wyników
 
-- [ ] Zapytanie z wieloma trafieniami (np. `Bóg` w trybie „dokładnie") —
+- [ ] Zapytanie z wieloma trafieniami (np. `ziemi` w trybie „dokładnie") —
       przejdź na następną stronę i wróć: wyniki, licznik i zaznaczenie
       są spójne (bez luk i powtórzeń).
 - [ ] Przyciski „poprzednia/następna strona" wyłączają się na krańcach.
@@ -81,16 +81,16 @@ Na każdym kroku konsola przeglądarki (F12) ma być czysta — bez błędów.
 
 ## 7. Operatory boolowskie (CR-30)
 
-- [ ] `Bóg AND światło` — tylko wersety z oboma słowami; oba podkreślone.
-- [ ] `Bóg AND NOT światło` — wersety z „Bóg" bez „światło"; podkreślony
-      tylko „Bóg".
-- [ ] `faraon OR Mojżesz` — suma wyników (włącznie: wersety z oboma
+- [ ] `ziemi AND drzewa` — tylko wersety z oboma słowami; oba podkreślone.
+- [ ] `ziemi AND NOT drzewa` — wersety z „ziemi" bez „drzewa"; podkreślona
+      tylko „ziemi".
+- [ ] `syn OR córka` — suma wyników (włącznie: wersety z oboma
       słowami też trafiają).
-- [ ] `faraon OR NOT Mojżesz` — wszystko poza wersetami z „Mojżesz"
-      bez „faraon"; trafienia z samego `NOT` bez podkreśleń.
-- [ ] `"AND" OR światło` — szuka słowa „AND", nie operatora; `"Bóg"`
-      daje to samo co `Bóg`.
-- [ ] Małe litery nie są operatorami: `Bóg and światło` to fraza
+- [ ] `ziemi OR NOT drzewa` — wszystko poza wersetami z „drzewa"
+      bez „ziemi"; trafienia z samego `NOT` bez podkreśleń.
+- [ ] `"AND" OR ziemia` — szuka słowa „AND", nie operatora; `"ziemia"`
+      daje to samo co `ziemia`.
+- [ ] Małe litery nie są operatorami: `ziemia and woda` to fraza
       sąsiednia (tu: brak wyników).
-- [ ] Błędy składni (`NOT światło`, `światło NOT ciemność`, `"On`,
-      `światło AND`) → komunikat błędu (HTTP 400) w obszarze statusu.
+- [ ] Błędy składni (`NOT ziemia`, `ziemia NOT drzewa`, `"On`,
+      `ziemia AND`) → komunikat błędu (HTTP 400) w obszarze statusu.

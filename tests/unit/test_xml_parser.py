@@ -8,10 +8,10 @@ from app.load.xml_parser import VerseRecord, parse_bible_xml
 def test_parse_bible_xml_returns_verse_records(fixtures_dir: Path) -> None:
     verses = parse_bible_xml(fixtures_dir / "bible_small.xml")
     assert verses == [
-        VerseRecord("Old", 1, 1, 1, "Na początku było słowo."),
-        VerseRecord("Old", 1, 1, 2, "A ziemia była pusta."),
-        VerseRecord("New", 66, 22, 20, "Tak, przyjdę niebawem."),
-        VerseRecord("New", 66, 22, 21, "Łaska dla wszystkich."),
+        VerseRecord("Old", 1, 1, 1, "Ziemia była pełna życia."),
+        VerseRecord("Old", 1, 1, 2, "A woda była czysta."),
+        VerseRecord("New", 66, 22, 20, "Tak, wrócę pojutrze."),
+        VerseRecord("New", 66, 22, 21, "Łąka dla wszystkich."),
     ]
 
 

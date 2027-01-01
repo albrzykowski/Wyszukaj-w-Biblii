@@ -3,16 +3,16 @@
   <testament name="Old">
     <book number="1">
       <chapter number="1">
-        <verse number="1">Na początku było słowo.</verse>
-        <verse number="2">A ziemia była pusta.</verse>
+        <verse number="1">Ziemia była pełna życia.</verse>
+        <verse number="2">A woda była czysta.</verse>
       </chapter>
     </book>
   </testament>
   <testament name="New">
     <book number="66">
       <chapter number="22">
-        <verse number="20">Tak, przyjdę niebawem.</verse>
-        <verse number="21">Łaska dla wszystkich.</verse>
+        <verse number="20">Tak, wrócę pojutrze.</verse>
+        <verse number="21">Łąka dla wszystkich.</verse>
       </chapter>
     </book>
   </testament>

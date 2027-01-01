@@ -15,18 +15,18 @@ def test_cr18_mybible_supports_u_tag() -> None:
 
 def test_cr18_mysword_drops_footnote_content_and_case_flipped_close() -> None:
     raw = (
-        "Albowiem tak Bóg <RF q=*>* 1 Jan 4:9.<Rf> umiłował świat, "
-        "że Syna <RF q=†>† Mark 16:16.<Rf> dał."
+        "Wtedy ziemia <RF q=*>* 12:4.<Rf> wydała plon, "
+        "że żniwa <RF q=†>† 12:5.<Rf> przyszły."
     )
     result = clean_text(raw, "mysword")
-    assert result.text == "Albowiem tak Bóg umiłował świat, że Syna dał."
+    assert result.text == "Wtedy ziemia wydała plon, że żniwa przyszły."
     assert result.dropped_blocks == 2
 
 
 def test_cr18_mysword_drops_module_headings_and_keeps_formatting() -> None:
-    raw = "<TS>Pierwsze Księgi.<br/>GENESIS.<Ts>Na <b>początku</b> stworzył Bóg."
+    raw = "<TS>Pierwsze rozdziały.<br/>GENESIS.<Ts>Na <b>polu</b> wyrosła zboże."
     result = clean_text(raw, "mysword")
-    assert result.text == "Na początku stworzył Bóg."
+    assert result.text == "Na polu wyrosła zboże."
     assert result.dropped_blocks == 1
 
 
@@ -37,9 +37,9 @@ def test_cr18_mysword_strips_layout_markers_keeping_content() -> None:
 
 
 def test_cr18_literal_angle_brackets_are_kept_as_text() -> None:
-    raw = "<Oto przychodzę jak złodziej: Błogosławiony każdy, kto czuwa>. Amen."
+    raw = "<Oto przychodzi zima: Cieszy się każdy, kto spał>. Amen."
     result = clean_text(raw, "mysword")
-    assert result.text == "<Oto przychodzę jak złodziej: Błogosławiony każdy, kto czuwa>. Amen."
+    assert result.text == "<Oto przychodzi zima: Cieszy się każdy, kto spał>. Amen."
 
 
 def test_cr18_tag_shaped_unknown_tag_still_aborts() -> None:

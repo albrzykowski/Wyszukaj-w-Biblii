@@ -68,10 +68,10 @@ class FakeQdrantClient:
 
 def _qv() -> QueryVectors:
     return QueryVectors(
-        normalized="światłość",
+        normalized="ziemia",
         bm25_raw={"indices": [1], "values": [1.0]},
         bm25_lemma={"indices": [2], "values": [1.0]},
-        lemma_query="światłość",
+        lemma_query="ziemia",
     )
 
 
@@ -79,8 +79,8 @@ def _spec(mode: str = "exact") -> MatchSpec:
     return MatchSpec(
         mode=mode,
         field="text" if mode == "exact" else "text_lemma",
-        needle="światłość" if mode == "exact" else "",
-        tokens=["światłość"],
+        needle="ziemia" if mode == "exact" else "",
+        tokens=["ziemia"],
     )
 
 
@@ -114,7 +114,7 @@ def test_cr21_match_text_filter_is_anded_per_word_and_attached_everywhere() -> N
     qfilter = client.calls[0]["query_filter"]
     # one MatchText per recall word, ANDed with the user filters
     match_conditions = [(c.key, c.match.text) for c in qfilter.must if hasattr(c.match, "text")]
-    assert match_conditions == [("text", "światłość")]
+    assert match_conditions == [("text", "ziemia")]
     assert len(qfilter.must) == 3  # + testament, book_number (MatchValue)
     # attached to every prefetch and to the query itself
     assert all(p.filter == qfilter for p in client.calls[0]["prefetch"])
@@ -124,16 +124,16 @@ def test_cr21_recall_words_lowered() -> None:
     client = FakeQdrantClient()
     repo = SearchRepository(client)
     spec = MatchSpec(
-        mode="exact", field="text", needle="Na początku",
-        tokens=["Na", "Początku"],
+        mode="exact", field="text", needle="Żywa ziemia",
+        tokens=["Żywa", "Ziemia"],
     )
 
     repo.ranking(query=_qv(), spec=spec)
 
     qfilter = client.calls[0]["query_filter"]
     assert [(c.key, c.match.text) for c in qfilter.must] == [
-        ("text", "na"),
-        ("text", "początku"),
+        ("text", "żywa"),
+        ("text", "ziemia"),
     ]
 
 

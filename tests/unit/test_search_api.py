@@ -104,7 +104,7 @@ class _StubService:
                 "chapter": {
                     "book_abbr": "Rdz",
                     "chapter": 1,
-                    "verses": [{"verse": 3, "text": "światłość"}],
+                    "verses": [{"verse": 3, "text": "deszcz"}],
                 },
                 "highlight": 3,
                 "notice": None,
@@ -162,7 +162,7 @@ def test_ds1_get_search_passes_params_and_returns_utf8_json(tmp_path: Path) -> N
 
     assert status == "200 OK"
     assert "application/json" in headers["Content-Type"]
-    assert "światłość".encode() in body
+    assert b"deszcz" in body
     data = json.loads(body.decode("utf-8"))
     assert data["status"] == "ok"
     assert data["type"] == "chapter_view"
@@ -192,7 +192,7 @@ def test_ds1_unhandled_crash_is_http_500_json(tmp_path: Path) -> None:
     app, service = _app(tmp_path)
     service.crash = True
 
-    status, headers, body = _get(app, "/api/search", q="światło", match="exact")
+    status, headers, body = _get(app, "/api/search", q="deszcz", match="exact")
 
     assert status == "500 Internal Server Error"
     assert "application/json" in headers["Content-Type"]

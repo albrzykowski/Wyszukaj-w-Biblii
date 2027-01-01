@@ -84,7 +84,7 @@ def test_ws2_verse_zero_stays_a_reference() -> None:
     [
         "Abc 4,12",  # acceptance criterion 8: unknown book -> regular search
         "przebaczenie",
-        "bóg jest miłością",
+        "ziemia jest płaska",
         "Rdz",  # no chapter
         "1 2 3",  # no book matches
         "",
@@ -101,7 +101,7 @@ def test_ws2_non_reference_falls_through_to_search(query: str) -> None:
     [
         "rdz 1,3,4",  # trailing garbage
         "rdz 1 3 5",  # too many numeric parts after the book
-        "światłość 1,2",  # diacritics not folded to a book name
+        "żubr 1,2",  # diacritics not folded to a book name
     ],
 )
 def test_ws2_malformed_places_fall_through_to_search(query: str) -> None:

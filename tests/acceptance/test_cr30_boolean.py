@@ -124,6 +124,11 @@ def _has_word(text: str, word: str) -> bool:
     return re.search(rf"\b{re.escape(word)}\b", text) is not None
 
 
+def _has_word_ci(text: str, word: str) -> bool:
+    # forms matching ignores case (CR-23), so expectations do too
+    return re.search(rf"\b{re.escape(word)}\b", text, re.IGNORECASE) is not None
+
+
 def _expected(
     corpus: dict[str, str], predicate: Any
 ) -> set[str]:
@@ -133,13 +138,13 @@ def _expected(
 def test_cr30_and_requires_both_words(server) -> None:
     corpus = _corpus(server["base"])
     expected = _expected(
-        corpus, lambda t: _has_word(t, "Bóg") and _has_word(t, "światło")
+        corpus, lambda t: _has_word(t, "ziemi") and _has_word(t, "drzewa")
     )
 
-    result = _get(server["base"], "/api/search", q="Bóg AND światło", match="exact")
+    result = _get(server["base"], "/api/search", q="ziemi AND drzewa", match="exact")
 
     assert result["status"] == "ok"
-    assert _all_refs(server["base"], "Bóg AND światło") == expected
+    assert _all_refs(server["base"], "ziemi AND drzewa") == expected
     assert result["counts"]["verses"] == len(expected)
     # every hit underlines BOTH words (positive leaves)
     marks = [
@@ -149,38 +154,38 @@ def test_cr30_and_requires_both_words(server) -> None:
         for u in verse["underlines"]
     ]
     assert marks
-    assert set(marks) <= {"Bóg", "światło"}
+    assert set(marks) <= {"ziemi", "drzewa"}
 
 
 def test_cr30_and_not_excludes(server) -> None:
     corpus = _corpus(server["base"])
     expected = _expected(
-        corpus, lambda t: _has_word(t, "Bóg") and not _has_word(t, "faraon")
+        corpus, lambda t: _has_word(t, "ziemi") and not _has_word(t, "drzewa")
     )
 
-    refs = _all_refs(server["base"], "Bóg AND NOT faraon")
+    refs = _all_refs(server["base"], "ziemi AND NOT drzewa")
 
     assert refs == expected
     assert refs  # the subtraction is non-trivial in this corpus
-    # a real subtraction: every "światło" verse that mentions "Bóg" drops out
-    swiatlo = _all_refs(server["base"], "światło")
-    Bog = _all_refs(server["base"], "Bóg")
-    assert swiatlo & Bog  # overlap exists in the fixture
-    assert _all_refs(server["base"], "światło AND NOT Bóg") == swiatlo - Bog
+    # a real subtraction: every "drzewa" verse that mentions "ziemi" drops out
+    drzewa = _all_refs(server["base"], "drzewa")
+    ziemi = _all_refs(server["base"], "ziemi")
+    assert drzewa & ziemi  # overlap exists in the fixture
+    assert _all_refs(server["base"], "drzewa AND NOT ziemi") == drzewa - ziemi
 
 
 def test_cr30_or_is_inclusive_and_not_is_classical(server) -> None:
     corpus = _corpus(server["base"])
-    # p OR NOT q: rejection ONLY when ¬p ∧ q
+    # p OR NOT q: rejection ONLY when (not p) and q
     expected = _expected(
-        corpus, lambda t: _has_word(t, "faraon") or not _has_word(t, "Mojżesz")
+        corpus, lambda t: _has_word(t, "ziemi") or not _has_word(t, "drzewa")
     )
 
-    refs = _all_refs(server["base"], "faraon OR NOT Mojżesz")
+    refs = _all_refs(server["base"], "ziemi OR NOT drzewa")
 
     assert refs == expected
     excluded = _expected(
-        corpus, lambda t: not _has_word(t, "faraon") and _has_word(t, "Mojżesz")
+        corpus, lambda t: not _has_word(t, "ziemi") and _has_word(t, "drzewa")
     )
     assert excluded
     assert not (excluded & refs)
@@ -192,34 +197,34 @@ def test_cr30_precedence_and_over_or(server) -> None:
     expected = _expected(
         corpus,
         lambda t: (
-            (_has_word(t, "Bóg") and _has_word(t, "faraon")) or _has_word(t, "Mojżesz")
+            (_has_word(t, "ziemi") and _has_word(t, "drzewa")) or _has_word(t, "syna")
         ),
     )
 
-    refs = _all_refs(server["base"], "Bóg AND faraon OR Mojżesz")
+    refs = _all_refs(server["base"], "ziemi AND drzewa OR syna")
 
     assert refs == expected
 
 
 def test_cr30_quotes_are_literal_and_otherwise_neutral(server) -> None:
-    # "Bóg" ≡ Bóg (quotes neutral outside operators)
-    plain = _all_refs(server["base"], "Bóg")
-    assert _all_refs(server["base"], '"Bóg"') == plain
+    # "ziemia" ≡ ziemia (quotes neutral outside operators)
+    plain = _all_refs(server["base"], "ziemia")
+    assert _all_refs(server["base"], '"ziemia"') == plain
     # "AND" searches the word AND; it does not occur in the corpus, so the
     # query degenerates to the other branch
-    assert _all_refs(server["base"], '"AND" OR światło') == _all_refs(
-        server["base"], "światło"
+    assert _all_refs(server["base"], '"AND" OR drzewa') == _all_refs(
+        server["base"], "drzewa"
     )
 
 
 def test_cr30_lowercase_operators_are_plain_words(server) -> None:
-    # "Bóg and światło" is a PHRASE (adjacent); "and" never occurs -> empty.
-    result = _get(server["base"], "/api/search", q="Bóg and światło", match="exact")
+    # "ziemia and woda" is a PHRASE (adjacent); "and" never occurs -> empty.
+    result = _get(server["base"], "/api/search", q="ziemia and woda", match="exact")
     assert result["status"] == "no_matches"
 
 
 def test_cr30_syntax_errors_are_http_400(server) -> None:
-    for bad in ("NOT światło", "światło NOT ciemność", '"On', "światło AND"):
+    for bad in ("NOT ziemia", "ziemia NOT drzewa", '"On', "ziemia AND"):
         url = server["base"] + "/api/search?" + urllib.parse.urlencode(
             {"q": bad, "match": "exact", "bible": "snp"}
         )
@@ -231,29 +236,35 @@ def test_cr30_syntax_errors_are_http_400(server) -> None:
 
 
 def test_cr30_negation_alone_yields_no_matches(server) -> None:
-    # Bóg AND NOT Bóg is a contradiction -> no_matches (W-S-4), not an error.
-    result = _get(server["base"], "/api/search", q="Bóg AND NOT Bóg", match="exact")
+    # ziemia AND NOT ziemia is a contradiction -> no_matches (W-S-4), not an error.
+    result = _get(server["base"], "/api/search", q="ziemia AND NOT ziemia", match="exact")
     assert result["status"] == "no_matches"
 
 
 def test_cr30_forms_mode_boolean(server) -> None:
     corpus = _corpus(server["base"])
-    # fake lemmatizer is identity for these words: lemma presence = word presence
+    # the fake lemmatizer maps syna/synowie/synów->syn and córki->córka, so
+    # lemma presence covers the inflected surface forms
+    def _has_any(t: str, *words: str) -> bool:
+        return any(_has_word_ci(t, w) for w in words)
+
     expected = _expected(
-        corpus, lambda t: _has_word(t, "Bóg") and _has_word(t, "niebo")
+        corpus,
+        lambda t: _has_any(t, "syn", "syna", "synowie", "synów")
+        and _has_any(t, "córka", "córki"),
     )
 
-    refs = _all_refs(server["base"], "Bóg AND niebo", match="forms")
+    refs = _all_refs(server["base"], "syn AND córka", match="forms")
 
     assert refs == expected
     assert refs
 
 
 def test_cr30_determinism_and_counter_consistency(server) -> None:
-    first = _get(server["base"], "/api/search", q="Bóg AND NOT faraon", match="exact")
-    second = _get(server["base"], "/api/search", q="Bóg AND NOT faraon", match="exact")
+    first = _get(server["base"], "/api/search", q="ziemi AND NOT drzewa", match="exact")
+    second = _get(server["base"], "/api/search", q="ziemi AND NOT drzewa", match="exact")
     assert first == second  # determinism (Z-S-4)
 
     # counter == full verified set across pages (ADR-14/D-S-9)
-    refs = _all_refs(server["base"], "Bóg AND NOT faraon")
+    refs = _all_refs(server["base"], "ziemi AND NOT drzewa")
     assert first["counts"]["verses"] == len(refs)

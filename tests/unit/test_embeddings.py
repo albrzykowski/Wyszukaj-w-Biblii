@@ -19,13 +19,13 @@ def test_embedder_returns_named_vectors() -> None:
     lemma = FakeSparse("lemma")
     emb = Embedder(sparse_raw_model=raw, sparse_lemma_model=lemma)
 
-    res = emb.embed("Na początku było słowo.", "na początek być słowo")
+    res = emb.embed("Ziemia była pełna życia.", "ziemia być pełny życie")
 
     assert res["bm25_raw"]["indices"] == [1]
     assert res["bm25_raw"]["values"] == [1.0]
     assert res["bm25_lemma"]["indices"] == [1]
-    assert raw.calls == [["Na początku było słowo."]]
-    assert lemma.calls == [["na początek być słowo"]]
+    assert raw.calls == [["Ziemia była pełna życia."]]
+    assert lemma.calls == [["ziemia być pełny życie"]]
 
 
 def test_embedder_batch() -> None:

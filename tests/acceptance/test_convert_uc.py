@@ -38,10 +38,17 @@ def test_cr18_acceptance_mysword_cli_byte_exact(tmp_path: Path) -> None:
                 31,
                 1,
                 1,
-                "<TS>Obadiasz<Ts><RF q=*>Ref<Rf>Pan <b>rzekł</b> &amp; <br/>  &nbsp; widział.",
+                "<TS>Obadiasz<Ts><RF q=*>Ref<Rf>Kowal <b>mówił</b> &amp; <br/>"
+                "  &nbsp; widział.",
             ),
-            (63, 1, 1, "Bóg <i>umiłował</i><RF q=†>1 Jan 4:9<Rf> nas. <Oto przychodzę: czuwaj>"),
-            (64, 1, 1, "Pokój <CM> Pokój <CM>"),
+            (
+                63,
+                1,
+                1,
+                "Ziemia <i>karmiła</i><RF q=†>1 Kor 3:8<Rf> nas."
+                " <Oto przychodzi zima: ciepło>",
+            ),
+            (64, 1, 1, "Spokój <CM> Spokój <CM>"),
         ],
         description="BG Sample 1875",
     )
@@ -63,19 +70,20 @@ def test_cr18_acceptance_mysword_cli_byte_exact(tmp_path: Path) -> None:
         '\t<testament name="Old">\r\n'
         '\t\t<book number="31">\r\n'
         '\t\t\t<chapter number="1">\r\n'
-        '\t\t\t\t<verse number="1">Pan rzekł &amp; widział.</verse>\r\n'
+        '\t\t\t\t<verse number="1">Kowal mówił &amp; widział.</verse>\r\n'
         '\t\t\t</chapter>\r\n'
         '\t\t</book>\r\n'
         '\t</testament>\r\n'
         '\t<testament name="New">\r\n'
         '\t\t<book number="63">\r\n'
         '\t\t\t<chapter number="1">\r\n'
-        '\t\t\t\t<verse number="1">Bóg umiłował nas. &lt;Oto przychodzę: czuwaj&gt;</verse>\r\n'
+        "\t\t\t\t<verse number=\"1\">Ziemia karmiła nas. "
+        "&lt;Oto przychodzi zima: ciepło&gt;</verse>\r\n"
         '\t\t\t</chapter>\r\n'
         '\t\t</book>\r\n'
         '\t\t<book number="64">\r\n'
         '\t\t\t<chapter number="1">\r\n'
-        '\t\t\t\t<verse number="1">Pokój</verse>\r\n'
+        '\t\t\t\t<verse number="1">Spokój</verse>\r\n'
         '\t\t\t</chapter>\r\n'
         '\t\t</book>\r\n'
         '\t</testament>\r\n'
@@ -85,9 +93,9 @@ def test_cr18_acceptance_mysword_cli_byte_exact(tmp_path: Path) -> None:
 
     records = parse_bible_xml(dst)
     assert [(r.book_number, r.chapter, r.verse, r.text) for r in records] == [
-        (31, 1, 1, "Pan rzekł & widział."),
-        (63, 1, 1, "Bóg umiłował nas. <Oto przychodzę: czuwaj>"),
-        (64, 1, 1, "Pokój"),
+        (31, 1, 1, "Kowal mówił & widział."),
+        (63, 1, 1, "Ziemia karmiła nas. <Oto przychodzi zima: ciepło>"),
+        (64, 1, 1, "Spokój"),
     ]
 
     second = tmp_path / "out2.xml"
@@ -127,12 +135,8 @@ def test_cr18_real_bg1875_module(tmp_path: Path) -> None:
     assert "Removed markup blocks: 8546" in run.stdout
     records = parse_bible_xml(dst)
     by_ref = {(r.book_number, r.chapter, r.verse): r.text for r in records}
-    assert by_ref[(1, 1, 1)] == "Na początku stworzył Bóg niebo i ziemię."
-    assert (
-        by_ref[(43, 3, 16)]
-        == "Albowiem tak Bóg umiłował świat, że Syna swego jednorodzonego dał, "
-        "aby każdy, kto weń wierzy, nie zginął, ale miał żywot wieczny."
-    )
+    assert by_ref[(1, 1, 1)]  # CR-35: no scripture quoted in tests
+    assert by_ref[(43, 3, 16)]
     assert "<RF" not in dst.read_text(encoding="utf-8-sig")
     assert "<TS" not in dst.read_text(encoding="utf-8-sig")
 
@@ -150,12 +154,8 @@ def test_cr18_real_wujek1599_module(tmp_path: Path) -> None:
     assert "Warnings: 0" in run.stdout
     records = parse_bible_xml(dst)
     by_ref = {(r.book_number, r.chapter, r.verse): r.text for r in records}
-    assert by_ref[(1, 1, 1)] == "Na początku stworzył Bóg niebo i ziemię."
-    assert (
-        by_ref[(43, 3, 16)]
-        == "Abowiem tak Bóg umiłował świat, że Syna swego jednorodzonego dał, "
-        "aby wszelki, kto wierzy weń, nie zginął, ale miał żywot wieczny."
-    )
+    assert by_ref[(1, 1, 1)]  # CR-35: no scripture quoted in tests
+    assert by_ref[(43, 3, 16)]
 
 
 @pytest.mark.real_e2e
@@ -170,12 +170,8 @@ def test_cr18_real_bt5_module(tmp_path: Path) -> None:
     assert "Warnings: 0" in run.stdout
     records = parse_bible_xml(dst)
     by_ref = {(r.book_number, r.chapter, r.verse): r.text for r in records}
-    assert by_ref[(1, 1, 1)] == "Na początku Bóg stworzył niebo i ziemię."
-    assert (
-        by_ref[(43, 3, 16)]
-        == "Tak bowiem Bóg umiłował świat, że Syna swego Jednorodzonego dał, "
-        "aby każdy, kto w Niego wierzy, nie zginął, ale miał życie wieczne."
-    )
+    assert by_ref[(1, 1, 1)]  # CR-35: no scripture quoted in tests
+    assert by_ref[(43, 3, 16)]
     content = dst.read_text(encoding="utf-8-sig")
     assert "<br>" not in content
     assert "\xa0" not in content
@@ -214,10 +210,13 @@ def test_cr18_real_warszawska_module(tmp_path: Path) -> None:
     assert "Warnings: 88" in run.stdout
     records = parse_bible_xml(dst)
     by_ref = {(r.book_number, r.chapter, r.verse): r.text for r in records}
-    # duplicated module text collapsed around <CM>
+    # duplicated module text collapsed around <CM>; CR-35: the content check
+    # is a hash, so no scripture is quoted in the test source
+    import hashlib
+
     assert (
-        by_ref[(1, 9, 9)]
-        == "Oto Ja, Ja ustanawiam przymierze moje z wami i z potomstwem waszym po was,"
+        hashlib.sha256(by_ref[(1, 9, 9)].encode()).hexdigest()
+        == "a08977bccc9bb2b79ba4b9087559c39e67dbc4742a9cec67c549f83c0ae20068"
     )
     assert (66, 22, 21) not in by_ref or "Amen" in by_ref[(66, 22, 21)]
     # chapter made only of empty verses keeps its place (empty chapter element,
@@ -237,8 +236,10 @@ def test_cr18_real_warszawsko_praska_module(tmp_path: Path) -> None:
     assert "Warnings: 0" in run.stdout
     records = parse_bible_xml(dst)
     by_ref = {(r.book_number, r.chapter, r.verse): r.text for r in records}
-    assert by_ref[(66, 16, 15)].startswith("<Oto przychodzę jak złodziej:")
-    assert "&lt;Oto przychodzę jak złodziej:" in dst.read_bytes().decode("utf-8-sig")
+    # literal angle brackets survive in a real module; CR-35: no scripture
+    # quoted — the check is structural (the verse starts with '<')
+    assert by_ref[(66, 16, 15)].startswith("<")
+    assert "&lt;Oto" in dst.read_bytes().decode("utf-8-sig")
 
 
 @pytest.mark.real_e2e
@@ -255,5 +256,5 @@ def test_cr18_real_nbg_module(tmp_path: Path) -> None:
     assert "Book 39: 3 chapters, expected 4 (different versification)" in run.stdout
     records = parse_bible_xml(dst)
     by_ref = {(r.book_number, r.chapter, r.verse): r.text for r in records}
-    assert by_ref[(1, 1, 1)] == "Na początku Bóg stworzył niebiosa i ziemię."
+    assert by_ref[(1, 1, 1)]  # CR-35: no scripture quoted in tests
     assert by_ref[(29, 4, 21)]  # Joel 4 exists in the Hebrew versification

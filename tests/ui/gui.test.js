@@ -17,12 +17,12 @@ const {
 } = require("./helpers.js");
 
 const RDZ_1 = chapterPayload(1, "Księga Rodzaju", "Rdz", 1, [
-  { verse: 1, text: "Na początku stworzył Bóg niebo i ziemię." },
-  { verse: 3, text: "Wtedy Bóg powiedział: Niech się stanie światło!" },
+  { verse: 1, text: "Ziemia była spokojna i cicha." },
+  { verse: 3, text: "Wtedy wiatr powiedział: Niech przyjdzie deszcz!" },
 ]);
 const WJ_1 = chapterPayload(2, "Księga Wyjścia", "Wj", 1, [
-  { verse: 1, text: "Oto imiona synów Izraela." },
-  { verse: 20, text: "Bóg był z chłopcem." },
+  { verse: 1, text: "Oto imiona sąsiadów." },
+  { verse: 20, text: "Cień był nad chłopcem." },
 ]);
 
 // 1. BUG-1 regression: rendering chapters one after another must never
@@ -48,7 +48,7 @@ test("result_click_loads_chapter_and_moves_selection", async () => {
     { status: 200, json: { status: "ok", chapter: WJ_1 } }, // clicked result's chapter
   ]);
   const verses = [
-    shapedVerse("p1", 1, 1, 3, "światło pierwsze"),
+    shapedVerse("p1", 1, 1, 3, "deszcz pierwszy"),
     shapedVerse("p2", 2, 1, 20, "tekst Wj"),
   ];
   gui.window.handleSearchResponse(
@@ -169,19 +169,19 @@ test("chapter_view_single_column_with_highlight", async () => {
 // 6. Underlines: server offsets become mark.full / mark.dashed, in order.
 test("underlines_render_full_and_dashed_marks_from_offsets", async () => {
   const gui = await loadGui([]);
-  const text = "Bóg stworzył światłość";
+  const text = "Wiatr przyniósł deszcz";
   const verse = shapedVerse("p1", 1, 1, 3, text, [
-    { start: 0, length: 3, style: "dashed" },
-    { start: 13, length: 9, style: "full" },
+    { start: 0, length: 5, style: "dashed" },
+    { start: 16, length: 6, style: "full" },
   ]);
   gui.window.handleSearchResponse(resultsPayload([resultItem(1, 1, [verse])]));
 
   const marks = gui.document.querySelectorAll(".result mark");
   assert.equal(marks.length, 2);
   assert.equal(marks[0].className, "dashed");
-  assert.equal(marks[0].textContent, "Bóg");
+  assert.equal(marks[0].textContent, "Wiatr");
   assert.equal(marks[1].className, "full");
-  assert.equal(marks[1].textContent, "światłość");
+  assert.equal(marks[1].textContent, "deszcz");
 });
 
 // 7. NaN guard: a click on malformed data is ignored (no request, no selection).
@@ -201,10 +201,10 @@ test("click_with_missing_dataset_is_ignored", async () => {
 // BUG-3: underlines carry a tooltip explaining the style (W-S-8).
 test("bug3_underline_marks_have_title_tooltips", async () => {
   const gui = await loadGui([]);
-  const text = "Bóg stworzył światłość";
+  const text = "Wiatr przyniósł deszcz";
   const verse = shapedVerse("p1", 1, 1, 3, text, [
-    { start: 0, length: 3, style: "dashed" },
-    { start: 13, length: 9, style: "full" },
+    { start: 0, length: 5, style: "dashed" },
+    { start: 16, length: 6, style: "full" },
   ]);
   gui.window.handleSearchResponse(resultsPayload([resultItem(1, 1, [verse])]));
 
@@ -217,7 +217,7 @@ test("bug3_underline_marks_have_title_tooltips", async () => {
 test("bug5_legend_survives_chapter_click_with_dashed_results", async () => {
   const RDZ = chapterPayload(1, "Księga Rodzaju", "Rdz", 1, [{ verse: 1, text: "a" }]);
   const WJ = chapterPayload(2, "Księga Wyjścia", "Wj", 1, [{ verse: 20, text: "b" }]);
-  const dashed = shapedVerse("p1", 1, 1, 3, "światłość", [
+  const dashed = shapedVerse("p1", 1, 1, 3, "deszcz", [
     { start: 0, length: 9, style: "dashed" },
   ]);
   const plain = shapedVerse("p2", 2, 1, 20, "tekst");
@@ -314,7 +314,7 @@ test("cr12_legend_shows_for_dashed_results_and_survives_chapter_click", async ()
 // the real numbers.
 test("cr17_capped_counters_show_lower_bound_marker", async () => {
   const gui = await loadGui([]);
-  const verse = shapedVerse("p1", 1, 1, 1, "światło");
+  const verse = shapedVerse("p1", 1, 1, 1, "deszcz");
   gui.window.handleSearchResponse(
     resultsPayload(
       [resultItem(1, 1, [verse])],
@@ -415,7 +415,7 @@ test("bug10_render_keeps_backend_grouping", async () => {
 // button (CR-24).
 test("cr23_match_switch_updates_state_query_and_option_visibility", async () => {
   const gui = await loadGui([]);
-  gui.document.getElementById("query-input").value = "światłość";
+  gui.document.getElementById("query-input").value = "deszcz";
 
   const buttons = gui.document.querySelectorAll(".mode");
   assert.equal(buttons.length, 2);
@@ -487,7 +487,7 @@ test("cr23_match_switch_updates_state_query_and_option_visibility", async () => 
 // is confirmed explicitly with the "Szukaj" button.
 test("cr24_parameter_changes_do_not_trigger_search", async () => {
   const gui = await loadGui([]);
-  gui.document.getElementById("query-input").value = "światłość";
+  gui.document.getElementById("query-input").value = "deszcz";
 
   // switch to forms: state updates, no request
   const buttons = gui.document.querySelectorAll(".mode");
@@ -560,7 +560,7 @@ test("cr26_search_and_chapter_requests_carry_bible", async () => {
     { status: 200, json: resultsPayload([resultItem(1, 1, [shapedVerse("p1", 1, 1, 3, "t")])]) },
     { status: 200, json: { status: "ok", chapter: RDZ_1 } }, // first hit's chapter
   ]);
-  gui.document.getElementById("query-input").value = "światłość";
+  gui.document.getElementById("query-input").value = "deszcz";
   gui.document.getElementById("search-button").dispatchEvent(
     new gui.window.MouseEvent("click", { bubbles: true })
   );
@@ -665,7 +665,7 @@ test("cr27_forms_search_omits_exact_only_options", async () => {
   gui.document.querySelectorAll(".mode")[1].dispatchEvent(
     new gui.window.MouseEvent("click", { bubbles: true })
   );
-  gui.document.getElementById("query-input").value = "światłość";
+  gui.document.getElementById("query-input").value = "deszcz";
   gui.document.getElementById("search-button").dispatchEvent(
     new gui.window.MouseEvent("click", { bubbles: true })
   );

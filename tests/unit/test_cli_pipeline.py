@@ -276,7 +276,7 @@ def test_cr1_ascii_fields_are_folded_and_cr21_lemma_ascii_added(
     source.write_text(
         '<?xml version="1.0" encoding="UTF-8"?><bible><testament name="Old">'
         '<book number="1"><chapter number="1">'
-        '<verse number="1">Łaska i światłość</verse>'
+        '<verse number="1">Łąka i żubr</verse>'
         "</chapter></book></testament></bible>",
         encoding="utf-8",
     )
@@ -294,9 +294,9 @@ def test_cr1_ascii_fields_are_folded_and_cr21_lemma_ascii_added(
         )
         == 0
     )
-    assert emb.calls == ["Łaska i światłość"]  # no separate ascii embedding call
+    assert emb.calls == ["Łąka i żubr"]  # no separate ascii embedding call
     payload = client.upserts[0]["points"][0].payload
-    assert payload["text_ascii"] == "Laska i swiatlosc"
+    assert payload["text_ascii"] == "Laka i zubr"
 
 
 def test_qdrant_url_env_is_honored_for_docker(monkeypatch) -> None:

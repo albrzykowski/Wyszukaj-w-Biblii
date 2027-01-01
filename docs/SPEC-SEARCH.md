@@ -62,9 +62,9 @@ wyglądu i interakcji: plik
   (SPEC-LOAD, CR-1; tokenizator fastembed, ADR-11).
 - **Lemat** (ang. lemma; forma podstawowa wyrazu) - słownikowa
   forma wyrazu, do której lematyzacja sprowadza wszystkie jego
-  odmiany: „pustyni" -> „pustynia", „światłości" -> „światłość".
+  odmiany: „pustyni" -> „pustynia", „ziemi" -> „ziemia".
   Działa na formie gramatycznej słowa (i nie dotyka ogonków:
-  lemat „światłość" ma nadal polskie znaki). Pole `text_lemma`
+  lemat „ziemia" ma nadal polskie znaki). Pole `text_lemma`
   powstaje z lematów wersetu (SPEC-LOAD, W-4); zapytanie
   w `bm25_lemma` znajduje wszystkie odmiany słowa („pustyni"
   i „pustynię" przy zapytaniu „pustynia").
@@ -222,7 +222,7 @@ Przepływ danych (krok po kroku):
 
 | Zapytanie | Zachowanie systemu |
 |---|---|
-| z ogonkami (np. „łaska", „światłość") | trafienia dokładne: `bm25_raw` i `bm25_lemma`; zapas z `bm25_ascii` tylko przy małej liczbie trafień (próg: patrz W-S-5) |
+| z ogonkami (np. „łąka", „ziemia") | trafienia dokładne: `bm25_raw` i `bm25_lemma`; zapas z `bm25_ascii` tylko przy małej liczbie trafień (próg: patrz W-S-5) |
 | bez ogonków (np. „laska", „swiatlosc") | zapytanie po uproszczeniu ASCII (tu: bez zmian, bo nie ma czego zamieniać; uproszczenie działa zawsze, ale dla zapytania bez ogonków jest puste) i trafienia szerokie: dokładne plus `bm25_ascii` |
 
 - Spójność normalizacji: o małe litery w tokenach BM25 dba ten sam
@@ -235,17 +235,17 @@ Przepływ danych (krok po kroku):
   zapytaniach na `bm25_ascii`, i przy rozpoznawaniu odniesień
   (W-S-2).
 - Po co łączyć `bm25_ascii` z trafieniami dokładnymi, skoro
-  indeks ASCII i tak zawiera oba słowa („łaska" po uproszczeniu
-  i „laska")? Bo są dwa różne zdarzenia: słowo „laska" występuje
-  w tekście DOSŁOWNIE (pewne trafienie) i słowo „łaska" trafia
+  indeks ASCII i tak zawiera oba słowa („łąka" po uproszczeniu
+  i „laka")? Bo są dwa różne zdarzenia: słowo „laka" występuje
+  w tekście DOSŁOWNIE (pewne trafienie) i słowo „łąka" trafia
   dopiero po uproszczeniu (trafienie mniej pewne). Przy łączeniu
   obu list źródło każdego trafienia jest zapamiętane i widoczne
   w plakietce oraz podkreśleniach; jedna lista z samego
   `bm25_ascii` tego rozróżnienia by nie dała.
 - Uzasadnienie: ogonek to sygnał precyzji od użytkownika
-  (kolizje typu „łaska"/„laska" są akceptowane).
+  (kolizje typu „łąka"/„laka" są akceptowane).
 - Zapytania mieszane (jedno słowo z ogonkiem, drugie bez, np.
-  „łaska i pokoj"): decyzja dotyczy całego zapytania - jeden
+  „łąka i pokoj"): decyzja dotyczy całego zapytania - jeden
   ogonek czyni zapytanie precyzyjnym. „Pokoj" nie złapie
   „pokój" przez ASCII w pierwszym przebiegu; jeśli trafień
   dokładnych będzie mało, włączy się zapas z W-S-5. Ograniczenie
@@ -264,22 +264,22 @@ Przepływ danych (krok po kroku):
     jako operator nie dodaje nic, czego nie daje ranking.
     Symetrycznie OR zachodzi w BM25 jako MIĘKKI: na liście
     trafiają się także wersety z jednym tylko słowem - zwykła
-    fraza „Bóg Jezus" daje w praktyce efekt zbliżony do „Bóg OR
-    Jezus", bez twardej gwarancji kompletności listy. Twarda
+    fraza „ziemia rzeka" daje w praktyce efekt zbliżony do „ziemia OR
+    rzeka", bez twardej gwarancji kompletności listy. Twarda
     gwarancja (wszystkie wersety z pierwszym LUB drugim
     słowem) wymagałaby strukturalnego filtra tekstowego,
     nie operatora w treści - patrz furtka CR poniżej.
   - Pułapka cichego działania: bez obsługi operatorów
-    „światłość AND bób NOT
-    łaska" trafia do indeksów jako pięć zwykłych tokenów -
+    „ziemia AND bób NOT
+    łąka" trafia do indeksów jako pięć zwykłych tokenów -
     „and" i „not" stają się bezsensownymi słowami zapytania,
-    a „łaska" działa PRZECIWNIE do intencji: przyciąga wersety,
+    a „łąka" działa PRZECIWNIE do intencji: przyciąga wersety,
     które użytkownik chciał wykluczyć. Użytkownik nie dostaje
     żadnego sygnału, że operatory zignorowano. Gdyby operatory
     parsować, ta sama fraza zanieczyszcza wektor gęsty
     (tokeny „AND"/„NOT" wchodzą w embedding).
   - NOT jest destrukcyjny dla odbioru: wykluczone wersety
-    znikają bez śladu; na korpusie, gdzie „łaska" należy do
+    znikają bez śladu; na korpusie, gdzie „łąka" należy do
     słów kluczowych, wykluczenie potrafi wyciąć trafienia
     istotne, a użytkownik tego nie zobaczy (wyniki nie mają
     sekcji „co usunięto").
@@ -614,7 +614,7 @@ Scenariusze alternatywne:
 Kryteria akceptacji (sprawdzane na bazie testowej: Rdz 1-2,
 Wj 1-2; po zbudowaniu pełnego korpusu testy powtórzymy):
 
-1. Zapytanie „światłość" w trybie oba: wyniki z co najmniej
+1. Zapytanie „ziemia" w trybie oba: wyniki z co najmniej
    dwiema różnymi plakietkami; kolejność po ponownym
    porządkowaniu (W-S-6); pierwszy fragment: „Rdz 1".
 2. Zapytanie „Rdz 1,3": otwarty rozdział Rdz 1 z podświetlonym
@@ -626,7 +626,7 @@ Wj 1-2; po zbudowaniu pełnego korpusu testy powtórzymy):
    Testamentu (cała baza testowa); licznik zgodny z liczbą
    wyników.
 5. Zapytanie „swiatlosc" (bez ogonków) daje te same trafienia
-   co „światłość" (z ogonkiem), w tym wszystkie trafienia
+   co „ziemia" (z ogonkiem), w tym wszystkie trafienia
    dokładne (asymetria, W-S-3).
 6. Czas od Enter do pełnego wyrenderowania pierwszej strony
    wyników na bazie testowej: poniżej 500 ms (cel wydajnościowy,
@@ -767,15 +767,15 @@ Wj 1-2; po zbudowaniu pełnego korpusu testy powtórzymy):
 Przypadek 1 (baza testowa: Rdz 1-2, Wj 1-2):
 
 ```text
-zapytanie: światłość
+zapytanie: ziemia
 tryb: oba (domyślny)
 filtry: brak
 ```
 
 Oczekiwane: lista wyników pogrupowana w fragmenty; pierwszy
-fragment „Rdz 1" z kilkoma trafieniami (słowa „światłość"
-w Rdz 1,3-5); wynik „Rdz 1,3" z plakietką „oba" i podkreślonym
-słowem „światłość"; klik na ten wynik podświetla werset 3
+fragment „Rdz 1" z kilkoma trafieniami (słowa „ziemia"
+w Rdz 1); wynik „Rdz 1,3" z plakietką „oba" i podkreślonym
+słowem „ziemia"; klik na ten wynik podświetla werset 3
 w rozdziale Rdz 1 po prawej stronie.
 
 Przypadek 2 (baza testowa):
@@ -792,10 +792,10 @@ z `type`: `chapter_view`.
 Przypadek 3 (asymetria, baza testowa):
 
 ```text
-zapytanie: swiatlosc
+zapytanie: ziemie
 ```
 
-Oczekiwane: te same trafienia co dla „światłość", w tym wszystkie
+Oczekiwane: te same trafienia co dla „ziemia", w tym wszystkie
 trafienia dokładne (z `bm25_raw`); słowa dopasowane po
 uproszczeniu ASCII mają podkreślenie kropkowane (mniej pewne,
 W-S-8);

@@ -27,7 +27,16 @@ class _Lemma:
     """Same fake as tests.acceptance.fakes.FakeLemmatizer."""
 
     def lemmatize(self, text: str) -> str:
-        mapping = {"czego": "co", "czym": "co", "światła": "światło", "światłem": "światło"}
+        mapping = {
+            "czego": "co",
+            "czym": "co",
+            "ziemi": "ziemia",
+            "ziemię": "ziemia",
+            "syna": "syn",
+            "synowie": "syn",
+            "synów": "syn",
+            "córki": "córka",
+        }
         return " ".join(mapping.get(w.lower(), w.lower()) for w in re.findall(r"\w+", text))
 
 
@@ -43,26 +52,26 @@ def refs(
             ignore_case=ignore_case,
             ignore_diacritics=ignore_diacritics,
         )
-        spans = verify(
+        matched, _spans = verify(
             text=v.text,
             text_ascii=fold(v.text),
             text_lemma=lem.lemmatize(v.text),
             spec=spec,
             ignore_case=ignore_case,
         )
-        if spans:
+        if matched:
             _, _, abbr = get_book(v.book_number)
             out.append(f"{abbr} {v.chapter},{v.verse}")
     return out
 
 
 def main() -> None:
-    print("EXACT_SWIATLO =", refs("exact", "światło"))
-    print("EXACT_SWIATLO_DIAC =", refs("exact", "światło", ignore_diacritics=True))
-    print("FORMS_SWIATLO =", refs("forms", "światło"))
-    print("EXACT_NA_POCZATKU =", refs("exact", "Na początku"))
-    print("EXACT_NA_POCZATKU_IC =", refs("exact", "NA POCZĄTKU", ignore_case=True))
-    print("EXACT_BARANEK_BOZY =", refs("exact", "Baranek Boży"))
+    print("EXACT_ZIEMIA =", refs("exact", "ziemia"))
+    print("EXACT_ZIEMIE_DIAC =", refs("exact", "ziemie", ignore_diacritics=True))
+    print("EXACT_ZIEMIE = ", refs("exact", "ziemię"))
+    print("FORMS_ZIEMIA =", refs("forms", "ziemia"))
+    print("EXACT_ZIEMIA_IC =", refs("exact", "ZIEMIA", ignore_case=True))
+    print("EXACT_ZIEMI =", refs("exact", "ziemi"))
 
 
 if __name__ == "__main__":

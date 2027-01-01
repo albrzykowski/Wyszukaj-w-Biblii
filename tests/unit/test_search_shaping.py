@@ -30,7 +30,7 @@ def _hit(
     book_number: int = 1,
     chapter: int = 1,
     verse: int = 1,
-    text: str = "Bóg stworzył światłość",
+    text: str = "Ziemia wydała plon",
     score: float = 1.0,
 ):
     return SearchHit(
@@ -47,7 +47,7 @@ def _hit(
 
 
 def _spec(mode: str = "exact"):
-    return transform_query(mode, "światłość", "światłość")
+    return transform_query(mode, "ziemia", "ziemia")
 
 
 def test_cr21_underlines_full_for_literal_modes() -> None:
@@ -69,11 +69,11 @@ def test_cr21_underlines_dashed_for_forms_modes() -> None:
 
 def test_cr21_shape_verse_carries_underlines_no_badge() -> None:
     verse = shape_verse(
-        _hit("p1", text="Bóg jest światłem"), underlines_for([(9, 17)], _spec("exact")), 100
+        _hit("p1", text="Ziemia jest płaska"), underlines_for([(0, 6)], _spec("exact")), 100
     )
 
     assert not hasattr(verse, "badge")  # CR-21: badges are gone
-    assert [(u.start, u.length, u.style) for u in verse.underlines] == [(9, 8, "full")]
+    assert [(u.start, u.length, u.style) for u in verse.underlines] == [(0, 6, "full")]
     assert verse.relevance == 100
 
 
@@ -187,7 +187,7 @@ def test_ws13_paging_math(total: int, per_page: int, expected: int) -> None:
 
 
 def test_ds1_shape_page_has_items_counts_and_paging() -> None:
-    hits = [_hit("p1", verse=1, text="Bóg stworzył"), _hit("p2", verse=2, text="i światłość")]
+    hits = [_hit("p1", verse=1, text="Wiatr wiał"), _hit("p2", verse=2, text="i deszcz")]
     page = shape_page(
         hits,
         meta=PageMeta(2, 25, 51, 7, 1.0),

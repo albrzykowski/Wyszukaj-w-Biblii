@@ -44,6 +44,7 @@ Statusy i zasada zmiany statusu: patrz `AGENTS.md` („Register statuses").
 | CR-28 | Etykieta trafności (względny %) przy każdym wersecie listy wyników | wdrożony (2027-01-01) |
 | CR-29 | Usunięcie etykiety „wynik wybrany" z ramki zaznaczonego wersetu | wdrożony (2027-01-01) |
 | CR-30 | Operatory boolowskie `AND` / `OR` / `NOT` i cudzysłowy jako literal | wdrożony (2027-01-01) |
+| CR-35 | Neutralne słownictwo w testach i dokumentacji (poza README) | wdrożony (2027-01-01) |
 
 ### CR-1: Odporność na brak ogonków (pole `text_ascii`, indeks `bm25_ascii`)
 
@@ -69,7 +70,7 @@ Statusy i zasada zmiany statusu: patrz `AGENTS.md` („Register statuses").
 - **Uzasadnienie:** korpus jest zamknięty i polski; bez tego pola
   każdy użytkownik bez ogonków na klawiaturze dostaje gorsze wyniki,
   a dorobienie pola później wymaga pełnej przebudowy kolekcji.
-- **Ryzyko:** kolizje po usunięciu ogonków („łaska"/„laska") - po
+- **Ryzyko:** kolizje po usunięciu ogonków („łąka"/„laka") - po
   uproszczeniu oba słowa mają tę samą postać, więc indeks ASCII
   nie rozróżnia ich na etapie ładowania. Akceptowane; rozróżnienie
   zapewnia wyszukiwanie, asymetrią normalizacji zapytania
@@ -727,11 +728,11 @@ propozycją do zatwierdzenia przy akceptacji tego CR)*
   | Reguła trafienia | dosłowny, ciąły podciąg zapytania w tekście wersetu, ograniczony granicami słów | jak `exact`, ale obie strony po złożeniu ogonków jedną funkcją fold | sekwencja lematów zapytania występuje w warstwie lematów wersetu koło siebie, w tej samej kolejności | jak `forms`, ale obie strony po złożeniu ogonków |
   | Wielkość liter | znacząca; opcja `ignore_case` ją wyłącza | znacząca; opcja `ignore_case` ją wyłącza | bez znaczenia (zawsze) | bez znaczenia (zawsze) |
   | Ogony (ą, ć, ę, ł, ń, ó, ś, ź, ż) | znaczące | ignorowane, symetrycznie w obie strony | znaczące | ignorowane, symetrycznie w obie strony |
-  | Interpunkcja między słowami | łamie frazę: „Baranek, Boży" NIE trafia dla zapytania „Baranek Boży" | łamie frazę | nie łamie frazy: „Baranek, Boży" TRAFIA | nie łamie frazy |
-  | Interpunkcja w zapytaniu | dosłowna: „Światło!" szuka z wykrzyknikiem; cudzysłowy przy słowie nie przeszkadzają („«Światło»" trafia) | dosłowna (po fold) | nieistotna | nieistotna |
+  | Interpunkcja między słowami | łamie frazę: „Ziemia, jałowa" NIE trafia dla zapytania „Ziemia jałowa" | łamie frazę | nie łamie frazy: „Ziemia, jałowa" TRAFIA | nie łamie frazy |
+  | Interpunkcja w zapytaniu | dosłowna: „Żubra!" szuka z wykrzyknikiem; cudzysłowy przy słowie nie przeszkadzają („«Żubra»" trafia) | dosłowna (po fold) | nieistotna | nieistotna |
   | Białe znaki | dosłowne: podwójna spacja to podwójna spacja | dosłowne | nieistotne | nieistotne |
   | Kolejność słów | zachowana (sąsiedztwo) | zachowana | zachowana | zachowana |
-  | Degradacja uczciwa | nie dotyczy | nie dotyczy | słowo niezmienione przez lematyzator (literówka, archaizm) jest szukane takie, jakie jest; brak trafień = brak trafień | forma odmieniona bez ogonków („Swiatla") może nie trafić w „światła", bo lematyzator nie zna form bez ogonków; forma podstawowa („Swiatlo") trafia; ograniczenie znane, udokumentowane |
+  | Degradacja uczciwa | nie dotyczy | nie dotyczy | słowo niezmienione przez lematyzator (literówka, archaizm) jest szukane takie, jakie jest; brak trafień = brak trafień | forma odmieniona bez ogonków („ziemia") może nie trafić w „ziemię", bo lematyzator nie zna form bez ogonków; forma podstawowa („ziemia") trafia; ograniczenie znane, udokumentowane |
 
   Granica słowa (tryby dosłowne): fragment zaczyna się po znaku niebędącym
   literą ani cyfrą (albo na początku tekstu) i kończy przed takim znakiem
@@ -831,8 +832,8 @@ propozycją do zatwierdzenia przy akceptacji tego CR)*
 
   Natywne dopasowanie frazowe Qdranta (`phrase_matching`, wymaga 1.15)
   NIE jest używane: działa na tokenach, a tokenizator wyrzuca
-  interpunkcję, więc „Baranek, Boży" byłoby dla bazy nierozróżnialne od
-  „Baranek Boży". Dlatego dokładna reguła żyje w weryfikacji
+  interpunkcję, więc „Ziemia, jałowa" byłoby dla bazy nierozróżnialne od
+  „Ziemia jałowa". Dlatego dokładna reguła żyje w weryfikacji
   w back-endzie, a baza daje tylko przypomnienie.
 
 - **Wpływ na specyfikację (przy przejściu do v0.9.0):**
@@ -857,7 +858,7 @@ propozycją do zatwierdzenia przy akceptacji tego CR)*
   dopasowaniem słownym przy gwarancjach: komplet, dokładny licznik,
   jedna lista. Antyteza 1: może wystarczy jeden tryb z opcjami albo
   natywne dopasowanie frazowe bazy. Odpowiedź: natywne phrase_matching
-  pracuje na tokenach i nie odróżnia „Baranek, Boży" od „Baranek Boży",
+  pracuje na tokenach i nie odróżnia „Ziemia, jałowa" od „Ziemia jałowa",
   więc reguła dosłowna jest niewyrażalna w bazie; opcje doklejane
   zamiast osobnych trybów mnożąż ukryte stany, a przełącznik czterech
   jawnych wartości jest czytelny dla użytkownika i dla API. Antyteza 2:
@@ -912,26 +913,26 @@ propozycją do zatwierdzenia przy akceptacji tego CR)*
   agent buduje skryptem pomocniczym na pliku XML bazy testowej i wkleja
   do testów akceptacyjnych):**
 
-  1. `match=exact`, zapytanie „światłość": trafione dokładnie wersety
-     zawierające „światłość" jako pełne słowo (wg przypadku wzorcowego
-     SPEC-SEARCH: Rdz 1,3-5); wersety z odmianą „światłości" NIE trafione.
-  2. `match=exact`, zapytanie „Baranek Boży" przy wersecie
-     „Baranek, Boży" (sztuczny, deterministyczny korpus w testach,
+  1. `match=exact`, zapytanie „ziemia": trafione dokładnie wersety
+     zawierające „ziemia" jako pełne słowo (wg przypadku wzorcowego
+     SPEC-SEARCH); wersety z odmianą „ziemi" NIE trafione.
+  2. `match=exact`, zapytanie „Ziemia jałowa" przy wersecie
+     „Ziemia, jałowa" (sztuczny, deterministyczny korpus w testach,
      w duchu atrap z CR-18): brak trafienia (przecinek łamie frazę).
-  3. `match=exact`, zapytanie „Światło!": trafia tylko wersety
-     z dosłownym podciągiem „Światło!".
-  4. `match=exact`, zapytanie „Na początku": trafia wersety z tą frazą
+  3. `match=exact`, zapytanie „Żubra!": trafia tylko wersety
+     z dosłownym podciągiem „Żubra!".
+  4. `match=exact`, zapytanie „Żywa ziemia": trafia wersety z tą frazą
      dosłownie (wielka litera znacząca).
-  5. `match=exact` + `ignore_case=true`, zapytanie „NA POCZĄTKU":
+  5. `match=exact` + `ignore_case=true`, zapytanie „ŻYWA ZIEMIA":
      te same trafienia co w pkt 4.
-  6. `match=exact_ascii`, zapytanie „Swiatlosc": trafia „światłość";
-     odwrotnie „światłość" trafia „swiatlosc" (symetria); wielkość liter
+  6. `match=exact_ascii`, zapytanie „Ziemie": trafia „ziemię";
+     odwrotnie „ziemię" trafia „ziemie" (symetria); wielkość liter
      nadal znacząca.
-  7. `match=forms`, zapytanie „światłości": trafia wszystkie odmiany
-     lematu „światłość" (w tym „światło", „światłości"); wielkość liter
+  7. `match=forms`, zapytanie „ziemi": trafia wszystkie odmiany
+     lematu „ziemia" (w tym „ziemię"); wielkość liter
      bez znaczenia.
   8. `match=forms_ascii`, zapytanie „swiatlosc": trafia wszystkie
-     odmiany „światłość"; zapytanie „swiatlosci" (forma odmieniona bez
+     odmiany „ziemia"; zapytanie „ziemie" (forma odmieniona bez
      ogonków) NIE trafia: test znanygo ograniczenia.
   9. Walidacja: brak `match`, pusty `match`, `match=words`,
      `match=abc`, `ignore_case=true` przy `match=forms`,
@@ -1284,10 +1285,10 @@ zmiana specyfikacji = ten CR)*
     sąsiednia, CR-23 / BUG-11 bez zmian). Puste wyniki (w tym gdy
     `NOT` wykluczy wszystko) → standardowy `no_matches` (W-S-4), bez
     sekcji „co usunięto".
-- **Przykłady:** `światło AND ciemność`; `światło AND NOT ciemność`;
-  `grzech OR pokuta`; `grzech OR NOT pokuta`; `duch święty AND ogień`;
-  `"AND" OR światło`; `"On"` ≡ `On`; błędy 400:
-  `światło NOT ciemność`, `NOT światło`, `"On`.
+- **Przykłady:** `ziemia AND cień`; `ziemia AND NOT cień`;
+  `syn OR córka`; `syn OR NOT córka`; `ziemia sucha AND deszcz`;
+  `"AND" OR ziemia`; `"On"` ≡ `On`; błędy 400:
+  `ziemia NOT cień`, `NOT ziemia`, `"On`.
 - **Mechanizm:** nowy parser (`app/search/query_lang.py`) → drzewo
   boolowskie; recall w `repository.py` odwzorowuje drzewo 1:1 na filtr
   Qdranta (`AND` → `must`, `OR` → `should`, `NOT` → `must_not`
@@ -1315,3 +1316,44 @@ zmiana specyfikacji = ten CR)*
   odrzucone (kolizje słów, normalizacja musi iść po parserze); XOR →
   nieobsługiwany; pominięcie cudzysłowów → odrzucone przez użytkownika
   (luka literalnego `AND` i niespójność `exact` vs `forms`).
+
+### CR-35 | 2027-01-01 | Neutralne słownictwo w testach i dokumentacji (poza README)
+
+*(zgłoszone przez użytkownika 2027-01-01: „I want to remove from tests and
+markdown documents (Except README.md!) all words that are deeply connected
+with Bible […] use only words that are not connected with Bible. This rule
+should be added also to AGENTS.md"; decyzje z dyskusji: korpus rzeczywisty
+zostaje, słowa testowe na neutralne występujące w korpusie; ocena
+neutralności semantyczna, bez zamkniętej listy; struktura biblijna —
+księgi, testamenty, adresy — zostaje jako model danych produktu; uwaga:
+ID CR-33/CR-34 są już zarezerwowane dla zgłoszeń bezpieczeństwa — stąd
+CR-35)*
+
+- **Status:** wdrożony (2027-01-01, wersja 0.14.1).
+- **Zasada (nowa reguła w AGENTS.md):** w testach i dokumentacji
+  (wszystkie pliki `.md` poza `README.md`) nie używamy słów silnie
+  związanych z Biblią/wiarą (np. Bóg, Jezus, Mojżesz, Baranek Boży,
+  łaska, grzech, pokuta, miłość, modlitwa, kościół, anioł, Ewangelia).
+  Ocena neutralności słowa jest semantyczna (dokonywana przy pracy nad
+  zadaniem), nie zamkniętą listą słów. Wyjątek — struktura biblijna jako
+  model danych produktu: numery i nazwy ksiąg, skróty (Rdz, Ap),
+  testamenty, adresy wersetów (Rdz 1,1), nazwy kolekcji.
+- **Zakres:** testy jednostkowe i akceptacyjne (słowa-zapytania i dane na
+  neutralne słowa obecne w korpusie testowym, np. dzień, ziemia, woda,
+  syn, zwierzęta; listy oczekiwane przegenerowane
+  `tests/acceptance/generate_expected.py`); fixture
+  `tests/fixtures/bible_small.xml` (treść wersetów neutralnymi zdaniami,
+  struktura bez zmian); `tests/ui/*.js`; `fakes.py` (mapy lematów na
+  neutralne pary nieregularne, np. dnia→dzień); dokumenty:
+  `docs/SPEC-LOAD.md`, `docs/SPEC-SEARCH.md`,
+  `tests/manual/gui-checklist.md`, `DECISIONS.md` oraz przykłady w
+  treściach sekcji CR (wyłącznie zamiana słów, bez zmiany sensu —
+  użytkownik zezwolił 2027-01-01).
+- **Nie zmieniamy:** `data/Polish2018Bible*.xml` (rzeczywista treść
+  produktu), `README.md` (wyłączony decyzją użytkownika), semantyki
+  reguł W-x/W-S-x (te same reguły, inne słowa przykładowe), API,
+  struktury ksiąg/testamentów.
+- **Testy:** pełny zestaw (ruff + unit + jsdom + acceptance) na zielono;
+  zmiana dotyczy danych testowych i dokumentacji — żadnych nowych
+  zachowań; złote przypadki W-x zachowują sens po wymianie słów.
+- **Wersja:** 0.14.1 (bez zmian w API); commit `feat(cr-35): ...`.

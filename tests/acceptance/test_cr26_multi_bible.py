@@ -40,19 +40,19 @@ BG_COLLECTION = "bible_bg1875_test"
 SNP_XML = (
     '<?xml version="1.0" encoding="UTF-8"?><bible>'
     '<testament name="Old"><book number="1"><chapter number="1">'
-    '<verse number="1">Na początku snp słowo.</verse>'
+    '<verse number="1">Ziemia snp była pusta.</verse>'
     "</chapter></book></testament>"
     '<testament name="New"><book number="66"><chapter number="22">'
-    '<verse number="21">Łaska snp.</verse>'
+    '<verse number="21">Łąka snp.</verse>'
     "</chapter></book></testament></bible>"
 )
 BG_XML = (
     '<?xml version="1.0" encoding="UTF-8"?><bible>'
     '<testament name="Old"><book number="1"><chapter number="1">'
-    '<verse number="1">Na początku bg1875 słowo.</verse>'
+    '<verse number="1">Ziemia bg1875 była pusta.</verse>'
     "</chapter></book></testament>"
     '<testament name="New"><book number="66"><chapter number="22">'
-    '<verse number="21">Łaska bg1875.</verse>'
+    '<verse number="21">Łąka bg1875.</verse>'
     "</chapter></book></testament></bible>"
 )
 
@@ -179,8 +179,8 @@ def test_cr26_chapter_reads_the_selected_collection(api_app) -> None:
     snp = _get_json(api_app, "/api/chapter", book=1, chapter=1)
     bg = _get_json(api_app, "/api/chapter", book=1, chapter=1, bible="bg1875")
 
-    assert snp["chapter"]["verses"][0]["text"] == "Na początku snp słowo."
-    assert bg["chapter"]["verses"][0]["text"] == "Na początku bg1875 słowo."
+    assert snp["chapter"]["verses"][0]["text"] == "Ziemia snp była pusta."
+    assert bg["chapter"]["verses"][0]["text"] == "Ziemia bg1875 była pusta."
 
 
 def test_cr26_reference_view_uses_the_selected_bible(api_app) -> None:
@@ -188,8 +188,8 @@ def test_cr26_reference_view_uses_the_selected_bible(api_app) -> None:
     bg = _get_json(api_app, "/api/search", q="Rdz 1,1", match="exact", bible="bg1875")
 
     assert snp["type"] == "chapter_view"
-    assert snp["chapter"]["verses"][0]["text"] == "Na początku snp słowo."
-    assert bg["chapter"]["verses"][0]["text"] == "Na początku bg1875 słowo."
+    assert snp["chapter"]["verses"][0]["text"] == "Ziemia snp była pusta."
+    assert bg["chapter"]["verses"][0]["text"] == "Ziemia bg1875 była pusta."
 
 
 def test_cr26_bible_required_and_unknown_give_http_400(api_app) -> None:
@@ -205,8 +205,8 @@ def test_cr26_bible_required_and_unknown_give_http_400(api_app) -> None:
 
 
 def test_cr26_determinism_per_bible(api_app) -> None:
-    first = _get_json(api_app, "/api/search", q="słowo", match="exact", bible="bg1875")
-    second = _get_json(api_app, "/api/search", q="słowo", match="exact", bible="bg1875")
+    first = _get_json(api_app, "/api/search", q="Ziemia", match="exact", bible="bg1875")
+    second = _get_json(api_app, "/api/search", q="Ziemia", match="exact", bible="bg1875")
     assert first == second
     assert first["status"] == "ok"
 

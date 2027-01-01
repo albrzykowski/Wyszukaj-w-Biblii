@@ -22,10 +22,10 @@ def _hit(verse: int, chapter: int = 1, book: int = 1, score: float = 1.0) -> Sea
             "chapter": chapter,
             "verse": verse,
             "reference": f"Rdz {chapter},{verse}",
-            "text": f"werset {verse} światło",
-            "text_lemma": f"werset {verse} światło",
-            "text_ascii": f"werset {verse} swiatlo",
-            "text_lemma_ascii": f"werset {verse} swiatlo",
+            "text": f"werset {verse} ziemia",
+            "text_lemma": f"werset {verse} ziemia",
+            "text_ascii": f"werset {verse} ziemia",
+            "text_lemma_ascii": f"werset {verse} ziemia",
         },
     )
 
@@ -99,22 +99,22 @@ def test_cr21_match_is_required_without_silent_default() -> None:
     svc, _ = _service()
     for bad in (None, "", "words", "abc"):
         with pytest.raises(ValueError, match="match"):
-            svc.search(query="światło", match=bad, bible="snp")  # type: ignore[arg-type]
+            svc.search(query="ziemia", match=bad, bible="snp")  # type: ignore[arg-type]
 
 
 def test_cr21_ignore_case_only_with_literal_modes() -> None:
     svc, _ = _service()
     with pytest.raises(ValueError, match="ignore_case"):
-        svc.search(query="światło", match="forms", ignore_case="true", bible="snp")
+        svc.search(query="ziemia", match="forms", ignore_case="true", bible="snp")
     with pytest.raises(ValueError, match="ignore_case"):
-        svc.search(query="światło", match="exact", ignore_case="moze", bible="snp")
+        svc.search(query="ziemia", match="exact", ignore_case="moze", bible="snp")
 
 
 def test_ds9_one_ranking_query_is_the_single_source_for_pages_and_counts() -> None:
     svc, repo = _service()
     repo.ranking_hits = [_hit(i) for i in range(1, 8)]
 
-    result = svc.search(query="światło", match="exact", bible="snp")
+    result = svc.search(query="ziemia", match="exact", bible="snp")
 
     assert [name for name, _ in repo.calls] == ["ranking"]  # exactly one query
     assert result["counts"] == {"verses": 7, "fragments": 1}
@@ -125,7 +125,7 @@ def test_ws12_db_failure_returns_error_status() -> None:
     svc, repo = _service(repo=_FakeRepo(fail=True))
     repo.ranking_hits = [_hit(1)]
 
-    result = svc.search(query="światło", match="exact", bible="snp")
+    result = svc.search(query="ziemia", match="exact", bible="snp")
 
     assert result["status"] == "error"
     assert result["message"]
@@ -136,17 +136,17 @@ def test_cr21_verification_filters_ranking_to_true_hits() -> None:
     # like a match in the transformed space.
     svc, repo = _service()
     hit = _hit(1)
-    hit.payload["text"] = "światło"  # inflected: exact "światłość" must drop it
+    hit.payload["text"] = "ziemi"  # inflected: exact "ziemia" must drop it
     repo.ranking_hits = [hit]
 
-    assert svc.search(query="światłość", match="exact", bible="snp")["status"] == "no_matches"
+    assert svc.search(query="ziemia", match="exact", bible="snp")["status"] == "no_matches"
 
 
 def test_cr28_relevance_is_relative_to_the_best_verified_hit() -> None:
     svc, repo = _service()
     repo.ranking_hits = [_hit(1, score=0.5), _hit(2, score=1.0)]
 
-    result = svc.search(query="światło", match="exact", bible="snp")
+    result = svc.search(query="ziemia", match="exact", bible="snp")
 
     verses = [v for item in result["items"] for v in item["verses"]]
     assert {v["verse"]: v["relevance"] for v in verses} == {1: 50, 2: 100}
@@ -157,12 +157,12 @@ def test_cr28_unverified_top_of_ranking_does_not_dim_the_best_hit() -> None:
     # (top score, fails verification) must not push real hits below 100 %.
     svc, repo = _service()
     false_positive = _hit(1, score=10.0)
-    false_positive.payload["text"] = "światło"  # exact "światłość" drops it
+    false_positive.payload["text"] = "ziemi"  # exact "ziemia" drops it
     real_hit = _hit(2, score=1.0)
-    real_hit.payload["text"] = "światłość świeci"
+    real_hit.payload["text"] = "ziemia świeci"
     repo.ranking_hits = [false_positive, real_hit]
 
-    result = svc.search(query="światłość", match="exact", bible="snp")
+    result = svc.search(query="ziemia", match="exact", bible="snp")
 
     verses = [v for item in result["items"] for v in item["verses"]]
     assert [v["relevance"] for v in verses] == [100]
@@ -171,12 +171,12 @@ def test_cr28_unverified_top_of_ranking_does_not_dim_the_best_hit() -> None:
 def test_cr26_bible_is_required_without_silent_default() -> None:
     svc, _ = _service()
     with pytest.raises(ValueError, match="missing required parameter: bible"):
-        svc.search(query="światło", match="exact")
+        svc.search(query="ziemia", match="exact")
     with pytest.raises(ValueError, match="missing required parameter: bible"):
         svc.chapter(book=1, chapter=1, bible=None)
     # unknown id -> the same contract as `match` (no silent fallback)
     with pytest.raises(ValueError, match="unknown bible"):
-        svc.search(query="światło", match="exact", bible="nieznana")
+        svc.search(query="ziemia", match="exact", bible="nieznana")
     with pytest.raises(ValueError, match="unknown bible"):
         svc.chapter(book=1, chapter=1, bible="nieznana")
 
@@ -185,7 +185,7 @@ def test_cr26_search_and_chapter_use_the_bibles_collection() -> None:
     svc, repo = _service()
     repo.ranking_hits = [_hit(1)]
 
-    svc.search(query="światło", match="exact", bible="bg1875")
+    svc.search(query="ziemia", match="exact", bible="bg1875")
     assert repo.collections_requested == ["bible_bg1875"]
 
     svc.chapter(book=1, chapter=1, bible="snp")
@@ -224,7 +224,7 @@ def test_cr26_bibles_list_serves_the_registry() -> None:
 
 def test_cr30_syntax_error_raises_valueerror_http_400() -> None:
     svc, _ = _service()
-    for bad in ("NOT światło", "światło NOT ciemność", '"On', "światło AND"):
+    for bad in ("NOT ziemia", "ziemia NOT cień", '"On', "ziemia AND"):
         with pytest.raises(ValueError, match="query syntax error"):
             svc.search(query=bad, match="exact", bible="snp")
 
@@ -242,14 +242,14 @@ def test_cr30_wordless_query_with_operators_needs_no_models_or_db() -> None:
 def test_cr30_boolean_search_end_to_end_over_the_service() -> None:
     svc, repo = _service()
     repo.ranking_hits = [_hit(1), _hit(2), _hit(3)]
-    # fixture verses read "werset {n} światło"
+    # fixture verses read "werset {n} ziemia"
 
-    both = svc.search(query="światło AND werset", match="exact", bible="snp")
+    both = svc.search(query="ziemia AND werset", match="exact", bible="snp")
     assert both["status"] == "ok"
     assert both["counts"] == {"verses": 3, "fragments": 1}
 
-    excluded = svc.search(query="światło AND NOT werset", match="exact", bible="snp")
+    excluded = svc.search(query="ziemia AND NOT werset", match="exact", bible="snp")
     assert excluded["status"] == "no_matches"
 
-    either = svc.search(query="światło OR nieobecne", match="exact", bible="snp")
+    either = svc.search(query="ziemia OR nieobecne", match="exact", bible="snp")
     assert either["counts"] == {"verses": 3, "fragments": 1}

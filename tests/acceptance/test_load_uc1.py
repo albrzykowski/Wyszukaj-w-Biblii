@@ -67,7 +67,7 @@ def test_uc1_load_golden_case(tmp_path: Path, fixtures_dir: Path, qdrant, capsys
     by_ref = {p.payload["reference"]: p for p in points}
     assert by_ref["Rdz 1,1"].payload["testament"] == "Stary Testament"
     assert by_ref["Ap 22,21"].payload["testament"] == "Nowy Testament"
-    assert by_ref["Ap 22,21"].payload["text_ascii"] == "Laska dla wszystkich."
+    assert by_ref["Ap 22,21"].payload["text_ascii"] == "Laka dla wszystkich."
     # CR-26: every point carries its translation id
     assert all(p.payload["bible"] == "snp" for p in points)
 

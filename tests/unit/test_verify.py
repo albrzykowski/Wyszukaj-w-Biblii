@@ -1,5 +1,6 @@
 """CR-21/CR-23 unit tests: backend verification (Tabela 2, krok 2).
-CR-30: boolean tree evaluation (AND/OR/NOT, quotes as literal)."""
+CR-30: boolean tree evaluation (AND/OR/NOT, quotes as literal).
+CR-35: neutral vocabulary only — no words tied to the Bible/faith."""
 
 from __future__ import annotations
 
@@ -21,22 +22,22 @@ def tree_spec(mode: str, query: str, lemmatize=None, **opts) -> MatchSpec:
 
 
 def test_exact_word_bounded_substring() -> None:
-    # Wzorcowy 1 (CR-21): word-bounded literal match, not inflections.
-    text = "Niech się stanie światło! I stało się światłość."
+    # Wzorcowy 1 (CR-21): word-bounded literal match, not other word forms.
+    text = "Zaorano ziemię wiosną."
     assert verify(
         text=text,
-        text_ascii="Niech sie stanie swiatlo! I stalo sie swiatlosc.",
-        text_lemma=text,
-        spec=spec("exact", "światłość"),
+        text_ascii="Zaorano ziemie wiosna.",
+        text_lemma=text.lower(),
+        spec=spec("exact", "ziemię"),
         ignore_case=False,
-    ) == (True, [(38, 47)])
-    # inflected "światło" is NOT hit by exact query "światłość"
+    ) == (True, [(8, 14)])
+    # a different word form ("ziemi") is NOT hit by exact query "ziemię"
     assert (
         verify(
-            text="światło w nocy",
-            text_ascii="światło w nocy",
-            text_lemma="światło w nocy",
-            spec=spec("exact", "światłość"),
+            text="ziemi w nocy",
+            text_ascii="ziemi w nocy",
+            text_lemma="ziemi w nocy",
+            spec=spec("exact", "ziemię"),
             ignore_case=False,
         )
         == (False, [])
@@ -45,33 +46,33 @@ def test_exact_word_bounded_substring() -> None:
 
 def test_exact_literal_punctuation_and_case() -> None:
     # Wzorcowy 2: comma between words BREAKS the literal phrase.
-    text = "Baranek, Boży"
+    text = "Ziemia, jałowa"
     assert (
         verify(
             text=text,
             text_ascii=text,
-            text_lemma=text,
-            spec=spec("exact", "Baranek Boży"),
+            text_lemma=text.lower(),
+            spec=spec("exact", "Ziemia jałowa"),
             ignore_case=False,
         )
         == (False, [])
     )
     # Wzorcowy 3: exclamation is literal.
     assert verify(
-        text="Światło!",
-        text_ascii="Swiatlosc!",
-        text_lemma="Światło!",
-        spec=spec("exact", "Światło!"),
+        text="Żubra!",
+        text_ascii="Zubra!",
+        text_lemma="żubra!",
+        spec=spec("exact", "Żubra!"),
         ignore_case=False,
-    ) == (True, [(0, 8)])
-    # word boundary: "światłość" does not match inside "światłości"
-    text = "pełna światłości"
+    ) == (True, [(0, 6)])
+    # word boundary: "ziemia" does not match inside "ziemię"
+    text = "pełna ziemię"
     assert (
         verify(
             text=text,
             text_ascii=text,
             text_lemma=text,
-            spec=spec("exact", "światłość"),
+            spec=spec("exact", "ziemia"),
             ignore_case=False,
         )
         == (False, [])
@@ -79,23 +80,23 @@ def test_exact_literal_punctuation_and_case() -> None:
 
 
 def test_exact_multiple_occurrences_all_spanned() -> None:
-    text = "światłość i znów światłość"
+    text = "ziemię i znów ziemię"
     assert verify(
         text=text,
         text_ascii=text,
         text_lemma=text,
-        spec=spec("exact", "światłość"),
+        spec=spec("exact", "ziemię"),
         ignore_case=False,
-    ) == (True, [(0, 9), (17, 26)])
+    ) == (True, [(0, 6), (14, 20)])
 
 
 def test_exact_ignore_case() -> None:
     # Wzorcowy 5: case-insensitive on both sides.
     assert verify(
-        text="Na początku",
-        text_ascii="Na poczatku",
-        text_lemma="na początku",
-        spec=spec("exact", "NA POCZĄTKU"),
+        text="Żywa ziemia",
+        text_ascii="Zywa ziemia",
+        text_lemma="żywa ziemia",
+        spec=spec("exact", "ŻYWA ZIEMIA"),
         ignore_case=True,
     ) == (True, [(0, 11)])
 
@@ -103,21 +104,21 @@ def test_exact_ignore_case() -> None:
 def test_exact_ignore_diacritics_maps_offsets_1_to_1_onto_text() -> None:
     # Wzorcowy 6 (CR-23): folding is symmetric; case stays significant.
     # Offsets found in text_ascii map 1:1 onto text (fold keeps length).
-    text = "pełna światłość"
+    text = "pełna ziemię"
     assert verify(
         text=text,
-        text_ascii="pelna swiatlosc",
+        text_ascii="pelna ziemie",
         text_lemma=text,
-        spec=spec("exact", "swiatlosc", ignore_diacritics=True),
+        spec=spec("exact", "ziemie", ignore_diacritics=True),
         ignore_case=False,
-    ) == (True, [(6, 15)])
-    # A capital S does NOT match — ignore_diacritics ignores diacritics only.
+    ) == (True, [(6, 12)])
+    # A capital Z does NOT match — ignore_diacritics ignores diacritics only.
     assert (
         verify(
             text=text,
-            text_ascii="pelna swiatlosc",
+            text_ascii="pelna ziemie",
             text_lemma=text,
-            spec=spec("exact", "Swiatlosc", ignore_diacritics=True),
+            spec=spec("exact", "Ziemie", ignore_diacritics=True),
             ignore_case=False,
         )
         == (False, [])
@@ -125,33 +126,33 @@ def test_exact_ignore_diacritics_maps_offsets_1_to_1_onto_text() -> None:
 
 
 def test_forms_adjacent_lemmas_punctuation_does_not_break() -> None:
-    # CR-21 Table 1: "Baranek, Boży" DOES match in forms mode.
-    spans = find_token_sequence("baranek, boży", ["Baranek", "Boży"])
+    # CR-21 Table 1: "Ziemia, jałowa" DOES match in forms mode.
+    spans = find_token_sequence("ziemia, jałowa", ["Ziemia", "jałowa"])
     assert spans == [(0, 2)]
 
-    text = "Oto Baranek, Boży wspaniały"
+    text = "To ziemia, jałowa leżała"
     assert verify(
         text=text,
         text_ascii=text,
-        text_lemma="oto baranek , boży wspaniały",
-        spec=spec("forms", "Baranek Boży", "Baranek Boży"),
+        text_lemma="to ziemia , jałowa leżała",
+        spec=spec("forms", "ziemia jałowa", "ziemia jałowa"),
         ignore_case=False,
-    ) == (True, [(4, 17)])
+    ) == (True, [(3, 17)])
 
 
 def test_forms_maps_spans_to_surface_tokens() -> None:
     # Wzorcowy 7: lemma sequence matches inflected surface forms.
-    text = "pełna światłości"
+    text = "pełna ziemi"
     matched, spans = verify(
         text=text,
         text_ascii=text,
-        text_lemma="pełny światłość",
-        spec=spec("forms", "światłości", "światłość"),
+        text_lemma="pełny ziemia",
+        spec=spec("forms", "ziemi", "ziemia"),
         ignore_case=False,
     )
     assert matched is True
-    assert spans == [(6, 16)]
-    assert text[6:16] == "światłości"
+    assert spans == [(6, 11)]
+    assert text[6:11] == "ziemi"
 
 
 def test_forms_skips_underlines_when_counts_misalign() -> None:
@@ -159,10 +160,10 @@ def test_forms_skips_underlines_when_counts_misalign() -> None:
     # is not a hit: the positive leaf did not match).
     assert (
         verify(
-            text="światłość",
-            text_ascii="światłość",
-            text_lemma="pełny światłość dodatkowy",
-            spec=spec("forms", "światłości", "światłość"),
+            text="ziemia",
+            text_ascii="ziemia",
+            text_lemma="pełny ziemia dodatkowy",
+            spec=spec("forms", "ziemi", "ziemia"),
             ignore_case=False,
         )
         == (False, [])
@@ -170,8 +171,8 @@ def test_forms_skips_underlines_when_counts_misalign() -> None:
 
 
 def test_find_literal_word_boundaries() -> None:
-    assert find_literal("światłości", "światłość") == []
-    assert find_literal("światłość.", "światłość") == [(0, 9)]
+    assert find_literal("ziemię", "ziemia") == []
+    assert find_literal("ziemia.", "ziemia") == [(0, 6)]
     assert find_literal("", "x") == []
     assert find_literal("abc", "") == []
 
@@ -196,39 +197,39 @@ def _verify_tree(spec: MatchSpec, text: str) -> tuple[bool, list[tuple[int, int]
 
 
 def test_cr30_and_requires_both_branches_independently() -> None:
-    spec = tree_spec("exact", "światło AND wierność")
-    text = "światło w nocy i wierność w dzień"
-    assert _verify_tree(spec, text) == (True, [(0, 7), (17, 25)])
-    assert _verify_tree(spec, "światło w nocy") == (False, [])
-    assert _verify_tree(spec, "wierność w dzień") == (False, [])
+    spec = tree_spec("exact", "ziemia AND cień")
+    text = "ziemia w nocy i cień w dzień"
+    assert _verify_tree(spec, text) == (True, [(0, 6), (16, 20)])
+    assert _verify_tree(spec, "ziemia w nocy") == (False, [])
+    assert _verify_tree(spec, "cień w dzień") == (False, [])
     # adjacency NOT required between AND branches; spans in tree order
-    assert _verify_tree(spec, "wierność, bo światło") == (True, [(13, 20), (0, 8)])
+    assert _verify_tree(spec, "cień, bo ziemia") == (True, [(9, 15), (0, 4)])
 
 
 def test_cr30_or_is_inclusive() -> None:
-    spec = tree_spec("exact", "światło OR ciemność")
-    assert _verify_tree(spec, "światło w nocy")[0] is True
-    assert _verify_tree(spec, "ciemność zapadła")[0] is True
-    assert _verify_tree(spec, "światło i ciemność")[0] is True  # both -> hit (not XOR)
+    spec = tree_spec("exact", "ziemia OR cień")
+    assert _verify_tree(spec, "ziemia w nocy")[0] is True
+    assert _verify_tree(spec, "cień zapadł")[0] is True
+    assert _verify_tree(spec, "ziemia i cień")[0] is True  # both -> hit (not XOR)
     assert _verify_tree(spec, "ani jedno ani drugie") == (False, [])
 
 
 def test_cr30_or_not_is_classical_disjunction() -> None:
     # p OR NOT q: p or (not q) — rejection ONLY when (not p) and q.
-    spec = tree_spec("exact", "światło OR NOT ciemność")
-    assert _verify_tree(spec, "światło")[0] is True  # p
-    assert _verify_tree(spec, "ciemność")[0] is False  # ¬p ∧ q
-    assert _verify_tree(spec, "nic z tego")[0] is True  # ¬p ∧ ¬q
-    assert _verify_tree(spec, "światło i ciemność")[0] is True  # p ∧ q
+    spec = tree_spec("exact", "ziemia OR NOT cień")
+    assert _verify_tree(spec, "ziemia")[0] is True  # p
+    assert _verify_tree(spec, "cień")[0] is False  # (not p) and q
+    assert _verify_tree(spec, "nic z tego")[0] is True  # (not p) and (not q)
+    assert _verify_tree(spec, "ziemia i cień")[0] is True  # p and q
     # a match decided by the NOT branch carries no underlines
     assert _verify_tree(spec, "nic z tego") == (True, [])
 
 
 def test_cr30_and_not_excludes() -> None:
-    spec = tree_spec("exact", "światło AND NOT ciemność")
-    assert _verify_tree(spec, "światło w nocy") == (True, [(0, 7)])
-    assert _verify_tree(spec, "światło i ciemność") == (False, [])
-    assert _verify_tree(spec, "ciemność") == (False, [])
+    spec = tree_spec("exact", "ziemia AND NOT cień")
+    assert _verify_tree(spec, "ziemia w nocy") == (True, [(0, 6)])
+    assert _verify_tree(spec, "ziemia i cień") == (False, [])
+    assert _verify_tree(spec, "cień") == (False, [])
 
 
 def test_cr30_precedence_in_verification() -> None:
@@ -242,29 +243,29 @@ def test_cr30_precedence_in_verification() -> None:
 
 
 def test_cr30_negated_leaf_contributes_no_underlines() -> None:
-    spec = tree_spec("exact", "światło AND NOT ciemność")
-    matched, spans = _verify_tree(spec, "światło bez cienia")
+    spec = tree_spec("exact", "ziemia AND NOT cień")
+    matched, spans = _verify_tree(spec, "ziemia bez cienia")
     assert matched is True
-    assert spans == [(0, 7)]
+    assert spans == [(0, 6)]
 
 
 def test_cr30_forms_mode_boolean() -> None:
     # forms: lemma sequences per leaf; AND = independent presence.
-    spec = tree_spec("forms", "światłość AND wierność")
-    text = "pełna światłości i wierności"
+    spec = tree_spec("forms", "ziemia AND cień")
+    text = "pełna ziemi i cienia"
     matched, spans = verify(
         text=text,
         text_ascii=text,
-        text_lemma="pełny światłość i wierność",
+        text_lemma="pełny ziemia i cień",
         spec=spec,
         ignore_case=False,
     )
     assert matched is True
-    assert spans == [(6, 16), (19, 28)]
+    assert spans == [(6, 11), (14, 20)]
 
 
 def test_cr30_quoted_operators_are_literal_words() -> None:
-    spec = tree_spec("exact", '"AND" OR światło')
+    spec = tree_spec("exact", '"AND" OR ziemia')
     assert _verify_tree(spec, "poznaj AND")[0] is True
-    assert _verify_tree(spec, "światło")[0] is True
+    assert _verify_tree(spec, "ziemia")[0] is True
     assert _verify_tree(spec, "nic") == (False, [])

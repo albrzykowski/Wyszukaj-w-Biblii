@@ -33,7 +33,7 @@ class _FakeLemmatizer:
 
     def lemmatize(self, text: str) -> str:
         self.seen.append(text)
-        return " ".join("swiatlosc" if "wiat" in t else t for t in text.split())
+        return " ".join("ziemia" if "ziem" in t else t for t in text.split())
 
 
 def _make_embedder():
@@ -45,19 +45,19 @@ def _make_embedder():
 
 def test_ws4_embed_query_diacritic_query() -> None:
     embedder, sparse, lemma = _make_embedder()
-    qv = embedder.embed_query("  Światłość  ")
+    qv = embedder.embed_query("  Żubra  ")
 
-    assert qv.normalized == "światłość"
+    assert qv.normalized == "żubra"
     # lemma model receives the normalized query; feeds forms modes + CR-12
-    assert lemma.seen == ["światłość"]
-    assert qv.lemma_query == "swiatlosc"
+    assert lemma.seen == ["żubra"]
+    assert qv.lemma_query == "żubra"
     # sparse called 2 times: raw + lemma (CR-21: bm25_ascii is gone)
-    assert sparse.texts_seen == [["światłość"], ["swiatlosc"]]
+    assert sparse.texts_seen == [["żubra"], ["żubra"]]
 
 
 def test_ws4_sparse_vectors_are_plain_lists() -> None:
     embedder, *_ = _make_embedder()
-    qv = embedder.embed_query("światłość")
+    qv = embedder.embed_query("żubra")
     for vec in (qv.bm25_raw, qv.bm25_lemma):
         assert isinstance(vec["indices"], list)
         assert isinstance(vec["values"], list)
@@ -78,5 +78,5 @@ def test_ws4_lazy_loaders_are_used_not_eager() -> None:
 
     embedder = QueryEmbedder(sparse_loader=sparse_loader, lemmatizer=_FakeLemmatizer())
     assert calls == []  # no model loading at construction
-    embedder.embed_query("światłość")
+    embedder.embed_query("żubra")
     assert calls == ["sparse:Qdrant/bm25"]

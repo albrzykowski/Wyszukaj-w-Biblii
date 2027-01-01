@@ -55,7 +55,7 @@ def test_cr18_convert_mysword_end_to_end(tmp_path) -> None:
         tmp_path / "input.mybible",
         [
             (67, 1, 1, "apokryf"),
-            (31, 1, 1, "<TS>Tytuł<Ts>Na <RF q=*>odsyłacz<Rf>początku &amp; <b>końcu</b>."),
+            (31, 1, 1, "<TS>Tytuł<Ts>Na <RF q=*>odsyłacz<Rf>polu &amp; <b>końcu</b>."),
         ],
         description="Biblia <br/>Testowa",
     )
@@ -73,7 +73,7 @@ def test_cr18_convert_mysword_end_to_end(tmp_path) -> None:
     assert content.startswith('<?xml version="1.0" encoding="UTF-8"?>\r\n')
     assert 'language="Biblia Testowa"' in content
     assert f"suma SHA-256: {hashlib.sha256(src.read_bytes()).hexdigest()}" in content
-    assert '<verse number="1">Na początku &amp; końcu.</verse>' in content
+    assert '<verse number="1">Na polu &amp; końcu.</verse>' in content
     assert "odsyłacz" not in content
     assert "Tytuł" not in content
     assert "apokryf" not in content
@@ -82,7 +82,7 @@ def test_cr18_convert_mysword_end_to_end(tmp_path) -> None:
 def test_cr18_convert_mybible_end_to_end(tmp_path) -> None:
     src = make_mybible_module(
         tmp_path / "input.mybible",
-        [(310, 1, 1, "<i>Bóg</i> &lt; &amp; <sup>1</sup> <br/>  jest")],
+        [(310, 1, 1, "<i>Ziemia</i> &lt; &amp; <sup>1</sup> <br/>  jest")],
         [(310, "Ob", "Abdiasz"), (680, "3 Mach", "Trzecia Księga Machabejska")],
         description="MyBible Test",
     )
@@ -90,7 +90,10 @@ def test_cr18_convert_mybible_end_to_end(tmp_path) -> None:
     report = convert_module(src, dst)
     assert report.books == 1
     assert report.rejected_books == ["680 (3 Mach / Trzecia Księga Machabejska)"]
-    assert '<verse number="1">Bóg &lt; &amp; 1 jest</verse>' in dst.read_text(encoding="utf-8-sig")
+    assert (
+        '<verse number="1">Ziemia &lt; &amp; 1 jest</verse>'
+        in dst.read_text(encoding="utf-8-sig")
+    )
 
 
 def test_cr18_verse_zero_and_missing_chapter_abort(tmp_path) -> None:

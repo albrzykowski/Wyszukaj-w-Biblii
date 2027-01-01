@@ -114,7 +114,7 @@ def group_fragments(
 ) -> list[Fragment]:
     """Group verses BY CHAPTER (within the page slice) per W-S-7.
 
-    BUG-10: the ranking interleaves chapters for frequent words (e.g. "Bóg"
+    BUG-10: the ranking interleaves chapters for frequent words (e.g. "ziemi"
     appears in nearly every verse with similar BM25 profile), so
     consecutive-run grouping split one chapter into multiple fragments and
     the fragment counter stopped matching the rendered list. Now all

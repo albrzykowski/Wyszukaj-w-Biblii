@@ -55,6 +55,17 @@ TODO/DONE and refresh both indices; never edit the content of a BUG/CR section.
 - Workflow: tests/implementation (order flexible) -> run static analysis + tests -> dialectical code review -> refactor -> run static analysis + tests.
 - Dialectical code review: for each key implementation decision (thesis), state at least one antithesis; conclude with a synthesis (the decision/action to take), then refactor accordingly.
 - Static code analysis is required in the development cycle.
+- Neutral vocabulary (CR-35): tests, fixtures, and all Markdown docs
+  (EXCEPT `README.md`) must not use words strongly tied to the Bible or
+  faith (e.g. Bóg, Jezus, Mojżesz, Baranek Boży, łaska, grzech, pokuta,
+  miłość, modlitwa, kościół, anioł, Ewangelia). The judgment is semantic
+  (made when working on the task), not a fixed list. Exception: the
+  biblical STRUCTURE as the product's data model — book numbers/names/
+  abbreviations (Rdz, Ap), testaments, verse addresses (Rdz 1,1),
+  collection names. `data/` corpora are the product's real content and
+  stay as-is; `README.md` is exempt by user decision; historical
+  measurements and bug reports that quote corpus content as their
+  subject matter stay untouched.
 - No new dependencies/libraries without explicit permission. When asking to add a dependency, include its license. Allowed: MIT, Apache-2.0, MPL, GPL/LGPL/AGPL (and GPL derivatives).
 - Git: Conventional Commits + SemVer; never commit or push without explicit permission.
 - Change Requests (CRs) live in `docs/CHANGE-REQUESTS-TODO.md` (pending) and `docs/CHANGE-REQUESTS-DONE.md` (implemented/reverted), one section per CR, appended by the user. Plan and implement each CR as separate work from the base spec: its own plan (separate plan file, S0-style approvals incl. dependency licenses), its own full cycle (tests/implementation -> static analysis + tests -> dialectical review -> refactor -> static analysis + tests), and its own commits referencing the CR ID (e.g. `feat(cr-1): ...`). Never mix CR work into base-spec steps, tests, or commits.

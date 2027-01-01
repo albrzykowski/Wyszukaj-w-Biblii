@@ -12,14 +12,14 @@ class FakeNlp:
 
     def __call__(self, text: str):
         self.calls.append(text)
-        return [FakeToken("na"), FakeToken("początek"), FakeToken("być"), FakeToken("słowo")]
+        return [FakeToken("ziemia"), FakeToken("być"), FakeToken("pełny"), FakeToken("życie")]
 
 
 def test_lemmatize_joins_lemmas() -> None:
     nlp = FakeNlp()
     lem = Lemmatizer(nlp=nlp)
-    assert lem.lemmatize("Na początku było słowo.") == "na początek być słowo"
-    assert nlp.calls == ["Na początku było słowo."]
+    assert lem.lemmatize("Ziemia była pełna życia.") == "ziemia być pełny życie"
+    assert nlp.calls == ["Ziemia była pełna życia."]
 
 
 def test_lemmatize_empty_is_deterministic() -> None:
@@ -38,5 +38,5 @@ def test_lemmatizer_loads_model_via_factory() -> None:
         return FakeNlp()
 
     lem = Lemmatizer(model_name="pl_core_news_lg", loader=loader)
-    assert lem.lemmatize("x") == "na początek być słowo"
+    assert lem.lemmatize("x") == "ziemia być pełny życie"
     assert seen["name"] == "pl_core_news_lg"

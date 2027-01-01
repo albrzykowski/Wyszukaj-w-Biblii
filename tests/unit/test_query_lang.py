@@ -8,10 +8,10 @@ from app.search.query_lang import And, Or, Term, parse_query, tree_has_words
 
 
 def test_no_operators_is_a_single_phrase_term() -> None:
-    assert parse_query("światłość") == Term("światłość")
-    assert parse_query("  Na początku  ") == Term("Na początku")
+    assert parse_query("ziemia") == Term("ziemia")
+    assert parse_query("  Żywa ziemia  ") == Term("Żywa ziemia")
     # internal spacing preserved verbatim (needle semantics unchanged)
-    assert parse_query("Na  początku") == Term("Na  początku")
+    assert parse_query("Żywa  ziemia") == Term("Żywa  ziemia")
     assert parse_query("słowo.") == Term("słowo.")
 
 
@@ -43,18 +43,18 @@ def test_operators_are_uppercase_only() -> None:
 
 
 def test_words_are_case_sensitive_terms() -> None:
-    assert parse_query("Bóg AND niebo") == And((Term("Bóg"), Term("niebo")))
+    assert parse_query("Ziemia AND woda") == And((Term("Ziemia"), Term("woda")))
 
 
 def test_phrases_are_maximal_runs_of_words() -> None:
-    assert parse_query("duch święty AND ogień") == And(
-        (Term("duch święty"), Term("ogień"))
+    assert parse_query("ziemia sucha AND deszcz") == And(
+        (Term("ziemia sucha"), Term("deszcz"))
     )
     assert parse_query("a b OR c d") == Or((Term("a b"), Term("c d")))
 
 
 def test_quotes_disable_operator_recognition_and_are_neutral() -> None:
-    assert parse_query('"AND" OR światło') == Or((Term("AND"), Term("światło")))
+    assert parse_query('"AND" OR ziemia') == Or((Term("AND"), Term("ziemia")))
     assert parse_query('"On"') == Term("On")  # ≡ On
     assert parse_query('"a AND b"') == Term("a AND b")
     # a quoted phrase next to words forms one element

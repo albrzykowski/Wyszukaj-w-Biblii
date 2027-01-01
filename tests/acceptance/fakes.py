@@ -35,7 +35,17 @@ def sparse_vector(text: str) -> dict[str, list]:
 
 # Minimal irregular forms so the lemma space and CR-12 dashed underlines can
 # be tested with deterministic fakes (the real corpus uses spaCy).
-_FAKE_LEMMAS = {"czego": "co", "czym": "co", "światła": "światło", "światłem": "światło"}
+# Neutral vocabulary only (CR-35): no words tied to the Bible/faith.
+_FAKE_LEMMAS = {
+    "czego": "co",
+    "czym": "co",
+    "ziemi": "ziemia",
+    "ziemię": "ziemia",
+    "syna": "syn",
+    "synowie": "syn",
+    "synów": "syn",
+    "córki": "córka",
+}
 
 
 class FakeLemmatizer:
